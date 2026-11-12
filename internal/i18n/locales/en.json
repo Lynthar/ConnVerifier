@@ -91,6 +91,8 @@
 
   "label.path": "Path",
   "check.no_invite": "Not run: no invite was given (-node, -node @FILE or CONNVERIFIER_NODE), and this check needs a node.",
+  "check.no_family": "Not run: this host has no {family} route to the node.",
+  "check.invite_without_family": "Not run: the invite has no {family} address.",
 
   "check.gateway.title": "Default gateway round trip and loss",
   "param.probes": "Probes",
@@ -129,17 +131,17 @@
 
   "section.host": "This host",
 
-  "host.interface": "Interface to the node",
-  "host.interface_family": "Interface to the node ({family})",
+  "host.interface.node": "Interface to the node ({family})",
+  "host.interface.default": "Interface of the default route ({family})",
   "host.kind.wifi": "Wi-Fi",
   "host.kind.wired": "Wired",
   "host.kind.tunnel": "Tunnel",
   "host.kind.ppp": "PPP (dial-up or VPN)",
   "host.kind.other": "Other",
   "host.kind.unknown": "Not identified",
-  "host.note.wifi": "The route to the node leaves by Wi-Fi: the wireless hop's delay and loss are part of every result.",
-  "host.note.tunnel": "The route to the node leaves by a tunnel interface: what is measured is the tunnel's path, not the bare connection.",
-  "host.note.ppp": "The route to the node leaves by a PPP interface: on broadband dial-up that is the connection itself; on a VPN it is the tunnel's path.",
+  "host.note.wifi": "Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.",
+  "host.note.tunnel": "Traffic leaving by a tunnel interface takes the tunnel's path: that path is what is measured, not the bare connection.",
+  "host.note.ppp": "Traffic leaving by a PPP interface: on broadband dial-up that is the connection itself; on a VPN it is the tunnel's path.",
 
   "section.node": "Reported by the node",
 

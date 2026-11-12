@@ -71,6 +71,10 @@ ulimit -n 20480
 `-only udp-baseline` 就是单跑 20 秒的空闲部分——其余报 `SKIP`；两项基线是同一次并排测量，选哪一项都两项一起跑。
 没有邀请串时 `check` 只跑网关和 DNS 两项，要节点的几项报 `SKIP`。
 
+邀请串同时有 IPv4、IPv6 地址时，每项检查在两族上各跑一次，一族跑完再跑另一族，IPv4 在先；每族各出一行，不合并。
+所以整次检查的时间和流量都翻倍，确认时报的流量按两族合计。`-family 4` 或 `-family 6` 只跑一族。本机到节点没有那一族的路由，
+那一族报 `SKIP`；哪一族都没有路由时，要节点的检查报 `ERROR`。有路由却连不上节点，那一族报 `ERROR`，另一族照跑。
+
 ```bash
 ./bin/connverifier check -node @alice.invite
 ```
@@ -118,7 +122,7 @@ TCP 长连接容量：注意（WARN）
 其余一律用中文；`-lang en` 或 `-lang zh-CN` 可以覆盖。每个状态和数字是什么意思、什么时候不该信，见
 [docs/methods](docs/methods/README.md)（英文）；节点协议见 [docs/protocol.md](docs/protocol.md)。
 
-全部走旗标。`check`：`-node`、`-only`（全部）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
+全部走旗标。`check`：`-node`、`-only`（全部）、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
 `-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
 `-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-lang`、`-yes`。`serve`：

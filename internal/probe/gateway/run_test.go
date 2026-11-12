@@ -25,6 +25,8 @@ func (f fakeProber) probe(ctx context.Context, seq int) reply {
 
 func (fakeProber) close() {}
 
+var bothFamilies = []string{"ipv4", "ipv6"}
+
 var (
 	all     = func(int) reply { return reply{rtt: time.Millisecond, ok: true} }
 	silent  = func(int) reply { return reply{} }
@@ -88,7 +90,7 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			before := runtime.NumGoroutine()
 			cfg := Config{gateway: tt.gateway, icmp: tt.icmp, tcp: tt.tcp, interval: time.Millisecond}
-			checks := Run(t.Context(), cfg)
+			checks := Run(t.Context(), cfg, bothFamilies)
 			if len(checks) != 2 || checks[0].Path.Family != "ipv4" || checks[1].Path.Family != "ipv6" {
 				t.Fatalf("checks %+v, want one per family, IPv4 first", checks)
 			}
@@ -125,9 +127,18 @@ func TestRunInterrupted(t *testing.T) {
 		tcp:      func(netip.Addr, int) prober { return fakeProber{all} },
 		interval: time.Millisecond,
 	}
-	for _, c := range Run(ctx, cfg) {
+	for _, c := range Run(ctx, cfg, bothFamilies) {
 		if c.Status != result.Invalid || !slices.Contains(messageKeys(c), "gateway.warning.interrupted") {
 			t.Fatalf("%s: status %s messages %v, want INVALID for the interruption", c.Path.Family, c.Status, messageKeys(c))
 		}
+	}
+}
+
+// Run checks only the families it is given.
+func TestRunOneFamily(t *testing.T) {
+	cfg := Config{gateway: func(string) (netip.Addr, error) { return netip.Addr{}, netenv.ErrNoDefaultRoute }}
+	checks := Run(t.Context(), cfg, []string{"ipv6"})
+	if len(checks) != 1 || checks[0].Path.Family != "ipv6" {
+		t.Fatalf("checks %+v, want one, IPv6", checks)
 	}
 }

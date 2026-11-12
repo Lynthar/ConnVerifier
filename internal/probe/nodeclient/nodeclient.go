@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -247,6 +248,62 @@ func EndLoad(e *protocol.SessionEnd) *result.NodeLoad {
 		return nil
 	}
 	return Load(&e.Node)
+}
+
+// Group is one address family's part of an invite: Invite holds that family's
+// addresses only, as IP literals in the invite's order.
+type Group struct {
+	Family string
+	Invite protocol.Invite
+}
+
+// Lookup resolves host to its addresses of network "ip4" or "ip6".
+type Lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
+
+// Families splits inv by address family, IPv4 first. A host name counts in each
+// family lookup finds addresses of; a family with none is left out, and err, the
+// last lookup failure, is set only when every family is.
+func Families(ctx context.Context, inv protocol.Invite, lookup Lookup) ([]Group, error) {
+	addrs := map[string][]string{}
+	add := func(family, a string) {
+		if !slices.Contains(addrs[family], a) {
+			addrs[family] = append(addrs[family], a)
+		}
+	}
+	var last error
+	for _, a := range inv.Addrs {
+		if f := Family(a); f != "" {
+			add(f, a)
+			continue
+		}
+		host, port, _ := net.SplitHostPort(a) // a valid invite's addresses split
+		for _, network := range []string{"ip4", "ip6"} {
+			ips, err := lookup(ctx, network, host)
+			if err == nil && len(ips) == 0 {
+				err = fmt.Errorf("lookup %s: no %s address", host, network)
+			}
+			if err != nil {
+				last = err
+				continue
+			}
+			for _, ip := range ips {
+				lit := net.JoinHostPort(ip.Unmap().String(), port)
+				add(Family(lit), lit)
+			}
+		}
+	}
+	var groups []Group
+	for _, f := range []string{"ipv4", "ipv6"} {
+		if len(addrs[f]) > 0 {
+			g := Group{Family: f, Invite: inv}
+			g.Invite.Addrs = addrs[f]
+			groups = append(groups, g)
+		}
+	}
+	if len(groups) == 0 {
+		return nil, last
+	}
+	return groups, nil
 }
 
 // Family is "ipv4" or "ipv6" for an IP-literal host:port, and "" for a host name.

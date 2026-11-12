@@ -13,16 +13,17 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/node"
+	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
 // memNode is a real node in memory: TLS, HTTP/2, the data plane and the STAMP
 // reflector, with no sockets.
 type memNode struct {
-	invite string
-	ln     *memnet.Listener
-	pc     *memnet.PacketConn // nil: the node runs no reflector
-	stop   func()
+	inv  protocol.Invite
+	ln   *memnet.Listener
+	pc   *memnet.PacketConn // nil: the node runs no reflector
+	stop func()
 }
 
 func startNode(t *testing.T, udpPort int, reflector bool) memNode {
@@ -38,7 +39,7 @@ func startNode(t *testing.T, udpPort int, reflector bool) memNode {
 	fs := flag.NewFlagSet("node", flag.ContinueOnError)
 	cfg.RegisterFlags(fs)
 	fs.Parse([]string{"-state-dir", dir})
-	n := memNode{invite: inv.Encode(), ln: memnet.NewListener()}
+	n := memNode{inv: inv, ln: memnet.NewListener()}
 	var pc net.PacketConn
 	if reflector {
 		n.pc = memnet.NewPacketConn("192.0.2.10:7443")
@@ -55,7 +56,7 @@ func startNode(t *testing.T, udpPort int, reflector bool) memNode {
 // memRun is a short run against n; forward filters what this host sends.
 func memRun(n memNode, forward memnet.Filter) Config {
 	return Config{
-		node: n.invite, rate: 200, duration: time.Second, dialTimeout: time.Second,
+		rate: 200, duration: time.Second, dialTimeout: time.Second,
 		tmax: 300 * time.Millisecond, slipLimit: time.Second,
 		dial: n.ln.Dial,
 		dialUDP: func(context.Context, string) (net.Conn, error) {
@@ -66,9 +67,9 @@ func memRun(n memNode, forward memnet.Filter) Config {
 	}
 }
 
-func run(t *testing.T, cfg Config) (udp, tcp result.Check) {
+func run(t *testing.T, n memNode, cfg Config) (udp, tcp result.Check) {
 	t.Helper()
-	checks, err := Run(context.Background(), cfg, "vtest")
+	checks, err := Run(context.Background(), cfg, n.inv, "vtest")
 	if err != nil || len(checks) != 2 {
 		t.Fatalf("Run: %v (%d checks)", err, len(checks))
 	}
@@ -111,7 +112,7 @@ func waitGoroutines(t *testing.T, base int) {
 func TestCleanPathPasses(t *testing.T) {
 	base := runtime.NumGoroutine()
 	n := startNode(t, 7443, true)
-	udp, tcp := run(t, memRun(n, nil))
+	udp, tcp := run(t, n, memRun(n, nil))
 	if udp.Status != result.Pass || tcp.Status != result.Pass {
 		t.Fatalf("udp %s %v %v, tcp %s %v", udp.Status, keys(udp.Warnings), udp.Error, tcp.Status, tcp.Error)
 	}
@@ -140,7 +141,7 @@ func TestLossIsSplitByDirection(t *testing.T) {
 		}
 		return [][]byte{b}
 	}
-	udp, tcp := run(t, memRun(n, func(b []byte) [][]byte {
+	udp, tcp := run(t, n, memRun(n, func(b []byte) [][]byte {
 		if senderSeq(b)%10 == 3 {
 			return nil
 		}
@@ -170,7 +171,7 @@ func TestDuplicatesAreAttributedByDirection(t *testing.T) {
 		}
 		return [][]byte{b}
 	}
-	udp, _ := run(t, memRun(n, func(b []byte) [][]byte {
+	udp, _ := run(t, n, memRun(n, func(b []byte) [][]byte {
 		if senderSeq(b)%20 == 5 {
 			return [][]byte{b, b}
 		}
@@ -189,7 +190,7 @@ func TestDuplicatesAreAttributedByDirection(t *testing.T) {
 
 func TestNoUDPReachingTheNodeIsAnError(t *testing.T) {
 	n := startNode(t, 7443, true)
-	udp, tcp := run(t, memRun(n, func([]byte) [][]byte { return nil }))
+	udp, tcp := run(t, n, memRun(n, func([]byte) [][]byte { return nil }))
 	if udp.Status != result.Error || udp.Error == nil || udp.Error.Key != "udp_baseline.error.no_udp_to_node" {
 		t.Fatalf("status %s error %+v", udp.Status, udp.Error)
 	}
@@ -201,7 +202,7 @@ func TestNoUDPReachingTheNodeIsAnError(t *testing.T) {
 func TestBlockedReturnPathIsAWarning(t *testing.T) {
 	n := startNode(t, 7443, true)
 	n.pc.Out = func([]byte) [][]byte { return nil }
-	udp, _ := run(t, memRun(n, nil))
+	udp, _ := run(t, n, memRun(n, nil))
 	if udp.Status != result.Warn || !slices.Contains(keys(udp.Inferences), "udp_baseline.inference.return_blocked") {
 		t.Fatalf("status %s inferences %v error %+v", udp.Status, keys(udp.Inferences), udp.Error)
 	}
@@ -221,7 +222,7 @@ func TestUDPUnsupportedWithoutPortOrReflector(t *testing.T) {
 			n := startNode(t, tt.port, tt.reflector)
 			cfg := memRun(n, nil)
 			cfg.dialUDP = nil // must not be reached
-			udp, tcp := run(t, cfg)
+			udp, tcp := run(t, n, cfg)
 			if udp.Status != result.Unsupported || !slices.Contains(keys(udp.Warnings), tt.key) {
 				t.Fatalf("udp %s %v", udp.Status, keys(udp.Warnings))
 			}
@@ -241,7 +242,7 @@ func TestInterruptedRunInventsNoLoss(t *testing.T) {
 	cfg.duration, cfg.tmax = 3*time.Second, time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(700*time.Millisecond, cancel)
-	checks, err := Run(ctx, cfg, "vtest")
+	checks, err := Run(ctx, cfg, n.inv, "vtest")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +269,7 @@ func TestInterruptBeforeDataIsNotAnError(t *testing.T) {
 		c := n.pc.Dial()
 		return c, nil
 	}
-	checks, err := Run(ctx, cfg, "vtest")
+	checks, err := Run(ctx, cfg, n.inv, "vtest")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -63,6 +63,8 @@ func metric(c result.Check, id string) float64 {
 	return -1
 }
 
+var bothFamilies = []string{"ipv4", "ipv6"}
+
 func testConfig(port int, list ...string) Config {
 	return Config{
 		resolvers: func() ([]netip.Addr, error) {
@@ -101,7 +103,7 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			before := runtime.NumGoroutine()
 			port := fakeResolver(t, "127.0.0.1:0", tt.reply)
-			checks := Run(t.Context(), testConfig(port, "127.0.0.1"))
+			checks := Run(t.Context(), testConfig(port, "127.0.0.1"), bothFamilies)
 			if len(checks) != 2 || checks[1].Status != result.Skip || !slices.Contains(messageKeys(checks[1]), "dns.skip.no_resolver") {
 				t.Fatalf("checks %+v, want the IPv4 resolver and an IPv6 SKIP", checks)
 			}
@@ -132,7 +134,7 @@ func TestRunResolvers(t *testing.T) {
 	cfg.route = func(_ context.Context, hostPort string) (netenv.Route, error) {
 		return netenv.Route{Kind: map[bool]string{true: netenv.KindTunnel, false: netenv.KindWired}[hostPort[0] == '[']}, nil
 	}
-	checks := Run(t.Context(), cfg)
+	checks := Run(t.Context(), cfg, bothFamilies)
 	if len(checks) != 2 || checks[0].Path.Family != "ipv4" || checks[0].Params["resolver"] != 2 ||
 		checks[1].Path.Family != "ipv6" || checks[1].Params["resolver"] != 1 || !slices.Contains(messageKeys(checks[1]), "dns.not_proven.tunnel") {
 		t.Fatalf("checks %+v", checks)
@@ -142,7 +144,7 @@ func TestRunResolvers(t *testing.T) {
 func TestRunWithoutConfig(t *testing.T) {
 	cfg := testConfig(0)
 	cfg.resolvers = func() ([]netip.Addr, error) { return nil, errors.New("no scutil") }
-	for _, c := range Run(t.Context(), cfg) {
+	for _, c := range Run(t.Context(), cfg, bothFamilies) {
 		if c.Status != result.Unsupported || !slices.Contains(messageKeys(c), "dns.unsupported.no_config") {
 			t.Fatalf("%s: %s %v, want UNSUPPORTED for the missing configuration", c.Path.Family, c.Status, messageKeys(c))
 		}
@@ -158,7 +160,7 @@ func TestRunNothingListening(t *testing.T) {
 	}
 	port := pc.LocalAddr().(*net.UDPAddr).Port
 	pc.Close()
-	c := Run(t.Context(), testConfig(port, "127.0.0.1"))[0]
+	c := Run(t.Context(), testConfig(port, "127.0.0.1"), bothFamilies)[0]
 	if c.Status != result.Warn || metric(c, "replies") != 0 {
 		t.Fatalf("status %s replies %v, want WARN with none", c.Status, metric(c, "replies"))
 	}
@@ -168,8 +170,17 @@ func TestRunInterrupted(t *testing.T) {
 	port := fakeResolver(t, "127.0.0.1:0", answerWith(0))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	c := Run(ctx, testConfig(port, "127.0.0.1"))[0]
+	c := Run(ctx, testConfig(port, "127.0.0.1"), bothFamilies)[0]
 	if c.Status != result.Invalid || !slices.Contains(messageKeys(c), "dns.warning.interrupted") {
 		t.Fatalf("status %s messages %v, want INVALID for the interruption", c.Status, messageKeys(c))
+	}
+}
+
+// Run asks only the resolvers of the families it is given.
+func TestRunOneFamily(t *testing.T) {
+	port := fakeResolver(t, "127.0.0.1:0", answerWith(0))
+	checks := Run(t.Context(), testConfig(port, "127.0.0.1", "2001:db8::53"), []string{"ipv4"})
+	if len(checks) != 1 || checks[0].Path.Family != "ipv4" || checks[0].Status != result.Pass {
+		t.Fatalf("checks %+v, want one, IPv4, PASS", checks)
 	}
 }

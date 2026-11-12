@@ -71,13 +71,14 @@ func familyOf(a netip.Addr) string {
 	return "ipv6"
 }
 
-// Run asks every resolver in turn, IPv4 ones first: one check each, numbered by
-// its place in the host's list. A family with none is one SKIP check.
-func Run(ctx context.Context, cfg Config) []result.Check {
+// Run asks every resolver of each of families ("ipv4", "ipv6") in turn, family by
+// family: one check each, numbered by its place in the host's list. A family with
+// none is one SKIP check.
+func Run(ctx context.Context, cfg Config, families []string) []result.Check {
 	cfg = cfg.withDefaults()
 	list, err := cfg.resolvers()
 	var checks []result.Check
-	for _, family := range []string{"ipv4", "ipv6"} {
+	for _, family := range families {
 		if err != nil {
 			c := newCheck(family)
 			c.Status = result.Unsupported

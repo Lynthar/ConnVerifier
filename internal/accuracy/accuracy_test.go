@@ -30,6 +30,8 @@ const (
 	nodeIf, clientIf = "cvacc-n", "cvacc-c"
 	nodeIP           = "192.0.2.1"
 	clientIP         = "192.0.2.2"
+	nodeIP6          = "2001:db8::1"
+	clientIP6        = "2001:db8::2"
 )
 
 var bin string
@@ -189,10 +191,10 @@ var baselineOnly = []string{"-load-time", "1s", "-load-mb", "1"}
 // left out, as they would add seconds to every run.
 var nodeChecks = []string{baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID}
 
-// check runs connverifier check from the client namespace with args and returns
-// the UDP and TCP results and the two loads, tcp-load then quic-load; prefix
-// wraps the command (such as a CPU-limited scope).
-func (l *lab) check(args []string, prefix ...string) (udp, tcp result.Check, loads []result.Check) {
+// run runs connverifier check from the client namespace on the node checks with
+// args, and returns the result and the exit status; prefix wraps the command (such
+// as a CPU-limited scope).
+func (l *lab) run(args []string, prefix ...string) (result.Run, int) {
 	l.t.Helper()
 	args = append(append(append(append(prefix, "ip", "netns", "exec", clientNS), l.clientAs...),
 		bin, "check", "-format", "json", "-yes", "-only", strings.Join(nodeChecks, ",")), args...)
@@ -203,18 +205,25 @@ func (l *lab) check(args []string, prefix ...string) (udp, tcp result.Check, loa
 	cmd.Run()
 	l.stderr = stderr.String()
 	var run result.Run
-	err := json.Unmarshal(stdout.Bytes(), &run)
+	if err := json.Unmarshal(stdout.Bytes(), &run); err != nil {
+		l.t.Fatalf("check output: %v\n%s\n%s", err, stdout.String(), stderr.String())
+	}
+	return run, cmd.ProcessState.ExitCode()
+}
+
+// check runs l.run and returns the UDP and TCP results and the two loads,
+// tcp-load then quic-load.
+func (l *lab) check(args []string, prefix ...string) (udp, tcp result.Check, loads []result.Check) {
+	l.t.Helper()
+	run, _ := l.run(args, prefix...)
 	byID := map[string]result.Check{}
 	for _, c := range run.Checks {
 		byID[c.ID] = c
 	}
 	for _, id := range nodeChecks {
-		if _, ok := byID[id]; err == nil && !ok {
-			err = fmt.Errorf("no %s result", id)
+		if _, ok := byID[id]; !ok {
+			l.t.Fatalf("no %s result\n%s", id, l.stderr)
 		}
-	}
-	if err != nil {
-		l.t.Fatalf("check output: %v\n%s\n%s", err, stdout.String(), stderr.String())
 	}
 	return byID[baseline.UDPID], byID[baseline.TCPID], []result.Check{byID[load.TCPID], byID[load.QUICID]}
 }
@@ -911,3 +920,151 @@ func quietRuns(t *testing.T, netem string, down, up float64, runs int) {
 func TestH2Quiet(t *testing.T)           { quietRuns(t, "10ms", 100e6, 100e6, 3) }
 func TestH3QuietLossy(t *testing.T)      { quietRuns(t, "10ms loss 1%", 100e6, 100e6, 3) }
 func TestH4QuietAsymmetric(t *testing.T) { quietRuns(t, "10ms", 100e6, 10e6, 3) }
+
+// dualStack gives the node an IPv6 address, and the client one when client; the
+// lab's invite must name the node's (newLab(t, dualInvite...)).
+func (l *lab) dualStack(client bool) {
+	sh(l.t, "ip", "-n", nodeNS, "addr", "add", nodeIP6+"/64", "dev", nodeIf, "nodad")
+	if client {
+		sh(l.t, "ip", "-n", clientNS, "addr", "add", clientIP6+"/64", "dev", clientIf, "nodad")
+	}
+}
+
+var dualInvite = []string{"-addr", "[" + nodeIP6 + "]:7443"}
+
+// quickRun keeps the dual-stack scenarios short: they judge which checks ran on
+// which family, not the values.
+var quickRun = []string{"-duration", "2s", "-load-time", "2s", "-load-mb", "20", "-dial-timeout", "2s", "-lang", "en"}
+
+// byFamily is each check of run as family/id:status, in order.
+func byFamily(run result.Run) []string {
+	var out []string
+	for _, c := range run.Checks {
+		out = append(out, c.Path.Family+"/"+c.ID+":"+string(c.Status))
+	}
+	return out
+}
+
+// ofNode is the checks of run that need a node; the gateway and DNS rows say only
+// that -only left them out.
+func ofNode(run result.Run) []result.Check {
+	var out []result.Check
+	for _, c := range run.Checks {
+		if slices.Contains(nodeChecks, c.ID) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// V1: the host has an IPv6 address, the node's IPv6 ports drop everything: IPv4
+// runs; each IPv6 check is ERROR, saying the node did not answer.
+func TestV1IPv6Unreachable(t *testing.T) {
+	l := newLab(t, dualInvite...)
+	l.dualStack(true)
+	for _, rule := range []string{
+		"add table inet v1",
+		"add chain inet v1 in { type filter hook input priority 0 ; }",
+		"add rule inet v1 in meta nfproto ipv6 tcp dport 7443 drop",
+		"add rule inet v1 in meta nfproto ipv6 udp dport { 7443, 7444 } drop",
+	} {
+		sh(t, "ip", "netns", "exec", nodeNS, "nft", rule)
+	}
+	run, code := l.run(quickRun)
+	t.Logf("%v, exit %d", byFamily(run), code)
+	var v6 int
+	for _, c := range ofNode(run) {
+		switch c.Path.Family {
+		case "ipv4":
+			if c.Status == result.Error {
+				t.Errorf("IPv4 %s: ERROR %+v", c.ID, c.Error)
+			}
+		case "ipv6":
+			v6++
+			if c.Status != result.Error || c.Error == nil || c.Error.Key != "session.error.node_unreachable" {
+				t.Errorf("IPv6 %s: %s %+v, want ERROR, node unreachable", c.ID, c.Status, c.Error)
+			}
+		}
+	}
+	if v6 != len(nodeChecks) || code != 1 {
+		t.Errorf("%d IPv6 checks, exit %d; want %d and 1", v6, code, len(nodeChecks))
+	}
+}
+
+// V2: the node is dual-stack, this host has no IPv6 address: IPv4 runs, each IPv6
+// check is SKIP for want of a route, and the exit status is untouched.
+func TestV2NoIPv6Here(t *testing.T) {
+	l := newLab(t, dualInvite...)
+	l.dualStack(false)
+	run, code := l.run(quickRun)
+	t.Logf("%v, exit %d", byFamily(run), code)
+	var v4, v6 int
+	for _, c := range ofNode(run) {
+		switch c.Path.Family {
+		case "ipv4":
+			v4++
+		case "ipv6":
+			v6++
+			if c.Status != result.Skip || c.Warnings[0].Key != "check.no_family" {
+				t.Errorf("IPv6 %s: %s %v, want SKIP, no route", c.ID, c.Status, c.Warnings)
+			}
+		}
+	}
+	if v4 != len(nodeChecks) || v6 != len(nodeChecks) || code != 0 {
+		t.Errorf("%d IPv4 and %d IPv6 checks, exit %d; want %d each and 0", v4, v6, code, len(nodeChecks))
+	}
+}
+
+// V3: on a working dual-stack path both families run, IPv4 first, each load on its
+// own family, and the confirmation counts both; -family 4 runs IPv4 alone and
+// counts one.
+func TestV3OneFamily(t *testing.T) {
+	l := newLab(t, dualInvite...)
+	l.dualStack(true)
+	for _, tt := range []struct {
+		args       []string
+		families   []string
+		directions int
+	}{
+		{nil, []string{"ipv4", "ipv6"}, 16},
+		{[]string{"-family", "4"}, []string{"ipv4"}, 8},
+	} {
+		run, code := l.run(append(slices.Clone(quickRun), tt.args...))
+		t.Logf("%v: %v, exit %d", tt.args, byFamily(run), code)
+		var want []string
+		for _, f := range tt.families {
+			for _, id := range nodeChecks {
+				want = append(want, f+"/"+id)
+			}
+		}
+		var got []string
+		for _, c := range ofNode(run) {
+			got = append(got, c.Path.Family+"/"+c.ID)
+			if c.Status == result.Error {
+				t.Errorf("%v: %s %s ERROR %+v", tt.args, c.Path.Family, c.ID, c.Error)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%v: checks %v, want %v", tt.args, got, want)
+		}
+		for _, c := range run.Checks {
+			if !slices.Contains(tt.families, c.Path.Family) {
+				t.Errorf("%v: %s on %s", tt.args, c.ID, c.Path.Family)
+			}
+		}
+		if n := fmt.Sprintf("The %d phase directions", tt.directions); !strings.Contains(l.stderr, n) {
+			t.Errorf("%v: the confirmation does not say %q:\n%s", tt.args, n, l.stderr)
+		}
+		if run.Host == nil {
+			t.Errorf("%v: no host object", tt.args)
+			continue
+		}
+		var hosts []string
+		for _, ifc := range run.Host.Interfaces {
+			hosts = append(hosts, ifc.Family+"/"+ifc.Route)
+		}
+		if len(hosts) != len(tt.families) || hosts[0] != "ipv4/node" {
+			t.Errorf("%v: host interfaces %v", tt.args, hosts)
+		}
+	}
+}

@@ -58,17 +58,23 @@ type Run struct {
 }
 
 // Host holds what this machine tells about itself, apart from what any check
-// measures: for each address family the checks ran on, the kind of interface the
-// route to the node leaves by. Names, addresses and SSIDs are never recorded.
+// measures: for each address family the checks ran on, the kind of interface its
+// traffic leaves by. Names, addresses and SSIDs are never recorded.
 type Host struct {
 	Interfaces []Interface `json:"interfaces"`
 }
 
-// Interface is one family's route out: Family is "ipv4", "ipv6" or "" when the
-// node's address could not be resolved; Kind is wifi, wired, tunnel, ppp, other
-// or unknown.
+// Routes an Interface can be the one of.
+const (
+	RouteNode    = "node"    // to the node the family's checks ran on
+	RouteDefault = "default" // to the internet, where none ran on a node
+)
+
+// Interface is one family's route out: Family is "ipv4" or "ipv6"; Route is
+// RouteNode or RouteDefault; Kind is wifi, wired, tunnel, ppp, other or unknown.
 type Interface struct {
 	Family string `json:"family"`
+	Route  string `json:"route"`
 	Kind   string `json:"kind"`
 }
 

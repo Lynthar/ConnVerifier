@@ -8,14 +8,14 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
-// Every interface kind renders in every catalog, the host section comes before the
-// first check, and a note shared by two families is printed once.
+// Every interface kind and route renders in every catalog, the host section comes
+// before the first check, and a note shared by two families is printed once.
 func TestTextHost(t *testing.T) {
 	var ifs []result.Interface
 	for _, kind := range []string{"wifi", "wired", "tunnel", "ppp", "other", "unknown"} {
-		ifs = append(ifs, result.Interface{Family: "ipv4", Kind: kind})
+		ifs = append(ifs, result.Interface{Family: "ipv4", Route: result.RouteNode, Kind: kind})
 	}
-	ifs = append(ifs, result.Interface{Family: "ipv6", Kind: "wifi"}, result.Interface{Kind: "unknown"})
+	ifs = append(ifs, result.Interface{Family: "ipv6", Route: result.RouteDefault, Kind: "wifi"})
 	run := result.Run{
 		Host:   &result.Host{Interfaces: ifs},
 		Checks: []result.Check{{ID: "udp-baseline", Status: result.Skip, Warnings: []result.Message{{Key: "check.not_selected"}}}},

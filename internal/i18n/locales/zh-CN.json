@@ -91,6 +91,8 @@
 
   "label.path": "路径",
   "check.no_invite": "没有跑：没有给邀请串（-node、-node @FILE 或环境变量 CONNVERIFIER_NODE），这一项要对着节点测。",
+  "check.no_family": "没有跑：本机没有到节点的 {family} 路由。",
+  "check.invite_without_family": "没有跑：邀请串里没有 {family} 地址。",
 
   "check.gateway.title": "默认网关往返与丢包",
   "param.probes": "探测次数",
@@ -129,17 +131,17 @@
 
   "section.host": "本机",
 
-  "host.interface": "到节点的接口",
-  "host.interface_family": "到节点的接口（{family}）",
+  "host.interface.node": "到节点的接口（{family}）",
+  "host.interface.default": "默认路由的接口（{family}）",
   "host.kind.wifi": "Wi-Fi",
   "host.kind.wired": "有线",
   "host.kind.tunnel": "隧道",
   "host.kind.ppp": "PPP（拨号或 VPN）",
   "host.kind.other": "其他",
   "host.kind.unknown": "识别不了",
-  "host.note.wifi": "到节点的路由走 Wi-Fi：无线这一段的时延与丢包都算在结果里。",
-  "host.note.tunnel": "到节点的路由走隧道接口：测的是隧道这条路，不是直连的宽带。",
-  "host.note.ppp": "到节点的路由走 PPP 接口：宽带拨号时测的就是宽带；如果是 VPN，测的是隧道这条路。",
+  "host.note.wifi": "走 Wi-Fi 出去的流量：无线这一段的时延与丢包都算在结果里。",
+  "host.note.tunnel": "走隧道接口出去的流量：测的是隧道这条路，不是直连的宽带。",
+  "host.note.ppp": "走 PPP 接口出去的流量：宽带拨号时测的就是宽带；如果是 VPN，测的是隧道这条路。",
 
   "section.node": "节点自报",
 

@@ -185,16 +185,13 @@ func writeNode(b *strings.Builder, field func(indent, label, value string), n *r
 	}
 }
 
-// writeHost renders what this host tells about its route to the node. It comes
-// before the checks, so a Wi-Fi hop or a tunnel is known before any number is read.
+// writeHost renders what this host tells about its routes out. It comes before the
+// checks, so a Wi-Fi hop or a tunnel is known before any number is read.
 func writeHost(b *strings.Builder, h *result.Host, cat *i18n.Catalog) {
 	b.WriteString(cat.Text("section.host", nil) + "\n")
 	var notes []string
 	for _, ifc := range h.Interfaces {
-		label := cat.Text("host.interface", nil)
-		if f := familyText(ifc.Family); f != "" {
-			label = cat.Text("host.interface_family", map[string]any{"family": f})
-		}
+		label := cat.Text("host.interface."+ifc.Route, map[string]any{"family": familyText(ifc.Family)})
 		b.WriteString("  " + cat.Text("line.field", map[string]any{"label": label, "value": cat.Text("host.kind."+ifc.Kind, nil)}) + "\n")
 		if key := "host.note." + ifc.Kind; cat.Has(key) && !slices.Contains(notes, key) {
 			notes = append(notes, key)

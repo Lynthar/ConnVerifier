@@ -67,11 +67,15 @@ func (cfg Config) withDefaults() Config {
 	return cfg
 }
 
-// Run checks the default gateway of IPv4, then of IPv6; one family at a time, so
-// neither's probes queue behind the other's.
-func Run(ctx context.Context, cfg Config) []result.Check {
+// Run checks the default gateway of each of families ("ipv4", "ipv6") in turn; one
+// family at a time, so neither's probes queue behind the other's.
+func Run(ctx context.Context, cfg Config, families []string) []result.Check {
 	cfg = cfg.withDefaults()
-	return []result.Check{run(ctx, cfg, "ipv4"), run(ctx, cfg, "ipv6")}
+	var checks []result.Check
+	for _, f := range families {
+		checks = append(checks, run(ctx, cfg, f))
+	}
+	return checks
 }
 
 func newCheck(family string) result.Check {

@@ -42,7 +42,6 @@ const (
 )
 
 type Config struct {
-	node        string
 	rate        int
 	duration    time.Duration
 	dialTimeout time.Duration
@@ -56,21 +55,20 @@ type Config struct {
 	link func(ctx context.Context, addr string) traffic.Reader
 }
 
-// RegisterFlags binds cfg to fs under the command-line names and defaults.
+// RegisterFlags binds cfg to fs under the command-line names and defaults; the
+// probe rate and the dial timeout are the check command's, given by Use.
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&cfg.node, "node", "", "invite of the node to test, or @FILE to read it from a file (default: $"+nodeclient.InviteEnv+")")
-	fs.IntVar(&cfg.rate, "rate", 50, "probe packets per second, for each of UDP and TCP")
 	fs.DurationVar(&cfg.duration, "duration", 20*time.Second, "how long each probe stream runs")
-	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "timeout for reaching the node")
 	cfg.tmax = defaultTmax
 }
 
-// Validate reports the first setting that is out of range. No invite at all is
-// valid here, as the check command runs without one; Run needs one.
+// Use takes the settings the check command's checks share.
+func (cfg *Config) Use(rate int, dialTimeout time.Duration) {
+	cfg.rate, cfg.dialTimeout = rate, dialTimeout
+}
+
+// Validate reports the first setting that is out of range.
 func (cfg Config) Validate() error {
-	if _, err := nodeclient.ResolveInvite(cfg.node); err != nil && !errors.Is(err, nodeclient.ErrNoInvite) {
-		return err
-	}
 	switch {
 	case cfg.rate < 1 || cfg.rate > maxRate:
 		return fmt.Errorf("rate must be 1 to %d", maxRate)
@@ -80,11 +78,6 @@ func (cfg Config) Validate() error {
 		return errors.New("dial-timeout must be positive")
 	}
 	return nil
-}
-
-// Shared returns the settings the load check takes from these flags.
-func (cfg Config) Shared() (node string, rate int, dialTimeout time.Duration) {
-	return cfg.node, cfg.rate, cfg.dialTimeout
 }
 
 func (cfg Config) packets() int { return int(math.Round(float64(cfg.rate) * cfg.duration.Seconds())) }
@@ -108,9 +101,10 @@ func (cfg Config) params(packetLen int) map[string]any {
 	}
 }
 
-// Run opens one session on the node, runs both checks in it at the same time and
-// returns their results, UDP first. It returns an error only when cfg is invalid.
-func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error) {
+// Run opens one session on the node at the first of inv's addresses that answers,
+// runs both checks in it at the same time and returns their results, UDP first. It
+// returns an error only when cfg is invalid.
+func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string) ([]result.Check, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid configuration: %w", err)
 	}
@@ -119,10 +113,6 @@ func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error
 	}
 	if cfg.slipLimit <= 0 {
 		cfg.slipLimit = echo.DefaultSlipLimit
-	}
-	inv, err := nodeclient.ResolveInvite(cfg.node)
-	if err != nil {
-		return nil, fmt.Errorf("invalid configuration: %w", err)
 	}
 	dial := cfg.dial
 	if dial == nil {

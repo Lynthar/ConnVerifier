@@ -47,13 +47,30 @@ changes that require a new **method version**.
 A poor network is never reported as `ERROR`, and a tool failure is never reported
 as a poor network.
 
+## Address families
+
+An invite with IPv4 and IPv6 addresses gets every check on each family, one family
+after the other, IPv4 first, each node check in a session of its own. Each family's
+results stand alone — never merged or averaged — and each load is compared with its
+own family's baseline, `quic-load` also with its own family's `tcp-load`. A family's
+checks start ten seconds after the other family's last load, the longest a load
+waits for its own queue to drain. A family this host has no route to the node on
+(no route, or only a link-local address to send from) is `SKIP`, unless no family of
+the invite has one: then the node checks are `ERROR`, as the node is out of reach.
+A family with a route over which the node does not answer is `ERROR`. `-family 4` or `-family 6` runs one
+family, the gateway and DNS checks included. A host name in an invite counts in each
+family it resolves to, and results name the address the checks ran on.
+
 ## This host
 
 Before the checks, a result names the kind of interface the route to the node
 leaves by, once for each address family the checks ran on (`host.interfaces` in the
-JSON). When the run ends, the tool asks the kernel for that route the way a
-connection would get it — a UDP socket connected to the node's address, which sends
-nothing — and classifies the interface holding the source address it chose:
+JSON). A family whose checks ran on no node — no invite, or none of its node checks
+ran — names the interface of its default route instead, and says so (`route` is
+`node` or `default`). When the run ends, the tool asks the kernel for that route
+the way a connection would get it — a UDP socket connected to the node's address,
+or for the default route to a documentation address (RFC 5737, RFC 3849), which
+sends nothing — and classifies the interface holding the source address it chose:
 
 | Kind | Linux | macOS | Windows |
 |---|---|---|---|

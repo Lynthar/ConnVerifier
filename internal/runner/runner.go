@@ -1,6 +1,6 @@
-// Package runner decides whether checks may start and in what order. A stress
-// check — one that can disturb other users of the network — starts only after the
-// user has seen what it will do and agreed.
+// Package runner decides whether checks may start, on which address families and
+// in what order. A stress check — one that can disturb other users of the network —
+// starts only after the user has seen what it will do and agreed.
 package runner
 
 import (
@@ -10,14 +10,18 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -26,30 +30,79 @@ var (
 	ErrNeedsYes = errors.New("stdin is not a terminal and -yes was not given")
 )
 
-// checkIDs lists the check command's checks in the order Check runs them; the
-// first nodeFree need no node.
+// checkIDs lists the check command's checks in the order Check runs them on a
+// family; the first nodeFree need no node.
 var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID}
 
 const nodeFree = 2
 
-// Config selects the checks Check runs.
+// families are the address families, in the order the checks run on them.
+var families = []string{"ipv4", "ipv6"}
+
+// nodeChecks are the checks run on a node, with their protocols, in their order.
+var nodeChecks = []struct {
+	id, proto     string
+	methodVersion int
+}{
+	{baseline.UDPID, "udp", baseline.MethodVersion},
+	{baseline.TCPID, "tcp", baseline.MethodVersion},
+	{load.TCPID, "tcp", load.MethodVersion},
+	{load.QUICID, "quic", load.MethodVersion},
+}
+
+// Config selects the checks Check runs and holds the settings they share.
 type Config struct {
-	only string // comma-separated check IDs; empty runs them all
+	only        string // comma-separated check IDs; empty runs them all
+	family      string // "4" or "6"; empty runs both
+	node        string
+	rate        int
+	dialTimeout time.Duration
+	base        baseline.Config
+	load        load.Config
+	// Tests replace these; nil means the network and the checks themselves.
+	lookup  nodeclient.Lookup
+	route   func(ctx context.Context, hostPort string) (netenv.Route, error)
+	runBase func(ctx context.Context, cfg baseline.Config, inv protocol.Invite, version string) ([]result.Check, error)
+	runLoad func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
+	runQUIC func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
 }
 
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.only, "only", "", "run only these checks, comma-separated: "+strings.Join(checkIDs, ", "))
+	fs.StringVar(&cfg.family, "family", "", "run on one address family only: 4 or 6 (default: both, IPv4 first)")
+	fs.StringVar(&cfg.node, "node", "", "invite of the node to test, or @FILE to read it from a file (default: $"+nodeclient.InviteEnv+")")
+	fs.IntVar(&cfg.rate, "rate", 50, "probe packets per second, for each of UDP and TCP")
+	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "timeout for reaching the node")
+	cfg.base.RegisterFlags(fs)
+	cfg.load.RegisterFlags(fs)
 }
 
-// Validate reports the first ID in -only that names no check, or why no invite
-// was found (node is the -node value) when every check selected needs one.
-func (cfg Config) Validate(node string) error {
+// shared gives the checks the settings they share.
+func (cfg Config) shared() Config {
+	cfg.base.Use(cfg.rate, cfg.dialTimeout)
+	cfg.load.Use(cfg.rate, cfg.dialTimeout)
+	return cfg
+}
+
+// Validate reports the first setting that is out of range, or why no invite was
+// found when every check selected needs one.
+func (cfg Config) Validate() error {
 	for _, id := range cfg.ids() {
 		if !slices.Contains(checkIDs, id) {
 			return fmt.Errorf("-only: no check %q (the checks are %s)", id, strings.Join(checkIDs, ", "))
 		}
 	}
-	if _, err := nodeclient.ResolveInvite(node); err != nil && !slices.ContainsFunc(checkIDs[:nodeFree], cfg.Selected) {
+	if cfg.family != "" && cfg.family != "4" && cfg.family != "6" {
+		return fmt.Errorf("-family must be 4 or 6, got %q", cfg.family)
+	}
+	c := cfg.shared()
+	if err := c.base.Validate(); err != nil {
+		return err
+	}
+	if err := c.load.Validate(); err != nil {
+		return err
+	}
+	if _, err := nodeclient.ResolveInvite(cfg.node); err != nil && (!errors.Is(err, nodeclient.ErrNoInvite) || !cfg.nodeFree()) {
 		return err
 	}
 	return nil
@@ -65,25 +118,110 @@ func (cfg Config) ids() []string {
 	return ids
 }
 
-// Selected reports whether check id runs.
+// Selected reports whether check id runs. Either baseline runs both: they are one
+// measurement, side by side in one session.
 func (cfg Config) Selected(id string) bool {
 	ids := cfg.ids()
+	if id == baseline.UDPID || id == baseline.TCPID {
+		return len(ids) == 0 || slices.Contains(ids, baseline.UDPID) || slices.Contains(ids, baseline.TCPID)
+	}
 	return len(ids) == 0 || slices.Contains(ids, id)
 }
 
-// Loads counts the load checks that run: selected, with an invite to run them on.
-func (cfg Config) Loads(node string) int {
-	if _, err := nodeclient.ResolveInvite(node); err != nil {
-		return 0
+// nodeFree reports whether a check that needs no node is selected.
+func (cfg Config) nodeFree() bool { return slices.ContainsFunc(checkIDs[:nodeFree], cfg.Selected) }
+
+// Plan is what Check runs, settled before the confirmation so that what the
+// confirmation announces is what runs.
+type Plan struct {
+	cfg       Config
+	families  []string // the families the checks run on
+	inv       protocol.Invite
+	noInvite  error // why there is no invite
+	lookupErr error // why no address of the invite resolved
+	groups    []group
+	settle    time.Duration // the pause before a family's checks after a load
+}
+
+// group is one family's node checks: they run on inv, which holds that family's
+// addresses, unless skip names why not or err why the node is out of reach.
+type group struct {
+	family string
+	inv    protocol.Invite
+	skip   string
+	err    error
+}
+
+func (g group) runs() bool { return g.skip == "" && g.err == nil }
+
+// Plan resolves the invite into its families and drops those this host has no
+// route to the node on; when that is all of them, the node is out of reach. It
+// fails when -family names a family the invite has no address of and every check
+// selected needs a node.
+func (cfg Config) Plan(ctx context.Context) (Plan, error) {
+	cfg = cfg.shared()
+	p := Plan{cfg: cfg, families: families, settle: load.MaxDrain}
+	if cfg.family != "" {
+		p.families = []string{"ipv" + cfg.family}
 	}
+	if p.inv, p.noInvite = nodeclient.ResolveInvite(cfg.node); p.noInvite != nil {
+		return p, nil
+	}
+	lookup, route := cfg.lookup, cfg.route
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupNetIP
+	}
+	if route == nil {
+		route = netenv.RouteTo
+	}
+	byFamily, err := nodeclient.Families(ctx, p.inv, lookup)
+	if err != nil {
+		p.lookupErr = err
+		return p, nil
+	}
+	for _, f := range p.families {
+		i := slices.IndexFunc(byFamily, func(g nodeclient.Group) bool { return g.Family == f })
+		switch {
+		case i >= 0:
+			g := group{family: f, inv: byFamily[i].Invite}
+			if _, err := route(ctx, g.inv.Addrs[0]); errors.Is(err, netenv.ErrNoRoute) {
+				g.skip, g.err = "check.no_family", err
+			}
+			p.groups = append(p.groups, g)
+		case cfg.family == "": // the invite is single-stack
+		case !cfg.nodeFree():
+			return Plan{}, fmt.Errorf("-family %s: the invite has no IPv%s address", cfg.family, cfg.family)
+		default:
+			p.groups = append(p.groups, group{family: f, skip: "check.invite_without_family"})
+		}
+	}
+	// A family missing here is a SKIP; the node reachable on none is an ERROR.
+	if !slices.ContainsFunc(p.groups, func(g group) bool { return g.err == nil }) {
+		for i := range p.groups {
+			p.groups[i].skip = ""
+		}
+	}
+	return p, nil
+}
+
+// Families are the address families the checks run on.
+func (p Plan) Families() []string { return p.families }
+
+// Loads counts the load checks that run.
+func (p Plan) Loads() int {
 	n := 0
-	for _, id := range []string{load.TCPID, load.QUICID} {
-		if cfg.Selected(id) {
-			n++
+	for _, g := range p.groups {
+		for _, id := range []string{load.TCPID, load.QUICID} {
+			if g.runs() && p.cfg.Selected(id) {
+				n++
+			}
 		}
 	}
 	return n
 }
+
+// Notice says what the load checks that run may move, for the confirmation.
+func (p Plan) Notice() result.Message { return p.cfg.load.Notice(p.Loads()) }
 
 // Confirm writes notice to out and asks before a stress check starts. yes approves
 // without asking. Otherwise only an interactive "y" approves: with no terminal to
@@ -105,84 +243,157 @@ func Confirm(in io.Reader, out io.Writer, interactive, yes bool, notice, prompt 
 	return ErrDeclined
 }
 
-// Check runs the check command's selected checks: the gateway, the resolvers, the
-// idle baseline, then the load over TCP, then over QUIC. None overlaps another — a
-// path under load is not idle, and two loads share one bottleneck — and each load
-// compares its round trips with the baseline's, quic-load its uploads also with
-// tcp-load's. The two baselines are one measurement, side by side in one session:
-// either runs both. Checks not selected, or needing a node when no invite was
-// given, are reported as SKIP. It returns an error only when a configuration is
-// invalid.
-func Check(ctx context.Context, cfg Config, base baseline.Config, ld load.Config, version string) ([]result.Check, error) {
+// Check runs p: the gateway and the resolvers of each family, then on each family
+// in turn the idle baseline, the load over TCP and the load over QUIC. None
+// overlaps another — a path under load is not idle, and two loads share one
+// bottleneck — so a family's checks wait for the last one's load to drain. Each
+// load compares its round trips with its family's baseline, quic-load also with
+// its family's tcp-load. Checks not selected, or that cannot run on a family, are
+// reported as SKIP. It returns an error only when a configuration is invalid.
+func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) {
+	cfg := p.cfg
 	var checks []result.Check
 	for _, h := range []struct {
 		id            string
 		methodVersion int
-		run           func(context.Context) []result.Check
+		run           func(context.Context, []string) []result.Check
 	}{
-		{gateway.ID, gateway.MethodVersion, func(ctx context.Context) []result.Check { return gateway.Run(ctx, gateway.Config{}) }},
-		{dns.ID, dns.MethodVersion, func(ctx context.Context) []result.Check { return dns.Run(ctx, dns.Config{}) }},
+		{gateway.ID, gateway.MethodVersion, func(ctx context.Context, fs []string) []result.Check { return gateway.Run(ctx, gateway.Config{}, fs) }},
+		{dns.ID, dns.MethodVersion, func(ctx context.Context, fs []string) []result.Check { return dns.Run(ctx, dns.Config{}, fs) }},
 	} {
 		if cfg.Selected(h.id) {
-			checks = append(checks, h.run(ctx)...)
+			checks = append(checks, h.run(ctx, p.families)...)
 			continue
 		}
-		for _, family := range []string{"ipv4", "ipv6"} {
-			checks = append(checks, skipped(h.id, h.methodVersion, result.Path{Family: family}, "check.not_selected"))
+		for _, f := range p.families {
+			checks = append(checks, skipped(h.id, h.methodVersion, result.Path{Family: f}, "check.not_selected", nil))
 		}
 	}
-	node, _, _ := base.Shared()
-	inv, noInvite := nodeclient.ResolveInvite(node)
-	addr := ""
-	if len(inv.Addrs) > 0 {
-		addr = inv.Addrs[0]
+	switch {
+	case p.noInvite != nil:
+		return append(checks, cfg.notRun("", "", "check.no_invite", nil)...), nil
+	case p.lookupErr != nil:
+		return append(checks, cfg.unreachable(p.inv.Addrs[0], "", p.lookupErr)...), nil
 	}
-	skip := func(id string, methodVersion int, proto string, selected bool) result.Check {
-		path := result.Path{Node: addr, Family: nodeclient.Family(addr), Protocol: proto}
-		if selected {
-			return skipped(id, methodVersion, path, "check.no_invite")
-		}
-		return skipped(id, methodVersion, path, "check.not_selected")
-	}
-	switch either := cfg.Selected(baseline.UDPID) || cfg.Selected(baseline.TCPID); {
-	case either && noInvite == nil:
-		bs, err := baseline.Run(ctx, base, version)
-		if err != nil {
-			return nil, err
-		}
-		checks = append(checks, bs...)
-	default:
-		checks = append(checks, skip(baseline.UDPID, baseline.MethodVersion, "udp", either), skip(baseline.TCPID, baseline.MethodVersion, "tcp", either))
-	}
-	for _, l := range []struct {
-		id, proto string
-		run       func(context.Context, load.Config, string, []result.Check) (result.Check, error)
-	}{{load.TCPID, "tcp", load.Run}, {load.QUICID, "quic", load.RunQUIC}} {
-		if noInvite != nil || !cfg.Selected(l.id) {
-			checks = append(checks, skip(l.id, load.MethodVersion, l.proto, cfg.Selected(l.id)))
-			continue
-		}
-		c, err := l.run(ctx, ld, version, checks)
-		if err != nil {
-			return nil, err
-		}
-		checks = append(checks, c)
-	}
-	if down, up := load.Goodputs(checks); down > 0 || up > 0 {
-		for i := range checks {
-			if checks[i].ID == baseline.UDPID || checks[i].ID == baseline.TCPID {
-				baseline.NoteHostTraffic(&checks[i], down, up)
+	loaded := false
+	for _, g := range p.groups {
+		switch {
+		case g.skip != "":
+			node := ""
+			if len(g.inv.Addrs) > 0 {
+				node = g.inv.Addrs[0]
 			}
+			checks = append(checks, cfg.notRun(node, g.family, g.skip, map[string]any{"family": g.family})...)
+			continue
+		case g.err != nil:
+			checks = append(checks, cfg.unreachable(g.inv.Addrs[0], g.family, g.err)...)
+			continue
 		}
+		if loaded {
+			pause(ctx, p.settle)
+		}
+		group, err := cfg.runGroup(ctx, g, version)
+		if err != nil {
+			return nil, err
+		}
+		checks = append(checks, group...)
+		loaded = cfg.Selected(load.TCPID) || cfg.Selected(load.QUICID)
 	}
 	return checks, nil
 }
 
-func skipped(id string, methodVersion int, path result.Path, why string) result.Check {
+// runGroup runs the node checks selected on g's family: the baselines, then each
+// load given the checks of this family run before it.
+func (cfg Config) runGroup(ctx context.Context, g group, version string) ([]result.Check, error) {
+	runBase, runLoad, runQUIC := cfg.runBase, cfg.runLoad, cfg.runQUIC
+	if runBase == nil {
+		runBase = baseline.Run
+	}
+	if runLoad == nil {
+		runLoad = load.Run
+	}
+	if runQUIC == nil {
+		runQUIC = load.RunQUIC
+	}
+	var group []result.Check
+	for _, nc := range nodeChecks {
+		if !cfg.Selected(nc.id) {
+			group = append(group, skipped(nc.id, nc.methodVersion, result.Path{Node: g.inv.Addrs[0], Family: g.family, Protocol: nc.proto}, "check.not_selected", nil))
+			continue
+		}
+		var err error
+		switch nc.id {
+		case baseline.UDPID:
+			var bs []result.Check
+			bs, err = runBase(ctx, cfg.base, g.inv, version)
+			group = append(group, bs...)
+		case baseline.TCPID: // run with udp-baseline
+		case load.TCPID, load.QUICID:
+			run := runLoad
+			if nc.id == load.QUICID {
+				run = runQUIC
+			}
+			var c result.Check
+			c, err = run(ctx, cfg.load, g.inv, version, group)
+			group = append(group, c)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if down, up := load.Goodputs(group); down > 0 || up > 0 {
+		for i := range group {
+			if group[i].ID == baseline.UDPID || group[i].ID == baseline.TCPID {
+				baseline.NoteHostTraffic(&group[i], down, up)
+			}
+		}
+	}
+	return group, nil
+}
+
+// notRun reports every node check as SKIP: those selected for why, with params.
+func (cfg Config) notRun(node, family, why string, params map[string]any) []result.Check {
+	var checks []result.Check
+	for _, nc := range nodeChecks {
+		path := result.Path{Node: node, Family: family, Protocol: nc.proto}
+		if cfg.Selected(nc.id) {
+			checks = append(checks, skipped(nc.id, nc.methodVersion, path, why, params))
+		} else {
+			checks = append(checks, skipped(nc.id, nc.methodVersion, path, "check.not_selected", nil))
+		}
+	}
+	return checks
+}
+
+// unreachable reports every node check selected as ERROR, the node out of reach
+// for err — no address that resolved, or no route to any: no session could be
+// asked for.
+func (cfg Config) unreachable(node, family string, err error) []result.Check {
+	checks := cfg.notRun(node, family, "check.not_selected", nil)
+	for i := range checks {
+		if cfg.Selected(checks[i].ID) {
+			checks[i].Warnings = nil
+			nodeclient.Failed(&checks[i], &nodeclient.Error{Kind: nodeclient.KindUnreachable, Err: err})
+		}
+	}
+	return checks
+}
+
+// pause waits d, or until ctx ends.
+func pause(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
+}
+
+func skipped(id string, methodVersion int, path result.Path, why string, params map[string]any) result.Check {
 	return result.Check{
 		ID: id, MethodVersion: methodVersion, Status: result.Skip, Path: path,
 		Params:   map[string]any{},
 		Metrics:  []result.Metric{},
-		Warnings: []result.Message{{Key: why}},
+		Warnings: []result.Message{{Key: why, Params: params}},
 	}
 }

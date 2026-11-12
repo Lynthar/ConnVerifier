@@ -90,6 +90,14 @@ QUIC one. `-only` runs just the checks it lists — `-only udp-baseline` is the
 measurement side by side, so either runs both. Without an invite, `check` runs the
 gateway and DNS checks and reports the checks that need a node `SKIP`.
 
+An invite with IPv4 and IPv6 addresses gets every check on each family, one family
+after the other, IPv4 first — a result line each, never merged — so a whole check
+takes twice as long and moves twice the traffic, which the confirmation counts.
+`-family 4` or `-family 6` runs one. A family this host has no route to the node on
+is `SKIP`, unless no family has one: then the node checks are `ERROR`. A family with
+a route over which the node cannot be reached is `ERROR`, and the other family still
+runs.
+
 ```bash
 ./bin/connverifier check -node @alice.invite
 ```
@@ -143,7 +151,7 @@ What each status and number means, and when not to trust it, is in
 [docs/methods](docs/methods/README.md); the node protocol is in
 [docs/protocol.md](docs/protocol.md).
 
-Everything is a flag. `check`: `-node`, `-only` (all), `-rate` (50), `-duration` (20s),
+Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
 `-format`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
 `-heartbeat` (30s), `-dial-timeout` (5s), `-io-timeout` (5s), `-min-backoff`

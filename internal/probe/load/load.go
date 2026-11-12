@@ -40,15 +40,18 @@ const (
 // their definitions, estimators, validity conditions or status rules.
 const MethodVersion = 5
 
+// MaxDrain is the longest a load waits for the last phase's queue to drain; checks
+// that follow a load on the same line wait as long before they start.
+const MaxDrain = 10 * time.Second
+
 const (
 	defaultInterval  = time.Second
 	defaultPhaseTime = 20 * time.Second
 	defaultDirMB     = 25_000 // 10 Gbit/s for a whole phase
 	// Between phases the check waits until the independent probes' round trips are
 	// back near idle — the last phase's queue has drained — at least minDrain and at
-	// most maxDrain.
+	// most MaxDrain.
 	minDrain   = 2 * time.Second
-	maxDrain   = 10 * time.Second
 	drainEvery = 250 * time.Millisecond
 	// connectTimeout bounds opening a load connection or a foreign probe: TCP and
 	// TLS handshakes, or QUIC's, cross the loaded queue, seconds deep on a bloated
@@ -67,8 +70,7 @@ type Config struct {
 	interval  time.Duration
 	phaseTime time.Duration
 	dirMB     int64 // per direction of a phase
-	// Shared with the baseline flags; see Use.
-	node        string
+	// The check command's, given by Use.
 	rate        int
 	dialTimeout time.Duration
 	// Tests replace these; zero means the method's value and netx.
@@ -82,17 +84,17 @@ type Config struct {
 	link func(ctx context.Context, addr string) traffic.Reader
 }
 
-// RegisterFlags binds the load flags to fs; -node, -rate and -dial-timeout belong
-// to the baseline and reach this check through Use.
+// RegisterFlags binds the load flags to fs; the probe rate and the dial timeout are
+// the check command's, given by Use.
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.DurationVar(&cfg.interval, "load-interval", defaultInterval, "interval at which the load check adds a connection and tests for a settled value (the draft's ID)")
 	fs.DurationVar(&cfg.phaseTime, "load-time", defaultPhaseTime, "longest each of the three load phases runs")
 	fs.Int64Var(&cfg.dirMB, "load-mb", defaultDirMB, "most traffic each direction of a load phase moves, in MB")
 }
 
-// Use takes the settings shared with the baseline checks.
-func (cfg *Config) Use(node string, rate int, dialTimeout time.Duration) {
-	cfg.node, cfg.rate, cfg.dialTimeout = node, rate, dialTimeout
+// Use takes the settings the check command's checks share.
+func (cfg *Config) Use(rate int, dialTimeout time.Duration) {
+	cfg.rate, cfg.dialTimeout = rate, dialTimeout
 }
 
 // Validate reports the first setting that is out of range.
@@ -127,7 +129,7 @@ func directions() int {
 }
 
 func (cfg Config) stage() time.Duration {
-	return time.Duration(len(phases))*cfg.phaseTime + time.Duration(len(phases)-1)*maxDrain
+	return time.Duration(len(phases))*cfg.phaseTime + time.Duration(len(phases)-1)*MaxDrain
 }
 
 func (cfg Config) want() protocol.Limits {
@@ -182,27 +184,23 @@ func QUICGoVersion() string {
 	return "unknown"
 }
 
-// Run opens a load session on the node, runs the three phases over TCP and
-// returns the tcp-load result. earlier holds the checks run before it: the idle
-// ones, whose round trips the loaded ones are compared with. It returns an error
-// only when cfg is invalid.
-func Run(ctx context.Context, cfg Config, version string, earlier []result.Check) (result.Check, error) {
-	return run(ctx, cfg, version, earlier, false)
+// Run opens a load session on the node at the first of inv's addresses that
+// answers, runs the three phases over TCP and returns the tcp-load result. earlier
+// holds the checks run before it on the same path: the idle ones, whose round trips
+// the loaded ones are compared with. It returns an error only when cfg is invalid.
+func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error) {
+	return run(ctx, cfg, inv, version, earlier, false)
 }
 
 // RunQUIC is Run over HTTP/3: the quic-load result. It follows a tcp-load, so it
 // lets that load's queue drain before its first phase, and judges its uploads
 // against that tcp-load's when earlier holds it.
-func RunQUIC(ctx context.Context, cfg Config, version string, earlier []result.Check) (result.Check, error) {
-	return run(ctx, cfg, version, earlier, true)
+func RunQUIC(ctx context.Context, cfg Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error) {
+	return run(ctx, cfg, inv, version, earlier, true)
 }
 
-func run(ctx context.Context, cfg Config, version string, earlier []result.Check, quic bool) (c result.Check, err error) {
+func run(ctx context.Context, cfg Config, inv protocol.Invite, version string, earlier []result.Check, quic bool) (c result.Check, err error) {
 	if err := cfg.Validate(); err != nil {
-		return result.Check{}, fmt.Errorf("invalid configuration: %w", err)
-	}
-	inv, err := nodeclient.ResolveInvite(cfg.node)
-	if err != nil {
 		return result.Check{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	if cfg.slipLimit <= 0 {
@@ -469,7 +467,7 @@ func startProbes(ctx context.Context, cfg Config, sess *nodeclient.Session, inv 
 	return p
 }
 
-// drain waits until the probes' round trips are back near idle, or maxDrain; it
+// drain waits until the probes' round trips are back near idle, or MaxDrain; it
 // returns how long it waited and whether they came back. Without a probe stream
 // it waits minDrain.
 func (p *probes) drain(ctx context.Context, base idle) (time.Duration, bool) {
@@ -498,7 +496,7 @@ func (p *probes) drain(ctx context.Context, base idle) (time.Duration, bool) {
 		if drainedTo(recent, reference) {
 			return waited, true
 		}
-		if waited >= maxDrain || (len(recent) == 0 && len(s.RTTs(p.start)) == 0) {
+		if waited >= MaxDrain || (len(recent) == 0 && len(s.RTTs(p.start)) == 0) {
 			return waited, len(recent) == 0 && len(s.RTTs(p.start)) == 0
 		}
 	}

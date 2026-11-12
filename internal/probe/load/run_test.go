@@ -14,17 +14,18 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/node"
+	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
 // memNode is a real node in memory: TLS, HTTP/2, the load endpoints, the data
 // plane, the STAMP reflector and HTTP/3 on its own port, with no sockets.
 type memNode struct {
-	invite string
-	ln     *memnet.Listener
-	pc     *memnet.PacketConn
-	qc     *memnet.PacketConn // nil when started with -listen-quic off
-	stop   func()
+	inv  protocol.Invite
+	ln   *memnet.Listener
+	pc   *memnet.PacketConn
+	qc   *memnet.PacketConn // nil when started with -listen-quic off
+	stop func()
 }
 
 func startNode(t *testing.T, lim node.InviteLimits, flags ...string) memNode {
@@ -38,7 +39,7 @@ func startNode(t *testing.T, lim node.InviteLimits, flags ...string) memNode {
 	fs := flag.NewFlagSet("node", flag.ContinueOnError)
 	cfg.RegisterFlags(fs)
 	fs.Parse(append([]string{"-state-dir", dir}, flags...))
-	n := memNode{invite: inv.Encode(), ln: memnet.NewListener(), pc: memnet.NewPacketConn("192.0.2.10:7443")}
+	n := memNode{inv: inv, ln: memnet.NewListener(), pc: memnet.NewPacketConn("192.0.2.10:7443")}
 	var qc net.PacketConn
 	if !slices.Contains(flags, "off") {
 		n.qc = memnet.NewPacketConn("192.0.2.10:7444")
@@ -58,7 +59,7 @@ func startNode(t *testing.T, lim node.InviteLimits, flags ...string) memNode {
 func memConfig(n memNode, mb int64) Config {
 	return Config{
 		interval: 100 * time.Millisecond, phaseTime: 2 * time.Second, dirMB: mb,
-		node: n.invite, rate: 50, dialTimeout: 2 * time.Second,
+		rate: 50, dialTimeout: 2 * time.Second,
 		slipLimit: time.Second, cpuMax: 2,
 		dial:    n.ln.Dial,
 		dialUDP: func(context.Context, string) (net.Conn, error) { return n.pc.Dial(), nil },
@@ -119,7 +120,7 @@ func waitGoroutines(t *testing.T, base int) {
 func TestPhasesStopAtTheTrafficLimit(t *testing.T) {
 	base := runtime.NumGoroutine()
 	n := startNode(t, node.DefaultInviteLimits)
-	c, err := Run(context.Background(), memConfig(n, 2), "vtest", nil)
+	c, err := Run(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestASmallGrantStopsAtTheNodeBudget(t *testing.T) {
 	lim := node.DefaultInviteLimits
 	lim.MaxLoadBytes = 6_000_000 // under the 4 × 2 MB the client asks for
 	n := startNode(t, lim)
-	c, err := Run(context.Background(), memConfig(n, 2), "vtest", nil)
+	c, err := Run(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +197,7 @@ func TestASmallGrantStopsAtTheNodeBudget(t *testing.T) {
 func TestQUICPhasesStopAtTheTrafficLimit(t *testing.T) {
 	base := runtime.NumGoroutine()
 	n := startNode(t, node.DefaultInviteLimits)
-	c, err := RunQUIC(context.Background(), memConfig(n, 2), "vtest", nil)
+	c, err := RunQUIC(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestQUICPhasesStopAtTheTrafficLimit(t *testing.T) {
 // moves nothing.
 func TestNodeWithoutQUIC(t *testing.T) {
 	n := startNode(t, node.DefaultInviteLimits, "-listen-quic", "off")
-	c, _ := RunQUIC(context.Background(), memConfig(n, 2), "vtest", nil)
+	c, _ := RunQUIC(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
 	if c.Status != result.Unsupported || !slices.Contains(keys(c), "quic_load.unsupported.node_without_quic") {
 		t.Fatalf("status %s %v", c.Status, keys(c))
 	}
@@ -251,7 +252,7 @@ func TestNodeWithoutQUIC(t *testing.T) {
 func TestQUICBlocked(t *testing.T) {
 	n := startNode(t, node.DefaultInviteLimits)
 	n.qc.Out = func([]byte) [][]byte { return nil }
-	c, _ := RunQUIC(context.Background(), memConfig(n, 2), "vtest", nil)
+	c, _ := RunQUIC(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
 	if c.Status != result.Error || !slices.Contains(keys(c), "quic_load.inference.blocked") {
 		t.Fatalf("status %s %v", c.Status, keys(c))
 	}
@@ -259,7 +260,7 @@ func TestQUICBlocked(t *testing.T) {
 
 func TestNodeWithoutLoad(t *testing.T) {
 	n := startNode(t, node.DefaultInviteLimits, "-max-load-sessions", "0")
-	c, _ := Run(context.Background(), memConfig(n, 2), "vtest", nil)
+	c, _ := Run(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
 	if c.Status != result.Unsupported || !slices.Contains(keys(c), "load.unsupported.node_without_load") {
 		t.Fatalf("status %s %v", c.Status, keys(c))
 	}
@@ -269,7 +270,7 @@ func TestInterruptedBeforeTheFirstPhase(t *testing.T) {
 	n := startNode(t, node.DefaultInviteLimits)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	c, _ := Run(ctx, memConfig(n, 2), "vtest", nil)
+	c, _ := Run(ctx, memConfig(n, 2), n.inv, "vtest", nil)
 	if c.Status != result.Invalid || !slices.Contains(keys(c), "load.warning.interrupted") {
 		t.Fatalf("status %s %v; an interrupt is not a node failure", c.Status, keys(c))
 	}
@@ -351,7 +352,7 @@ func TestGoodputSettlesAtTheBottleneck(t *testing.T) {
 		}
 		return &throttled{Conn: c, down: down, up: up}, nil
 	}
-	c, err := Run(context.Background(), cfg, "vtest", nil)
+	c, err := Run(context.Background(), cfg, n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +402,7 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 	cfg.listenUDP = func(context.Context) (net.PacketConn, error) {
 		return &throttledPacket{PacketConn: n.qc.Dial().PacketConn(), down: down, up: up}, nil
 	}
-	c, err := RunQUIC(context.Background(), cfg, "vtest", nil)
+	c, err := RunQUIC(context.Background(), cfg, n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

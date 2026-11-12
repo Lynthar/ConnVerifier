@@ -19,7 +19,6 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/node"
-	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/report"
@@ -59,33 +58,27 @@ func main() {
 
 	switch cmd {
 	case "check":
-		var sel runner.Config
-		var cfg baseline.Config
-		var ld load.Config
+		var cfg runner.Config
 		var out output
 		var yes bool
 		parse(cmd, args, func(fs *flag.FlagSet) {
-			sel.RegisterFlags(fs)
 			cfg.RegisterFlags(fs)
-			ld.RegisterFlags(fs)
 			out.register(fs)
 			fs.BoolVar(&yes, "yes", false, "start the load checks without the confirmation prompt (required when stdin is not a terminal)")
 		})
 		invalidIf(cfg.Validate())
-		node, _, _ := cfg.Shared()
-		invalidIf(sel.Validate(node))
-		ld.Use(cfg.Shared())
-		invalidIf(ld.Validate())
 		invalidIf(out.resolve())
-		if n := sel.Loads(node); n > 0 {
-			confirm(out.cat, ld.Notice(n), yes)
+		plan, err := cfg.Plan(ctx)
+		invalidIf(err)
+		if plan.Loads() > 0 {
+			confirm(out.cat, plan.Notice(), yes)
 		}
 		started := time.Now()
-		checks, err := runner.Check(ctx, sel, cfg, ld, buildVersion())
+		checks, err := runner.Check(ctx, plan, buildVersion())
 		if err != nil {
 			log.Fatal(err)
 		}
-		run := newRun(started, time.Now(), checks...)
+		run := newRun(started, time.Now(), plan.Families(), checks...)
 		if err := out.write(os.Stdout, run); err != nil {
 			log.Fatal(err)
 		}
@@ -108,7 +101,11 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		run := newRun(started, time.Now(), check)
+		var families []string // empty when the invite names its node by host name
+		if f := check.Path.Family; f != "" {
+			families = []string{f}
+		}
+		run := newRun(started, time.Now(), families, check)
 		if err := out.write(os.Stdout, run); err != nil {
 			log.Fatal(err)
 		}
@@ -207,9 +204,9 @@ func (o *output) write(w io.Writer, run result.Run) error {
 	return report.Text(w, run, o.cat)
 }
 
-// newRun wraps checks in the run envelope. The run ID is random per run, so nothing
-// ties two runs together.
-func newRun(started, ended time.Time, checks ...result.Check) result.Run {
+// newRun wraps checks in the run envelope; families are those they ran on. The run
+// ID is random per run, so nothing ties two runs together.
+func newRun(started, ended time.Time, families []string, checks ...result.Check) result.Run {
 	return result.Run{
 		Schema: result.Schema,
 		Tool: result.Tool{
@@ -223,7 +220,7 @@ func newRun(started, ended time.Time, checks ...result.Check) result.Run {
 		Started:   started.UTC(),
 		Ended:     ended.UTC(),
 		ElapsedMs: ended.Sub(started).Milliseconds(),
-		Host:      netenv.Host(checks),
+		Host:      netenv.Host(checks, families),
 		Checks:    checks,
 	}
 }

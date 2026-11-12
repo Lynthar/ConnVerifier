@@ -2,7 +2,11 @@ package netenv
 
 import (
 	"context"
+	"errors"
+	"net"
+	"os"
 	"reflect"
+	"syscall"
 	"testing"
 
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -18,32 +22,63 @@ func TestRouteToLoopback(t *testing.T) {
 	}
 }
 
+// Each family takes the route to the node of its first check that ran on one, and
+// the default route where none did; a family with neither is left out.
 func TestHost(t *testing.T) {
-	check := func(node string, s result.Status) result.Check {
-		return result.Check{Status: s, Path: result.Path{Node: node}}
+	check := func(node, family string, s result.Status) result.Check {
+		return result.Check{Status: s, Path: result.Path{Node: node, Family: family}}
 	}
+	outbound := func(_ context.Context, family string) (Route, error) {
+		if family == "ipv6" {
+			return Route{}, ErrNoRoute
+		}
+		return Route{Family: family, Kind: KindWiFi}, nil
+	}
+	node := func(f, kind string) result.Interface {
+		return result.Interface{Family: f, Route: result.RouteNode, Kind: kind}
+	}
+	def := result.Interface{Family: "ipv4", Route: result.RouteDefault, Kind: KindWiFi}
+	both := []string{"ipv4", "ipv6"}
 	tests := []struct {
-		name   string
-		checks []result.Check
-		want   *result.Host
+		name     string
+		checks   []result.Check
+		families []string
+		want     *result.Host
 	}{
-		{"no checks", nil, nil},
-		{"skipped only", []result.Check{check("127.0.0.1:9", result.Skip)}, nil},
-		{"no node", []result.Check{check("", result.Pass)}, nil},
+		{"no families", []result.Check{check("127.0.0.1:9", "ipv4", result.Pass)}, nil, nil},
+		{"no checks", nil, both, &result.Host{Interfaces: []result.Interface{def}}},
+		{"skipped only", []result.Check{check("127.0.0.1:9", "ipv4", result.Skip)}, both, &result.Host{Interfaces: []result.Interface{def}}},
 		{"one per family", []result.Check{
-			check("127.0.0.1:9", result.Pass),
-			check("127.0.0.1:9", result.Warn),
-			check("127.0.0.2:9", result.Error),
-			check("192.0.2.10:7443", result.Skip),
-		}, &result.Host{Interfaces: []result.Interface{{Family: "ipv4", Kind: KindOther}}}},
-		{"no route found", []result.Check{check("no port", result.Error)},
-			&result.Host{Interfaces: []result.Interface{{Family: "", Kind: KindUnknown}}}},
+			check("", "ipv4", result.Pass),
+			check("127.0.0.1:9", "ipv4", result.Warn),
+			check("127.0.0.2:9", "ipv4", result.Error),
+			check("[::1]:9", "ipv6", result.Skip),
+		}, both, &result.Host{Interfaces: []result.Interface{node("ipv4", KindOther)}}},
+		{"no route found", []result.Check{check("no port", "ipv4", result.Error)}, []string{"ipv4"},
+			&result.Host{Interfaces: []result.Interface{node("ipv4", KindUnknown)}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Host(tt.checks); !reflect.DeepEqual(got, tt.want) {
+			if got := host(t.Context(), tt.checks, tt.families, outbound); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("Host = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+// A connect that fails for want of a route or an address is ErrNoRoute; any other
+// failure is not, and leaves the route unknown.
+func TestUnroutable(t *testing.T) {
+	for _, tt := range []struct {
+		err  error
+		want bool
+	}{
+		{&net.OpError{Op: "dial", Err: os.NewSyscallError("connect", noRouteErrno)}, true},
+		{&net.OpError{Op: "dial", Err: os.NewSyscallError("socket", syscall.EMFILE)}, false},
+		{errors.New("lookup failed"), false},
+	} {
+		if got := unroutable(tt.err); got != tt.want {
+			t.Errorf("unroutable(%v) = %v, want %v", tt.err, got, tt.want)
+		}
 	}
 }
