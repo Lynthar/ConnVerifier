@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "tcp-load",
-      "method_version": 4,
+      "method_version": 5,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7443",
@@ -45,6 +45,21 @@
           "unit": "%",
           "value": 0.2,
           "samples": 9800000
+        },
+        {
+          "id": "download.other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 1.92
+        },
+        {
+          "id": "download.other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 0.1
+        },
+        {
+          "id": "download.other_traffic.share",
+          "unit": "%",
+          "value": 2
         },
         {
           "id": "download.goodput.confidence",
@@ -177,13 +192,29 @@
         {
           "id": "upload.goodput",
           "unit": "Mbit/s",
-          "value": 19.876
+          "value": 19.876,
+          "at_least": true
         },
         {
           "id": "upload.sender_loss",
           "unit": "%",
           "value": 5,
           "samples": 2100000
+        },
+        {
+          "id": "upload.other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 0.04
+        },
+        {
+          "id": "upload.other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 3.12
+        },
+        {
+          "id": "upload.other_traffic.share",
+          "unit": "%",
+          "value": 15
         },
         {
           "id": "upload.goodput.confidence",
@@ -341,6 +372,26 @@
           "samples": 2900000
         },
         {
+          "id": "bidirectional.other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 0.7055
+        },
+        {
+          "id": "bidirectional.other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 0.3636
+        },
+        {
+          "id": "bidirectional.other_traffic.share.download",
+          "unit": "%",
+          "value": 1
+        },
+        {
+          "id": "bidirectional.other_traffic.share.upload",
+          "unit": "%",
+          "value": 2
+        },
+        {
           "id": "bidirectional.goodput.confidence",
           "unit": "level",
           "value": 3
@@ -496,6 +547,19 @@
       ],
       "inferences": [
         {
+          "key": "load.inference.host_traffic",
+          "params": {
+            "direction": "upload",
+            "mbps": 3.1,
+            "percent": 15,
+            "phase": "upload"
+          },
+          "basis": [
+            "upload.other_traffic.share",
+            "upload.goodput"
+          ]
+        },
+        {
           "key": "load.inference.connect_failures",
           "params": {
             "count": 2,
@@ -551,7 +615,7 @@
           "key": "load.not_proven.bottleneck_side"
         },
         {
-          "key": "load.not_proven.host_traffic"
+          "key": "load.not_proven.network_traffic"
         }
       ],
       "node": {
@@ -590,7 +654,7 @@
     },
     {
       "id": "quic-load",
-      "method_version": 4,
+      "method_version": 5,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7444",
@@ -633,6 +697,21 @@
           "unit": "%",
           "value": 0.2,
           "samples": 9800000
+        },
+        {
+          "id": "download.other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 1.92
+        },
+        {
+          "id": "download.other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 0.1
+        },
+        {
+          "id": "download.other_traffic.share",
+          "unit": "%",
+          "value": 2
         },
         {
           "id": "download.goodput.confidence",
@@ -773,6 +852,21 @@
           "unit": "%",
           "value": 5,
           "samples": 2100000
+        },
+        {
+          "id": "upload.other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 0.04
+        },
+        {
+          "id": "upload.other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 3.12
+        },
+        {
+          "id": "upload.other_traffic.share",
+          "unit": "%",
+          "value": 15
         },
         {
           "id": "upload.goodput.confidence",
@@ -930,6 +1024,26 @@
           "unit": "%",
           "value": 0.3,
           "samples": 2900000
+        },
+        {
+          "id": "bidirectional.other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 0.7055
+        },
+        {
+          "id": "bidirectional.other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 0.3636
+        },
+        {
+          "id": "bidirectional.other_traffic.share.download",
+          "unit": "%",
+          "value": 1
+        },
+        {
+          "id": "bidirectional.other_traffic.share.upload",
+          "unit": "%",
+          "value": 2
         },
         {
           "id": "bidirectional.goodput.confidence",
@@ -1102,6 +1216,19 @@
           ]
         },
         {
+          "key": "load.inference.host_traffic",
+          "params": {
+            "direction": "upload",
+            "mbps": 3.1,
+            "percent": 15,
+            "phase": "upload"
+          },
+          "basis": [
+            "upload.other_traffic.share",
+            "upload.goodput"
+          ]
+        },
+        {
           "key": "quic_load.inference.quic_held",
           "params": {
             "phase": "upload",
@@ -1200,7 +1327,7 @@
           "key": "load.not_proven.bottleneck_side"
         },
         {
-          "key": "load.not_proven.host_traffic"
+          "key": "load.not_proven.network_traffic"
         },
         {
           "key": "quic_load.not_proven.udp_buffer",

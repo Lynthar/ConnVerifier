@@ -1,10 +1,12 @@
 package baseline
 
 import (
+	"math"
 	"slices"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/stats"
@@ -53,7 +55,7 @@ func sub(a, b uint64) uint64 {
 
 // finishUDP turns a STAMP stream into the udp-baseline result. counts is what the
 // node's reflector reported, or nil when the session end went unanswered.
-func finishUDP(c *result.Check, r *echo.UDPRun, counts *protocol.StampCounts, tmax, slipLimit time.Duration) {
+func finishUDP(c *result.Check, r *echo.UDPRun, counts *protocol.StampCounts, tmax, slipLimit time.Duration, host *hostTraffic) {
 	o := echo.Analyze(r.Probes, r.Arrivals, tmax, slipLimit, r.End)
 	lost := o.Sent - o.Received
 	m := []result.Metric{
@@ -93,7 +95,7 @@ func finishUDP(c *result.Check, r *echo.UDPRun, counts *protocol.StampCounts, tm
 	}
 	m = append(m, result.Count("send_slip.over_10ms", o.Slipped), result.Count("send_errors", r.SendErrors))
 	c.Metrics = m
-	c.NotProven = append(c.NotProven, msg("baseline.not_proven.host_load", nil))
+	hostNote(c, host)
 	if counts == nil {
 		c.NotProven = append(c.NotProven, msg("udp_baseline.not_proven.direction_unknown", nil, "lost"))
 	} else if fwd > 0 && ret > 0 {
@@ -161,7 +163,7 @@ func evaluateUDP(c *result.Check, o echo.Outcome, counts *protocol.StampCounts) 
 }
 
 // finishTCP turns an echo stream into the tcp-baseline result.
-func finishTCP(c *result.Check, r *echo.TCPRun, tmax, slipLimit time.Duration) {
+func finishTCP(c *result.Check, r *echo.TCPRun, tmax, slipLimit time.Duration, host *hostTraffic) {
 	o := echo.Analyze(r.Probes, r.Arrivals, tmax, slipLimit, r.End)
 	c.Metrics = append([]result.Metric{
 		result.Count("sent", o.Sent),
@@ -169,9 +171,8 @@ func finishTCP(c *result.Check, r *echo.TCPRun, tmax, slipLimit time.Duration) {
 		result.Count("stalls", o.Sent-o.Received),
 	}, echo.DelayMetrics("", o.RTT)...)
 	c.Metrics = append(c.Metrics, result.Count("send_slip.over_10ms", o.Slipped))
-	c.NotProven = append(c.NotProven,
-		msg("baseline.not_proven.host_load", nil),
-		msg("tcp_baseline.not_proven.node_scheduling", nil, "rtt.p50"))
+	hostNote(c, host)
+	c.NotProven = append(c.NotProven, msg("tcp_baseline.not_proven.node_scheduling", nil, "rtt.p50"))
 	evaluateTCP(c, o, r.Broke)
 }
 
@@ -216,5 +217,48 @@ func tcpFailed(c *result.Check, f *echo.DataFailure) {
 	default:
 		c.Status = result.Error
 		c.Error = &result.Message{Key: "tcp_baseline.error.handshake_failed", Params: map[string]any{"error": f.Err.Error()}}
+	}
+}
+
+// hostTraffic is other traffic on this host over the run, bit/s each way.
+type hostTraffic struct{ received, sent float64 }
+
+// hostTrafficOf is other traffic between two samples taken before and after the
+// streams, or nil when it was not read. What the node sent again is not counted as
+// the check's own: the streams carry a few hundred bytes a probe.
+func hostTrafficOf(a, b traffic.Sample) *hostTraffic {
+	other, _, secs, ok := traffic.Window(a, b, 0)
+	if !ok {
+		return nil
+	}
+	return &hostTraffic{received: float64(other.Received) * 8 / secs, sent: float64(other.Sent) * 8 / secs}
+}
+
+// hostNote records other traffic on this host when it was read, and notes what
+// was not checked.
+func hostNote(c *result.Check, h *hostTraffic) {
+	if h == nil {
+		c.NotProven = append(c.NotProven, msg("baseline.not_proven.host_load", nil))
+		return
+	}
+	c.Metrics = append(c.Metrics, result.Mbps("other_traffic.received", h.received), result.Mbps("other_traffic.sent", h.sent))
+	c.NotProven = append(c.NotProven, msg("baseline.not_proven.host_cpu", nil))
+}
+
+// NoteHostTraffic notes on c, a baseline check, other traffic on this host during
+// it above traffic.Limit of the goodput a load measured afterwards in the same
+// direction, in Mbit/s (0 where unknown). Only a note: the status stays.
+func NoteHostTraffic(c *result.Check, downMbps, upMbps float64) {
+	rx, tx := metricValue(*c, "other_traffic.received"), metricValue(*c, "other_traffic.sent")
+	share := 0.0
+	if downMbps > 0 {
+		share = rx / downMbps
+	}
+	if upMbps > 0 {
+		share = max(share, tx/upMbps)
+	}
+	if share > traffic.Limit {
+		c.NotProven = append(c.NotProven, msg("baseline.not_proven.host_traffic",
+			map[string]any{"received_mbps": math.Round(rx*10) / 10, "sent_mbps": math.Round(tx*10) / 10, "percent": math.Round(share * 100)}, "other_traffic.received", "other_traffic.sent"))
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -50,6 +51,9 @@ type Config struct {
 	// Tests replace the network; nil means netx.
 	dial    nodeclient.DialFunc
 	dialUDP func(ctx context.Context, address string) (net.Conn, error)
+	// link reads the interface traffic to the node leaves by; nil means
+	// traffic.LinkTo, or no reader at all when dial is replaced.
+	link func(ctx context.Context, addr string) traffic.Reader
 }
 
 // RegisterFlags binds cfg to fs under the command-line names and defaults.
@@ -165,6 +169,15 @@ func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error
 		return done(), nil
 	}
 
+	own := traffic.NewTally(nodeclient.Family(sess.Addr))
+	var link traffic.Reader
+	switch {
+	case cfg.link != nil:
+		link = cfg.link(ctx, sess.Addr)
+	case cfg.dial == nil:
+		link = traffic.LinkTo(ctx, sess.Addr)
+	}
+	first := traffic.Take(link, own)
 	var wg sync.WaitGroup
 	var ur *echo.UDPRun
 	var tr *echo.TCPRun
@@ -184,6 +197,7 @@ func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error
 			udp.Error = &result.Message{Key: "udp_baseline.error.no_socket", Params: map[string]any{"error": err.Error()}}
 			break
 		}
+		conn = own.UDP(conn)
 		wg.Go(func() {
 			defer conn.Close()
 			ur = &echo.UDPRun{}
@@ -191,7 +205,7 @@ func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error
 		})
 	}
 	wg.Go(func() {
-		conn, fail := echo.OpenData(ctx, dial, sess.Addr, sess.ID, sess.Secret, cfg.dialTimeout)
+		conn, fail := echo.OpenData(ctx, own.Dial(dial), sess.Addr, sess.ID, sess.Secret, cfg.dialTimeout)
 		if fail != nil {
 			tfail = fail
 			return
@@ -201,6 +215,7 @@ func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error
 		tr.Run(ctx, conn, echo.Schedule(cfg.packets(), cfg.duration, newRand()), nil, cfg.tmax)
 	})
 	wg.Wait()
+	host := hostTrafficOf(first, traffic.Take(link, own))
 	end := sess.End() // after both streams stopped, so nothing is in flight
 	udp.Node.LoadEnd, tcp.Node.LoadEnd = nodeclient.EndLoad(end), nodeclient.EndLoad(end)
 
@@ -210,7 +225,7 @@ func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error
 		if end != nil {
 			counts = end.Stamp
 		}
-		finishUDP(&udp, ur, counts, cfg.tmax, cfg.slipLimit)
+		finishUDP(&udp, ur, counts, cfg.tmax, cfg.slipLimit, host)
 		if interrupted && metricValue(udp, "sent") == 0 {
 			interruptedBeforeData(&udp)
 		}
@@ -221,7 +236,7 @@ func Run(ctx context.Context, cfg Config, version string) ([]result.Check, error
 	case tfail != nil:
 		tcpFailed(&tcp, tfail)
 	case tr != nil:
-		finishTCP(&tcp, tr, cfg.tmax, cfg.slipLimit)
+		finishTCP(&tcp, tr, cfg.tmax, cfg.slipLimit, host)
 	}
 	return done(), nil
 }

@@ -168,6 +168,13 @@ func Check(ctx context.Context, cfg Config, base baseline.Config, ld load.Config
 		}
 		checks = append(checks, c)
 	}
+	if down, up := load.Goodputs(checks); down > 0 || up > 0 {
+		for i := range checks {
+			if checks[i].ID == baseline.UDPID || checks[i].ID == baseline.TCPID {
+				baseline.NoteHostTraffic(&checks[i], down, up)
+			}
+		}
+	}
 	return checks, nil
 }
 

@@ -45,7 +45,7 @@ The wire format is in [../protocol.md](../protocol.md#data-plane).
 `INVALID` when more than 1% of PINGs left more than 10 ms late, or (before the run)
 when the node granted a session too short for it. The node's own handling time is
 not separated from the round trip, and host load is not checked; every result says
-both.
+both. Other traffic on this host is reported and noted as in `udp-baseline` section 5.
 
 ## 6. Influences
 
@@ -86,6 +86,9 @@ rule 3 makes it `WARN`, and if it does not hold the status is `PASS`.
 | 2 | More than 1% of PINGs left more than 10 ms late | `INVALID` |
 | 3 | The connection broke during the run, or `stalls` > 0 | `WARN`, an inference each |
 | 4 | otherwise | `PASS` |
+
+Other traffic on this host above 10% of a later load's goodput adds a note without
+changing the status (`udp-baseline` section 5).
 
 ## Method version changes
 

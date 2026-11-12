@@ -74,6 +74,10 @@ time, in a session of its own.
   (`http_l`), without priority. The two alternate, evenly spaced, at most 20 pairs a
   second and at most 5% of the latest goodput (about 6000 bytes a pair). A foreign
   probe has 15 s to finish; one that does not is counted and left out.
+- **Other traffic on this host:** at the start of each phase and at the end of each
+  interval the check reads together the byte counters of the interface its traffic
+  to the node leaves by and what its own connections and probe streams have moved
+  (section 4).
 - **Send buffers** (draft §6.1.1): on Linux and macOS this host's upload connections
   and the node's download connections keep at most 5 ms of their throughput unsent
   (`TCP_NOTSENT_LOWAT`), reset every interval. Windows has no such option.
@@ -110,7 +114,7 @@ time, in a session of its own.
   goodput settles.
 - **Lower bound (`at_least`):** a goodput that never settled is reported as "≥":
   the run stopped before it could show the path carries no more. So is one that
-  this host or the node may have held (section 5): falling behind can only lower a
+  this host, the node or other traffic on this host may have held (section 5): falling behind can only lower a
   goodput counted where the bytes arrive. One that settled and then swung is not, as
   its error can go either way.
 - **Sender loss (`sender_loss`):** segments sent again over segments sent, summed
@@ -128,6 +132,23 @@ time, in a session of its own.
   four intervals: `Foreign = 60000 / ((TM(tcp_f) + TM(tls_f) + TM(http_f)) / 3)`,
   `Loaded = 60000 / TM(http_l)`, `RPM = (Foreign + Loaded) / 2`, where TM is the mean
   of the best 95% in milliseconds. Below 300 RPM the draft calls it poor.
+- **Other traffic on this host (`other_traffic`):** what crossed the interface the
+  check leaves by, less the check's own, each way and never below zero, over the
+  intervals a direction's goodput value covers — from the first of the moving average
+  that settled it, or its last four intervals. `…received` and `…sent` are Mbit/s, received over
+  the download's intervals and sent over the upload's; `…share` is the other traffic
+  in a direction the phase loads over the check's own in that direction. The check's
+  own is every connection and probe stream it opened, on the link: TCP payload and
+  segments as the kernel counts them (`TCP_INFO` on Linux 4.19 and later, both ways,
+  sent again and without payload included; `TCP_CONNECTION_INFO` on macOS counts
+  only segments with payload, so each one received is taken to have been
+  acknowledged on its own), at least payload ÷ MSS segments; QUIC bytes and packets
+  as quic-go counts them; probe datagrams as they pass; each packet with an Ethernet
+  and IP header and a TCP header with timestamps, the largest TCP header for a
+  segment without payload, or a UDP header. A download adds what the node reports
+  sending again (sender loss) at the largest segment or packet size: a packet lost
+  after this host's interface counted it is counted again when resent. Everything
+  not known exactly is counted high, so other traffic is understated, not invented.
 - **Lag:** a timer set every 10 ms on this host, and another on the node, counts the
   wake-ups more than 10 ms late.
 - **Connect failures (`connect_failures`):** load connections that did not open.
@@ -163,7 +184,18 @@ goodput.
 
 The 5% limit is set between what section 9 measured: up to 1% late wake-ups
 unthrottled, 11% and more in every phase with a tenth of a core (L6).
-Other traffic on this host or its network is not checked; every result says so.
+
+**Other traffic on this host** above 10% of the check's own in a direction a phase
+loads (section 4) makes that direction's goodput a lower bound, with `WARN`: it may
+have shared the bottleneck with the load, or gone to the local network without
+crossing the path. The direction a phase does not load is only recorded: there the
+check sends mostly acknowledgements, and other traffic is soon a large share of
+them. The limit leaves room for the few percent the headers are estimated by, and
+is about what goodput varies between runs. Where the counters cannot be read in
+every phase — on Windows, over a loopback route, on Linux before 4.19, when the
+node's session end goes unanswered, or in a phase stopped within its first interval —
+the result says other traffic was not checked, or not everywhere. Traffic of other
+devices on the network is never checked; every result says so.
 
 ## 6. Influences
 
@@ -171,6 +203,14 @@ Other traffic on this host or its network is not checked; every result says so.
   kernel's send buffer adds to upload round trips, as no unsent limit can be set;
   TCP congestion control and receive-window tuning are the operating system's; TLS
   costs CPU, more so on a router.
+- **Other traffic on this host:** traffic to the local network — file sync,
+  backups, casting — is counted on the same interface without crossing the path.
+  Jumbo frames and tunnel interfaces carry fewer header bytes than counted, and
+  bonded, bridged or virtual interfaces may count elsewhere: either way less other
+  traffic is seen. On macOS, with both directions at once on an asymmetric line, the
+  acknowledgements of the download counted at one per segment can hide other
+  traffic in the upload as large as the upload itself. On a router, the outward
+  interface also counts what it forwards for other devices, as other traffic.
 - **The node:** its uplink and network card; other services on its host.
 - **Middleboxes:** transparent TCP proxies, rate limits by port or content;
   half-duplex links, where both directions together reach less than their sum —
@@ -193,8 +233,9 @@ This host sends the node load data — zeros, holding nothing of this host — a
 probe requests. The node sees this host's address and traffic pattern. Before the
 run the tool states how much traffic it may move — four phase directions (both at
 once counts two) of at most `-load-mb` each, and as many again for `quic-load` — and
-starts only once the user confirms. The result holds the parameters, per-phase values and counts, and
-what the node reported (bytes it sent and received, its timer); not the raw samples.
+starts only once the user confirms. The result holds the parameters, per-phase values and counts,
+the rate of other traffic on this host's interface (not what it was), and what the
+node reported (bytes it sent and received, its timer); not the raw samples.
 It is printed and not sent anywhere.
 
 ## 9. Verification
@@ -216,8 +257,12 @@ probes. Run with the default parameters and a 10 s idle stage.
 | L8 | 100 Mbit/s; the node grants 50 MB | Every phase a lower bound; the node moves at most 50 MB | passed |
 | L9 | 100 Mbit/s down; 10 Mbit/s up with a 2 s queue and 1% loss | In each of 3 runs: no phase aborted; upload goodput reported and at most C | 3/3: upload 9.10–9.16 Mbit/s (C 9.55) |
 | L10 | As L9 without the loss | In each of 3 runs: upload goodput reported and at most C; below 0.93 C, not of `high` confidence | 3/3: upload 7.93–8.07 Mbit/s (C 9.55), `medium` |
+| H1 | As L2, with UDP at 30 Mbit/s each way between the namespaces beside the checks | In each of 2 runs: other traffic on this host reported in every direction of every phase, each such goodput a lower bound; both baselines note it | 2/2: 41.6–43.1% of the check's own in the download and upload phases, 33.7–40.5% with both at once; noted |
+| H2 | As L2 | In each of 3 runs: other traffic judged in every direction of every phase and reported in none; neither baseline notes it | 3/3: 0.0% everywhere |
+| H3 | As L2 with 1% loss each way | As H2 | 3/3: 0.0% everywhere |
+| H4 | As L3 | As H2 | 3/3: 0.0% everywhere |
 
-Last run: 2026-11-02–03, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
+Last run: 2026-11-02–03 (H1–H4 2026-11-12), Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 In-memory tests check the same plumbing: goodput behind a shared 32 Mbit/s token
 bucket settles within 3% of it.
 
@@ -242,11 +287,12 @@ is `PASS`.
 | 0 | The run was interrupted before any phase | `INVALID` |
 | 1 | Every phase stopped because a load connection failed | `ERROR`, with the first error |
 | 2 | The grant held the load (section 5) | `INVALID`, a warning per phase |
-| 3 | A phase stopped by a failure or an interruption; load connections that did not open; goodput not settled, or no longer settled at the end of the phase; responsiveness not settled; RPM below 300; this host or the node fell behind, or the probes were sent late (section 5) | `WARN` |
+| 3 | A phase stopped by a failure or an interruption; load connections that did not open; goodput not settled, or no longer settled at the end of the phase; responsiveness not settled; RPM below 300; this host or the node fell behind, or the probes were sent late; other traffic on this host above 10% of the check's own in a direction loaded (section 5) | `WARN` |
 | 4 | otherwise | `PASS` |
 
-Every result notes that the bottleneck's side and other traffic were not
-determined. A missing independent probe, failed foreign probes, a queue that had
+Every result notes that the bottleneck's side was not determined, and that the
+traffic of other devices on the network was not checked — or any other traffic,
+where this host's could not be judged in every direction of every phase. A missing independent probe, failed foreign probes, a queue that had
 not drained before a phase, or a phase's CPU use at the limit of section 5 add a
 note without changing the status.
 
@@ -262,3 +308,4 @@ rules change.
 | 2 | This host or the node falling behind, and late probes, report goodput as a lower bound and qualify round trips instead of making the result `INVALID`; CPU use only adds a note. A settled goodput's value starts at the moving average that settled it. Sender loss (`sender_loss`) is reported. |
 | 3 | Sender loss is reported without an interval. |
 | 4 | Each direction of a phase moves at most `-load-mb`, 25 000 MB, instead of each phase 500 MB: a phase ends when its values settle, so the traffic follows the line's rate. Downloads report sender loss, as the node counts it. |
+| 5 | Other traffic on this host is measured (`other_traffic`); above 10% of the check's own in a direction a phase loads, that goodput is a lower bound with `WARN`. |

@@ -119,7 +119,7 @@ func Message(cat *i18n.Catalog, m result.Message) string {
 
 // messageParams formats numeric "_ms" parameters as durations, the same way
 // parameters and metrics are shown, so messages do not print raw milliseconds.
-// A "phase", "why" or "family" parameter holds an identifier, shown as a reader would.
+// A "phase", "direction", "why" or "family" parameter holds an identifier, shown as a reader would.
 func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 	out := make(map[string]any, len(params))
 	for name, v := range params {
@@ -131,8 +131,8 @@ func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 			out[name] = familyText(s)
 			continue
 		}
-		if s, ok := v.(string); ok && (name == "phase" || name == "why") {
-			out[name] = cat.Text(map[string]string{"phase": "scope.", "why": "stop."}[name]+s, nil)
+		if s, ok := v.(string); ok && (name == "phase" || name == "direction" || name == "why") {
+			out[name] = cat.Text(map[string]string{"phase": "scope.", "direction": "scope.", "why": "stop."}[name]+s, nil)
 			continue
 		}
 		out[name] = v

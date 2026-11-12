@@ -11,8 +11,8 @@ version follows.
 | `dns` | 1 | [dns.md](dns.md) |
 | `udp-baseline` | 1 | [udp-baseline.md](udp-baseline.md) |
 | `tcp-baseline` | 1 | [tcp-baseline.md](tcp-baseline.md) |
-| `tcp-load` | 4 | [tcp-load.md](tcp-load.md) |
-| `quic-load` | 4 | [quic-load.md](quic-load.md) |
+| `tcp-load` | 5 | [tcp-load.md](tcp-load.md) |
+| `quic-load` | 5 | [quic-load.md](quic-load.md) |
 
 ## What each method document answers
 

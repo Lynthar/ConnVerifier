@@ -71,6 +71,21 @@ func SetNotSentLowat(c net.Conn, n int) bool { return setNotSentLowat(c, n) }
 // false where the platform or the connection does not tell.
 func TCPSent(c net.Conn) (sent, resent uint64, ok bool) { return tcpSent(c) }
 
+// TCPCount is what the kernel has counted on one TCP connection.
+type TCPCount struct {
+	SentBytes, ReceivedBytes uint64 // payload; SentBytes includes what was sent again
+	SentData, ReceivedData   uint64 // segments carrying payload
+	// Segments without payload: SYN, FIN, pure ACKs. CtrlKnown is false where the
+	// kernel counts only segments with payload (macOS).
+	SentCtrl, ReceivedCtrl uint64
+	CtrlKnown              bool
+	MSS                    int // the larger of the sending and receiving segment size
+}
+
+// TCPCounts reads c's kernel counters; ok is false where the platform, the kernel
+// (Linux before 4.19) or the connection does not tell.
+func TCPCounts(c net.Conn) (TCPCount, bool) { return tcpCounts(c) }
+
 // WriteFull writes all of data to conn and returns the first error; a write that
 // makes no progress without an error is reported as io.ErrShortWrite.
 func WriteFull(conn net.Conn, data []byte) error {

@@ -81,8 +81,8 @@ to drain exactly as between phases.
   download, reported at the end of the session. A packet declared lost may still
   have arrived: QUIC declares one lost once a packet sent three later is
   acknowledged, or 9/8 of a round trip after a later one was (RFC 9002 §6.1).
-- Confidence, lower bounds, round trips under load, lag, connect failures, failed
-  foreign probes and wait are as in `tcp-load`.
+- Confidence, lower bounds, other traffic on this host, round trips under load, lag,
+  connect failures, failed foreign probes and wait are as in `tcp-load`.
 
 ## 5. Validity
 
@@ -204,9 +204,11 @@ is the QUIC payload ceiling of section 4.
 | E2 | 300 Mbit/s each way, 20 ms round trip: a policer with 5 ms of burst; a token bucket with 2 ms of queue | In none of 3 runs each does `quic-load` infer, in any direction, something held QUIC and not TCP | 6/6 none; sender loss QUIC 1.5–2.4% and TCP 1.5–3.0% behind the policer, QUIC 0.55–0.83% and TCP 0.32–0.78% behind the token bucket |
 | E3 | 100 Mbit/s each way, 40 ms round trip, 100 ms queue under `fq_codel`, which marks ECN, TCP asking for ECN; 5% of UDP dropped at random at either end | In each of 3 runs: `quic-load` infers in the download and the upload phase something held QUIC and not TCP; every QUIC goodput a lower bound | 3/3: TCP resent nothing of 75 000–85 000 segments in any direction; QUIC 0.48–0.55 of TCP's goodput by itself, 0.34–0.47 with both at once, sender loss 4.5–5.1% |
 | E4 | As E3 without the drops | In none of 3 runs does `quic-load` infer, in any direction, something held QUIC and not TCP | 3/3 none: TCP resent at most one of 72 000–85 000 segments, QUIC 0.99–1.00 of TCP's goodput with sender loss 0.16–0.21% |
+| H1 | As `tcp-load` H1 | As `tcp-load` H1 | 2/2: 37.2–40.8% in the download and upload phases, 35.3–40.5% with both at once |
+| H2–H4 | As `tcp-load` H2–H4 | As `tcp-load` H2–H4 | 3/3 each: 0.0% everywhere |
 
-Last run: 2026-11-02–03, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go
-1.27.1, quic-go v0.63.0. In-memory tests check the same plumbing: goodput behind a
+Last run: 2026-11-02–03 (H1–H4 2026-11-12), Linux 6.8 (Ubuntu 24.04, arm64 virtual
+machine), Go 1.27.1, quic-go v0.63.0. In-memory tests check the same plumbing: goodput behind a
 shared 32 Mbit/s token bucket settles at 96% of it, the share of the datagrams'
 bytes that is body.
 
@@ -238,3 +240,4 @@ definition above changes. Each result records the quic-go version (`quic_go`).
 | 2 | As `tcp-load` version 2, and: an upload that something held apart from TCP (section 5) is a lower bound with `WARN`; sender loss is reported. |
 | 3 | As `tcp-load` version 3. |
 | 4 | As `tcp-load` version 4, and: downloads are judged by the rule of section 5 too, from the node's sender loss; a TCP that resent nothing counts as having resent one segment instead of leaving the direction unjudged; both at once is not judged on its own, a direction held by itself bounds its goodput there too. |
+| 5 | As `tcp-load` version 5. |

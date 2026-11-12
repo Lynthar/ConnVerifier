@@ -13,6 +13,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -58,6 +59,14 @@ func syntheticPhases() []phaseResult {
 	both.connFailed, both.foreignFailed = 2, 3
 	for i, p := range []*phaseResult{&down, &up, &both} {
 		p.lagTicks, p.lagOver, p.cpuBusy = 1200, uint64(i), 0.31+0.1*float64(i)
+	}
+	// Other traffic on this host: 2% of the download, 15% of the upload (above the
+	// limit), 1% and 2% of both directions at once.
+	down.traffic = []hostTraffic{{ok: true, secs: 4, own: traffic.Bytes{Received: 48_000_000, Sent: 1_200_000}, other: traffic.Bytes{Received: 960_000, Sent: 50_000}}}
+	up.traffic = []hostTraffic{{ok: true, secs: 5, own: traffic.Bytes{Received: 400_000, Sent: 13_000_000}, other: traffic.Bytes{Received: 25_000, Sent: 1_950_000}}}
+	both.traffic = []hostTraffic{
+		{ok: true, secs: 11, own: traffic.Bytes{Received: 97_000_000, Sent: 3_000_000}, other: traffic.Bytes{Received: 970_000, Sent: 10_000}},
+		{ok: true, secs: 11, own: traffic.Bytes{Received: 5_000_000, Sent: 25_000_000}, other: traffic.Bytes{Received: 40_000, Sent: 500_000}},
 	}
 	return []phaseResult{down, up, both}
 }

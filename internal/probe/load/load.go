@@ -25,6 +25,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -37,7 +38,7 @@ const (
 
 // MethodVersion is both checks' method version: it goes up with any change to
 // their definitions, estimators, validity conditions or status rules.
-const MethodVersion = 4
+const MethodVersion = 5
 
 const (
 	defaultInterval  = time.Second
@@ -76,6 +77,9 @@ type Config struct {
 	dial      nodeclient.DialFunc
 	dialUDP   func(ctx context.Context, address string) (net.Conn, error)
 	listenUDP func(ctx context.Context) (net.PacketConn, error) // a QUIC connection's socket
+	// link reads the interface traffic to the node leaves by; nil means
+	// traffic.LinkTo, or no reader at all when dial is replaced.
+	link func(ctx context.Context, addr string) traffic.Reader
 }
 
 // RegisterFlags binds the load flags to fs; -node, -rate and -dial-timeout belong
@@ -281,7 +285,14 @@ func run(ctx context.Context, cfg Config, version string, earlier []result.Check
 	if loadDial == nil {
 		loadDial = netx.Dialer(connectTimeout, 0).DialContext
 	}
-	t := &target{addr: sess.Addr, token: protocol.EncodeID(inv.Token[:]), session: sess.Resp.SessionID, pin: inv.Pin, dial: loadDial, timeout: connectTimeout}
+	own := traffic.NewTally(c.Path.Family)
+	t := &target{addr: sess.Addr, token: protocol.EncodeID(inv.Token[:]), session: sess.Resp.SessionID, pin: inv.Pin, dial: own.Dial(loadDial), timeout: connectTimeout, own: own}
+	switch {
+	case cfg.link != nil:
+		t.link = cfg.link(ctx, sess.Addr)
+	case cfg.dial == nil:
+		t.link = traffic.LinkTo(ctx, sess.Addr)
+	}
 	if quic {
 		if t.quic, err = quicPathOf(sess.Addr, lg.QUIC.Port, cfg.listenUDP); err != nil {
 			c.Node.LoadEnd = nodeclient.EndLoad(sess.End())
@@ -298,7 +309,14 @@ func run(ctx context.Context, cfg Config, version string, earlier []result.Check
 		limitWhy = stopNodeBudget // the reader asks the node's owner, not -load-mb
 	}
 	maxConns := max(lg.Connections-probeHeadroom, 2)
-	probes := startProbes(ctx, cfg, sess, inv, dial, dialUDP)
+	countedUDP := func(ctx context.Context, a string) (net.Conn, error) {
+		c, err := dialUDP(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		return own.UDP(c), nil
+	}
+	probes := startProbes(ctx, cfg, sess, inv, own.Dial(dial), countedUDP)
 	base := idleOf(earlier)
 	lag := netenv.StartLag(lagPeriod, cfg.slipLimit)
 	var results []phaseResult
@@ -341,6 +359,7 @@ func run(ctx context.Context, cfg Config, version string, earlier []result.Check
 	if counts != nil {
 		senders(results, counts.Download)
 	}
+	hostTrafficOf(results, own, quic)
 	var ref map[string]tcpRef
 	if quic {
 		ref = tcpRefs(earlier)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -71,10 +72,11 @@ func goldenRun() result.Run {
 	}
 	udp := newCheck(UDPID, "udp", cfg, "192.0.2.10:7443", "example", udpPacketLen)
 	udp.Node = node
-	finishUDP(&udp, syntheticUDP(1000, 0), &protocol.StampCounts{Received: 990}, defaultTmax, echo.DefaultSlipLimit)
+	finishUDP(&udp, syntheticUDP(1000, 0), &protocol.StampCounts{Received: 990}, defaultTmax, echo.DefaultSlipLimit, &hostTraffic{received: 1.234e6, sent: 0.105e6})
 	tcp := newCheck(TCPID, "tcp", cfg, "192.0.2.10:7443", "example", tcpPacketLen)
 	tcp.Node = node
-	finishTCP(&tcp, syntheticTCP(1000), defaultTmax, echo.DefaultSlipLimit)
+	finishTCP(&tcp, syntheticTCP(1000), defaultTmax, echo.DefaultSlipLimit, &hostTraffic{received: 1.234e6, sent: 0.105e6})
+	NoteHostTraffic(&udp, 10, 2) // the other traffic received is 12% of a later 10 Mbit/s download
 	udp.ElapsedMs, tcp.ElapsedMs = 23_100, 23_100
 	return result.Run{
 		Schema: result.Schema, Tool: result.Tool{Name: "connverifier", Version: "v0.0.0-golden", Go: "go1.27.0", OS: "linux", Arch: "amd64"},
@@ -138,9 +140,11 @@ func TestTextHasNoRawKeys(t *testing.T) {
 		}
 	}
 	add("udp-baseline", func(c *result.Check) {
-		finishUDP(c, syntheticUDP(300, 1), &protocol.StampCounts{Received: 280}, defaultTmax, echo.DefaultSlipLimit)
+		finishUDP(c, syntheticUDP(300, 1), &protocol.StampCounts{Received: 280}, defaultTmax, echo.DefaultSlipLimit, nil)
 	})
-	add("udp-baseline", func(c *result.Check) { finishUDP(c, syntheticUDP(300, 0), nil, defaultTmax, echo.DefaultSlipLimit) })
+	add("udp-baseline", func(c *result.Check) {
+		finishUDP(c, syntheticUDP(300, 0), nil, defaultTmax, echo.DefaultSlipLimit, nil)
+	})
 	add("udp-baseline", func(c *result.Check) { unsupported(c, "udp_baseline.unsupported.invite_without_udp") })
 	add("tcp-baseline", interruptedBeforeData)
 	add("udp-baseline", func(c *result.Check) { unsupported(c, "udp_baseline.unsupported.node_without_stamp") })
@@ -167,6 +171,35 @@ func TestTextHasNoRawKeys(t *testing.T) {
 		report.Text(&b, run, cat)
 		if m := rawKey.FindString(b.String()); m != "" {
 			t.Errorf("%s text contains raw key %q", lang, m)
+		}
+	}
+}
+
+// Other traffic during the baseline is noted when it exceeds 10% of a later load's
+// goodput in either direction; the status is left alone.
+func TestNoteHostTraffic(t *testing.T) {
+	withTraffic := func(rx, tx float64) result.Check {
+		c := result.Check{Status: result.Pass}
+		hostNote(&c, &hostTraffic{received: rx * 1e6, sent: tx * 1e6})
+		return c
+	}
+	for _, tt := range []struct {
+		name     string
+		c        result.Check
+		down, up float64
+		want     bool
+	}{
+		{"received above 10% of the download", withTraffic(11, 0), 100, 20, true},
+		{"sent above 10% of the upload", withTraffic(0, 2.1), 100, 20, true},
+		{"10% is not above", withTraffic(10, 2), 100, 20, false},
+		{"no load measured", withTraffic(50, 50), 0, 0, false},
+		{"not read", result.Check{Status: result.Pass}, 100, 20, false},
+	} {
+		c := tt.c
+		NoteHostTraffic(&c, tt.down, tt.up)
+		got := slices.ContainsFunc(c.NotProven, func(m result.Message) bool { return m.Key == "baseline.not_proven.host_traffic" })
+		if got != tt.want || c.Status != result.Pass {
+			t.Errorf("%s: noted %v, status %s; want noted %v", tt.name, got, c.Status, tt.want)
 		}
 	}
 }

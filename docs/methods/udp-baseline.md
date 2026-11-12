@@ -83,8 +83,17 @@ The result is `INVALID` when something other than the network shaped it:
 
 The check does not start, and is `INVALID`, when the node grants fewer STAMP
 packets per second than the check sends, or a session too short for the run. The
-client asks for twice its sending rate, so random bunching stays within the grant. This host's CPU load and other
-traffic are not checked; every result says so.
+client asks for twice its sending rate, so random bunching stays within the grant.
+
+This host's CPU load is not checked. Other traffic on this host over the run — what
+crossed the interface the check leaves by, less the check's own, each way, as
+`tcp-load` section 4 counts it — is reported where the counters can be read
+(`other_traffic.received`, `other_traffic.sent`, Mbit/s). When a `tcp-load` in the
+same check then measured goodput, other traffic above 10% of it in either direction
+adds a note: it may have added delay and loss here, or gone to the local network
+without crossing the path. Traffic of other devices on the network is not checked;
+every result says so, and says the same of this host's where its counters could not
+be read.
 
 ## 6. Influences
 
@@ -115,8 +124,9 @@ traffic are not checked; every result says so.
 The client sends the node STAMP packets carrying sequence numbers and this host's
 wall-clock time (STAMP requires NTP-format timestamps). The node sees this host's
 UDP source address, as it sees the TCP one. The result holds the parameters,
-counts, quantiles, intervals and what the node reported; it does not hold the raw
-samples. It is printed and not sent anywhere.
+counts, quantiles, intervals, the rate of other traffic on this host's interface
+(not what it was) and what the node reported; it does not hold the raw samples. It
+is printed and not sent anywhere.
 
 ## 9. Verification
 
@@ -165,7 +175,8 @@ the status is `PASS`.
 
 A run interrupted before the check sent anything is `INVALID`, not `ERROR`.
 Every result notes that host load was not checked. A missing node report, loss in
-both directions, or send errors add a note without changing the status.
+both directions, send errors, or other traffic on this host above 10% of a later
+load's goodput (section 5) add a note without changing the status.
 
 ## Method version changes
 

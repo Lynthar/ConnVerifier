@@ -4,7 +4,11 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/netenv"
+	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -17,6 +21,11 @@ func settled(spec phaseSpec) phaseResult {
 		r.unsteady = append(r.unsteady, false)
 	}
 	return r
+}
+
+// otherTraffic is one direction's window with other and own traffic received and sent.
+func otherTraffic(otherRx, ownRx, otherTx, ownTx uint64) []hostTraffic {
+	return []hostTraffic{{ok: true, secs: 1, other: traffic.Bytes{Received: otherRx, Sent: otherTx}, own: traffic.Bytes{Received: ownRx, Sent: ownTx}}}
 }
 
 func clean() []phaseResult {
@@ -128,6 +137,7 @@ func TestStatusRules(t *testing.T) {
 		{"3 this host fell behind", with(func(p *phaseResult) { p.lagOver = 51 }), valid, result.Warn, "load.inference.host_limited"},
 		{"3 this host fell behind, so latencies may read high", with(func(p *phaseResult) { p.lagOver = 51 }), valid, result.Warn, "load.inference.host_latency"},
 		{"3 the probes were sent late", clean(), validity{slipped: 11, slipSent: 1000, cpuMax: 0.875}, result.Warn, "load.inference.host_latency"},
+		{"3 other traffic on this host above 10% of an upload", with(func(p *phaseResult) { p.traffic = otherTraffic(0, 0, 11, 100) }), valid, result.Warn, "load.inference.host_traffic"},
 		{"3 the node fell behind", clean(), validity{slipSent: 1000, node: &protocol.LoadCounts{LagTicks: 1000, LagOver: 51}, cpuMax: 0.875}, result.Warn, "load.inference.node_limited"},
 		{"3 something held QUIC, not TCP: ten times the loss", func() []phaseResult { p, _ := quicUploads(60, 5); return p }(), func() validity { _, v := quicUploads(60, 5); return v }(), result.Warn, "quic_load.inference.quic_held"},
 		{"3 something held QUIC, not TCP: a tenth of the loss", func() []phaseResult { p, _ := quicUploads(60, 0.05); return p }(), func() validity { _, v := quicUploads(60, 0.05); return v }(), result.Warn, "quic_load.inference.quic_held"},
@@ -155,6 +165,8 @@ func TestStatusRules(t *testing.T) {
 		{"a capped phase that settled and then swung is valid", with(func(p *phaseResult) { p.capped, p.gpConf, p.unsteady = true, []int{result.Medium}, []bool{true} }), valid, result.Warn, "load.inference.goodput_unsteady"},
 		{"5% late wake-ups are still valid", with(func(p *phaseResult) { p.lagOver = 50 }), valid, result.Pass, ""},
 		{"1% late probes are still valid", clean(), validity{slipped: 10, slipSent: 1000, cpuMax: 0.875}, result.Pass, ""},
+		{"10% other traffic is still valid", with(func(p *phaseResult) { p.traffic = otherTraffic(0, 0, 10, 100) }), valid, result.Pass, ""},
+		{"other traffic against the direction not loaded is only recorded", with(func(p *phaseResult) { p.traffic = otherTraffic(500, 100, 0, 100) }), valid, result.Pass, ""},
 		{"300 RPM is not poor", with(func(p *phaseResult) { p.rpm.rpm = 300 }), valid, result.Pass, ""},
 		{"an unanswered session end proves nothing", clean(), validity{slipSent: 1000, cpuMax: 0.875}, result.Pass, ""},
 	} {
@@ -217,5 +229,60 @@ func TestOffPathNote(t *testing.T) {
 	offPathNote(&c, p, 40, map[string]tcpRef{})
 	if len(c.NotProven) != 0 {
 		t.Errorf("a note without tcp-load: %+v", c.NotProven)
+	}
+}
+
+// Other traffic is judged over each direction's goodput window, a download's with
+// what the node sent again counted as the check's own; the result's note says
+// whether every direction was judged.
+func TestHostTraffic(t *testing.T) {
+	at := func(k int, rx, tx uint64) traffic.Sample {
+		return traffic.Sample{At: t0.Add(time.Duration(k) * time.Second), Link: netenv.LinkCounts{Received: rx, Sent: tx}, OK: true}
+	}
+	var samples []traffic.Sample
+	for k := range 9 { // the link moves 1000 a second each way; the check's own, none
+		samples = append(samples, at(k, uint64(1000*k), uint64(1000*k)))
+	}
+	series := make([]int64, 8)
+	down, up, unknown := settled(phases[0]), settled(phases[1]), settled(phases[0])
+	down.dirs = []*direction{{down: true, series: series, settled: true, first: 6, sentKnown: true, resent: 1}}
+	up.dirs = []*direction{{series: series}}
+	unknown.dirs = []*direction{{down: true, series: series}}
+	results := []phaseResult{down, up, unknown}
+	for i := range results {
+		results[i].samples = samples
+	}
+	hostTrafficOf(results, traffic.NewTally("ipv4"), true)
+
+	resent := uint64(1452 + 42)
+	if h := results[0].traffic[0]; !h.ok || h.secs != 2 || h.own.Received != resent || h.other.Received != 2000-resent {
+		t.Errorf("settled download: %+v; want the window from interval 6, the node's resent packet counted as own", h)
+	}
+	if h := results[1].traffic[0]; !h.ok || h.secs != mad || h.other.Sent != 1000*mad {
+		t.Errorf("unsettled upload: %+v; want its last %d intervals", h, mad)
+	}
+	if results[2].traffic[0].ok {
+		t.Error("a download judged without the node's count of what it sent again")
+	}
+	if trafficChecked(results) || !trafficChecked(results[:2]) {
+		t.Error("trafficChecked must hold exactly when every measured direction was judged")
+	}
+	var c result.Check
+	finish(&c, results[:2], nil, nil, nil, nil, idle{}, Config{interval: time.Second, slipLimit: echo.DefaultSlipLimit, cpuMax: 0.875}, nil, nil)
+	if !slices.Contains(keys(c), "load.not_proven.network_traffic") || slices.Contains(keys(c), "load.not_proven.host_traffic") {
+		t.Errorf("notes %v; want only other devices' traffic unchecked", keys(c))
+	}
+}
+
+func TestGoodputs(t *testing.T) {
+	mbps := func(id string, v float64) result.Metric {
+		return result.Metric{ID: id, Unit: result.UnitMbps, Value: &v}
+	}
+	checks := []result.Check{
+		{ID: QUICID, Metrics: []result.Metric{mbps("download.goodput", 900), mbps("upload.goodput", 90)}},
+		{ID: TCPID, Metrics: []result.Metric{mbps("download.goodput", 100), {ID: "upload.goodput", Unit: result.UnitMbps, Insufficient: true}}},
+	}
+	if down, up := Goodputs(checks); down != 100 || up != 0 {
+		t.Fatalf("Goodputs = %v, %v; want tcp-load's 100 and nothing for its unmeasured upload", down, up)
 	}
 }

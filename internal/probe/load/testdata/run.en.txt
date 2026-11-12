@@ -1,6 +1,6 @@
 TCP under load: goodput and responsiveness: attention (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
-Method version: 4
+Method version: 5
 Elapsed: 52.4 s
 Parameters
   Most traffic per direction of a phase (MB): 500
@@ -25,6 +25,9 @@ Reported by the node
 Observed
   Download · Goodput: 93.5 Mbit/s
   Download · Sender loss (share declared lost or resent): 0.2% (9800000 samples)
+  Download · Other traffic on this host, received: 1.92 Mbit/s
+  Download · Other traffic on this host, sent: 0.1 Mbit/s
+  Download · Other traffic on this host, of this check's own in the direction loaded: 2%
   Download · Goodput confidence: high
   Download · Load connections: 12
   Download · Load connections that did not open: 0
@@ -47,8 +50,11 @@ Observed
   Download · TCP round trip p99: 190 ms (199 samples)
   Download · TCP round trip p50, above idle: 138 ms (199 samples)
   Download · TCP round trip p95, above idle: 154 ms (199 samples)
-  Upload · Goodput: 19.9 Mbit/s
+  Upload · Goodput: ≥ 19.9 Mbit/s
   Upload · Sender loss (share declared lost or resent): 5% (2100000 samples)
+  Upload · Other traffic on this host, received: 0.04 Mbit/s
+  Upload · Other traffic on this host, sent: 3.12 Mbit/s
+  Upload · Other traffic on this host, of this check's own in the direction loaded: 15%
   Upload · Goodput confidence: high
   Upload · Load connections: 9
   Upload · Load connections that did not open: 0
@@ -76,6 +82,10 @@ Observed
   Both directions · Sender loss, download: 0.3% (7400000 samples)
   Both directions · Goodput, upload: 18.2 Mbit/s
   Both directions · Sender loss, upload: 0.3% (2900000 samples)
+  Both directions · Other traffic on this host, received: 0.71 Mbit/s
+  Both directions · Other traffic on this host, sent: 0.36 Mbit/s
+  Both directions · Other traffic on this host, of this check's own, download: 1%
+  Both directions · Other traffic on this host, of this check's own, upload: 2%
   Both directions · Goodput confidence: high
   Both directions · Load connections: 26
   Both directions · Load connections that did not open: 2
@@ -104,6 +114,7 @@ Observed
   Probes sent more than 10 ms late: 0
   CPU this process used, of what it may use, in the busiest phase: 51%
 Inferred
+  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's own in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it went to the local network and did not cross the path.
   - Both directions: 2 load connections did not open within 15 s; the phase went on with the rest. With the path loaded, even opening a connection was this slow.
   - Both directions: responsiveness did not settle and may not reflect the full queue.
   - Both directions: responsiveness 248 RPM, below 300 — round trips above 200 ms while the path is loaded, which the draft calls poor.
@@ -111,11 +122,11 @@ Not proven
   - Both directions: the previous phase's queue had not drained after 10 s, so this phase started on a fuller path.
   - Both directions: 3 requests on a new connection did not complete and are left out of the responsiveness, which is therefore better than what the path delivered.
   - Where the bottleneck is — this connection, the networks between, or the node's own uplink — is not determined.
-  - Other traffic on this host or network during the run was not checked; it shares the bottleneck with the load.
+  - Traffic of other devices on this network during the run was not checked; it shares the bottleneck with the load.
 
 QUIC under load: goodput and responsiveness: attention (WARN)
 Node: 192.0.2.10:7444 · IPv4 · QUIC
-Method version: 4
+Method version: 5
 Elapsed: 52.4 s
 Parameters
   Most traffic per direction of a phase (MB): 500
@@ -143,6 +154,9 @@ Observed
   Host UDP send buffer: 426 kB
   Download · Goodput: ≥ 93.5 Mbit/s
   Download · Sender loss (share declared lost or resent): 0.2% (9800000 samples)
+  Download · Other traffic on this host, received: 1.92 Mbit/s
+  Download · Other traffic on this host, sent: 0.1 Mbit/s
+  Download · Other traffic on this host, of this check's own in the direction loaded: 2%
   Download · Goodput confidence: high
   Download · Load connections: 12
   Download · Load connections that did not open: 0
@@ -167,6 +181,9 @@ Observed
   Download · TCP round trip p95, above idle: 154 ms (199 samples)
   Upload · Goodput: ≥ 19.9 Mbit/s
   Upload · Sender loss (share declared lost or resent): 5% (2100000 samples)
+  Upload · Other traffic on this host, received: 0.04 Mbit/s
+  Upload · Other traffic on this host, sent: 3.12 Mbit/s
+  Upload · Other traffic on this host, of this check's own in the direction loaded: 15%
   Upload · Goodput confidence: high
   Upload · Load connections: 9
   Upload · Load connections that did not open: 0
@@ -194,6 +211,10 @@ Observed
   Both directions · Sender loss, download: 0.3% (7400000 samples)
   Both directions · Goodput, upload: ≥ 18.2 Mbit/s
   Both directions · Sender loss, upload: 0.3% (2900000 samples)
+  Both directions · Other traffic on this host, received: 0.71 Mbit/s
+  Both directions · Other traffic on this host, sent: 0.36 Mbit/s
+  Both directions · Other traffic on this host, of this check's own, download: 1%
+  Both directions · Other traffic on this host, of this check's own, upload: 2%
   Both directions · Goodput confidence: high
   Both directions · Load connections: 26
   Both directions · Load connections that did not open: 2
@@ -223,6 +244,7 @@ Observed
   CPU this process used, of what it may use, in the busiest phase: 51%
 Inferred
   - Download: over the same path TCP reached 200 Mbit/s with sender loss 0%, QUIC 93.5 Mbit/s with sender loss 0.2%: under 0.7 of TCP's goodput, with a loss out of line with TCP's (below it, or above 5 times it; a TCP that resent nothing counts as one resent segment). Something held QUIC that did not hold TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path treating UDP apart (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, here and with both directions at once.
+  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's own in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it went to the local network and did not cross the path.
   - Upload: over the same path TCP reached 40 Mbit/s with sender loss 0.25%, QUIC 19.9 Mbit/s with sender loss 5%: under 0.7 of TCP's goodput, with a loss out of line with TCP's (below it, or above 5 times it; a TCP that resent nothing counts as one resent segment). Something held QUIC that did not hold TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path treating UDP apart (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, here and with both directions at once.
   - Both directions: 2 load connections did not open within 15 s; the phase went on with the rest. With the path loaded, even opening a connection was this slow.
   - Both directions: responsiveness did not settle and may not reflect the full queue.
@@ -233,5 +255,5 @@ Not proven
   - Both directions: the previous phase's queue had not drained after 10 s, so this phase started on a fuller path.
   - Both directions: 3 requests on a new connection did not complete and are left out of the responsiveness, which is therefore better than what the path delivered.
   - Where the bottleneck is — this connection, the networks between, or the node's own uplink — is not determined.
-  - Other traffic on this host or network during the run was not checked; it shares the bottleneck with the load.
+  - Traffic of other devices on this network during the run was not checked; it shares the bottleneck with the load.
   - This host's UDP buffers (see the two observations) are below the 7 MiB quic-go asks for; on a fast or long path QUIC may drop packets on this host and goodput read low. On Linux, raise net.core.rmem_max and net.core.wmem_max with sysctl.

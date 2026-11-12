@@ -2,8 +2,8 @@
 
 // Package accuracy checks measured values against conditions injected with
 // netem and tbf between two network namespaces. It needs root, iproute2, ethtool,
-// nftables, setpriv and ping, runs for about four hours, and is not part of the
-// commit gate.
+// nftables, setpriv, ping and iperf3, runs for about five hours, and is not part
+// of the commit gate.
 package accuracy
 
 import (
@@ -439,7 +439,7 @@ func hostBound(c result.Check) bool {
 // goodputBounded reports whether every goodput of c that has a value is a lower bound.
 func goodputBounded(c result.Check) bool {
 	for _, m := range c.Metrics {
-		if m.Unit == result.UnitMbps && m.Value != nil && !m.AtLeast {
+		if strings.Contains(m.ID, ".goodput") && m.Unit == result.UnitMbps && m.Value != nil && !m.AtLeast {
 			return false
 		}
 	}
@@ -810,3 +810,104 @@ func TestQE4MarkingHoldsBoth(t *testing.T) {
 		}
 	}
 }
+
+// otherTraffic lists c's reports of other traffic on this host, as phase/direction.
+func otherTraffic(c result.Check) []string {
+	var out []string
+	for _, m := range c.Inferences {
+		if m.Key == "load.inference.host_traffic" {
+			out = append(out, fmt.Sprint(m.Params["phase"], "/", m.Params["direction"]))
+		}
+	}
+	return out
+}
+
+// shares lists c's other-traffic shares, for the log.
+func shares(c result.Check) string {
+	var out []string
+	for _, m := range c.Metrics {
+		if strings.Contains(m.ID, ".other_traffic.share") && m.Value != nil {
+			out = append(out, fmt.Sprintf("%s %.1f%%", strings.Replace(m.ID, ".other_traffic.share", "", 1), *m.Value))
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// noted reports whether c carries the note key.
+func noted(c result.Check, key string) bool {
+	return slices.ContainsFunc(c.NotProven, func(m result.Message) bool { return m.Key == key })
+}
+
+// TestH1OtherTraffic runs UDP at 30 Mbit/s each way beside the checks on a 100
+// Mbit/s path: every direction of every phase must report other traffic on this
+// host and its goodput as a lower bound, and the baselines must note it.
+func TestH1OtherTraffic(t *testing.T) {
+	l := newLab(t)
+	l.shape(false, "10ms", fmt.Sprint(100e6), "40ms", false)
+	l.shape(true, "10ms", fmt.Sprint(100e6), "40ms", false)
+	start := func(args ...string) {
+		cmd := exec.Command(args[0], args[1:]...)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	}
+	for _, port := range []string{"5201", "5202"} {
+		start("ip", "netns", "exec", nodeNS, "iperf3", "-s", "-p", port)
+	}
+	time.Sleep(500 * time.Millisecond)
+	start("ip", "netns", "exec", clientNS, "iperf3", "-c", nodeIP, "-p", "5201", "-u", "-b", "30M", "-t", "3600")
+	start("ip", "netns", "exec", clientNS, "iperf3", "-c", nodeIP, "-p", "5202", "-u", "-b", "30M", "-t", "3600", "-R")
+	time.Sleep(2 * time.Second)
+	want := []string{"download/download", "upload/upload", "bidirectional/download", "bidirectional/upload"}
+	for run := range 2 {
+		udp, tcp, loads := l.check([]string{"-duration", "10s"})
+		for k, ld := range loads {
+			got := otherTraffic(ld)
+			t.Logf("run %d %s: %s; reported %v", run, loadKinds[k].id, shares(ld), got)
+			for _, w := range want {
+				if !slices.Contains(got, w) {
+					t.Errorf("run %d %s: other traffic not reported in %s", run, loadKinds[k].id, w)
+				}
+			}
+			if !goodputBounded(ld) {
+				t.Errorf("run %d %s: a goodput is not a lower bound", run, loadKinds[k].id)
+			}
+		}
+		for _, c := range []result.Check{udp, tcp} {
+			if !noted(c, "baseline.not_proven.host_traffic") {
+				t.Errorf("run %d %s: other traffic not noted", run, c.ID)
+			}
+		}
+	}
+}
+
+// quietRuns shapes the path to down and up bit/s behind netem args, and requires
+// in each of runs runs that other traffic was judged in every phase of both loads
+// and reported nowhere, and noted on neither baseline.
+func quietRuns(t *testing.T, netem string, down, up float64, runs int) {
+	l := newLab(t)
+	l.shape(false, netem, fmt.Sprint(down), "40ms", false)
+	l.shape(true, netem, fmt.Sprint(up), "40ms", false)
+	for run := range runs {
+		udp, tcp, loads := l.check([]string{"-duration", "10s"})
+		for k, ld := range loads {
+			t.Logf("run %d %s: %s", run, loadKinds[k].id, shares(ld))
+			if got := otherTraffic(ld); len(got) > 0 || !noted(ld, "load.not_proven.network_traffic") {
+				t.Errorf("run %d %s: reported %v; judged in every phase %v", run, loadKinds[k].id, got, noted(ld, "load.not_proven.network_traffic"))
+			}
+		}
+		for _, c := range []result.Check{udp, tcp} {
+			if noted(c, "baseline.not_proven.host_traffic") || !noted(c, "baseline.not_proven.host_cpu") {
+				t.Errorf("run %d %s: notes %v", run, c.ID, c.NotProven)
+			}
+		}
+	}
+}
+
+// H2–H4: no other traffic on a clean path, on one losing 1% each way (resent bytes
+// are the check's own), and on a 100/10 path (the download's acknowledgements
+// fill the upload of both directions at once).
+func TestH2Quiet(t *testing.T)           { quietRuns(t, "10ms", 100e6, 100e6, 3) }
+func TestH3QuietLossy(t *testing.T)      { quietRuns(t, "10ms loss 1%", 100e6, 100e6, 3) }
+func TestH4QuietAsymmetric(t *testing.T) { quietRuns(t, "10ms", 100e6, 10e6, 3) }

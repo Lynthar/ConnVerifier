@@ -194,6 +194,16 @@
           "id": "send_errors",
           "unit": "count",
           "value": 0
+        },
+        {
+          "id": "other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 1.234
+        },
+        {
+          "id": "other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 0.105
         }
       ],
       "inferences": [
@@ -233,13 +243,25 @@
       ],
       "not_proven": [
         {
-          "key": "baseline.not_proven.host_load"
+          "key": "baseline.not_proven.host_cpu"
         },
         {
           "key": "udp_baseline.not_proven.return_after_forward_loss",
           "basis": [
             "lost.forward",
             "lost.return"
+          ]
+        },
+        {
+          "key": "baseline.not_proven.host_traffic",
+          "params": {
+            "percent": 12,
+            "received_mbps": 1.2,
+            "sent_mbps": 0.1
+          },
+          "basis": [
+            "other_traffic.received",
+            "other_traffic.sent"
           ]
         }
       ],
@@ -358,6 +380,16 @@
           "id": "send_slip.over_10ms",
           "unit": "count",
           "value": 0
+        },
+        {
+          "id": "other_traffic.received",
+          "unit": "Mbit/s",
+          "value": 1.234
+        },
+        {
+          "id": "other_traffic.sent",
+          "unit": "Mbit/s",
+          "value": 0.105
         }
       ],
       "inferences": [
@@ -374,7 +406,7 @@
       ],
       "not_proven": [
         {
-          "key": "baseline.not_proven.host_load"
+          "key": "baseline.not_proven.host_cpu"
         },
         {
           "key": "tcp_baseline.not_proven.node_scheduling",

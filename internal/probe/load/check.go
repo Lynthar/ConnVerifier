@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/stats"
@@ -80,6 +81,13 @@ func tcpRefs(checks []result.Check) map[string]tcpRef {
 		}
 	}
 	return ref
+}
+
+// Goodputs is what tcp-load among checks measured in its download and upload
+// phases, Mbit/s; 0 where it did not.
+func Goodputs(checks []result.Check) (downMbps, upMbps float64) {
+	ref := tcpRefs(checks)
+	return ref[goodputIDs(phases[0])[0]].bps / 1e6, ref[goodputIDs(phases[1])[0]].bps / 1e6
 }
 
 // samples is the sample count of c's metric id, or 0.
@@ -184,7 +192,7 @@ func goodputsOf(dir string) []string {
 // never settled, or this host, the node or (for quic-load) whatever held QUIC and
 // not TCP in that direction may have held it.
 func bounded(p phaseResult, i int, v validity) bool {
-	if p.lowerBound(i) || lagging(p.lagOver, p.lagTicks) || v.nodeBehind() {
+	if p.lowerBound(i) || lagging(p.lagOver, p.lagTicks) || v.nodeBehind() || p.busy(i) {
 		return true
 	}
 	return v.quic && v.held[dirName(p.spec, i)]
@@ -291,6 +299,9 @@ func finish(c *result.Check, phases []phaseResult, ur *echo.UDPRun, tr *echo.TCP
 		if !p.ran {
 			continue
 		}
+		if measured {
+			c.Metrics = append(c.Metrics, p.trafficMetrics()...)
+		}
 		c.Metrics = append(c.Metrics,
 			result.Level(pre+"goodput.confidence", slices.Min(p.gpConf)),
 			result.Count(pre+"connections", uint64(p.conns)),
@@ -370,7 +381,11 @@ func finish(c *result.Check, phases []phaseResult, ur *echo.UDPRun, tr *echo.TCP
 		v := math.Round(cpuMax*1000) / 10
 		c.Metrics = append(c.Metrics, result.Metric{ID: "cpu.busy_max", Unit: result.UnitPercent, Value: &v})
 	}
-	c.NotProven = append(c.NotProven, msg("load.not_proven.bottleneck_side", nil), msg("load.not_proven.host_traffic", nil))
+	others := msg("load.not_proven.host_traffic", nil)
+	if trafficChecked(phases) {
+		others = msg("load.not_proven.network_traffic", nil)
+	}
+	c.NotProven = append(c.NotProven, msg("load.not_proven.bottleneck_side", nil), others)
 	c.NotProven = append(c.NotProven, notes...)
 	v.slipped, v.slipSent = slipped, slipSent
 	evaluate(c, phases, v)
@@ -464,6 +479,13 @@ func evaluate(c *result.Check, phases []phaseResult, v validity) {
 		if p.rpm.ok && p.rpm.rpm < poorRPM {
 			warn("load.inference.rpm_poor", map[string]any{"phase": name, "rpm": math.Round(p.rpm.rpm)}, name+".rpm")
 		}
+		for i := range p.traffic {
+			if p.busy(i) {
+				h := p.traffic[i]
+				warn("load.inference.host_traffic", map[string]any{"phase": name, "direction": dirName(p.spec, i), "percent": percentOf(h.share(p.spec, i)),
+					"mbps": math.Round(h.otherBPS(p.spec, i)/1e5) / 10}, shareIDs(p.spec)[i], goodputIDs(p.spec)[i])
+			}
+		}
 		if lagging(p.lagOver, p.lagTicks) {
 			warn("load.inference.host_limited", map[string]any{"phase": name, "count": p.lagOver, "ticks": p.lagTicks}, append([]string{"lag.over_10ms"}, goodputIDs(p.spec)...)...)
 		}
@@ -485,3 +507,132 @@ func evaluate(c *result.Check, phases []phaseResult, v validity) {
 		warn("load.inference.host_latency", nil, "lag.over_10ms", "send_slip.over_10ms")
 	}
 }
+
+// hostTraffic is what crossed the interface over one direction's goodput window:
+// this check's own traffic and the rest (traffic.Window).
+type hostTraffic struct {
+	ok         bool
+	other, own traffic.Bytes
+	secs       float64
+}
+
+// share is other traffic over this check's own in the direction direction i of
+// spec loads.
+func (h hostTraffic) share(spec phaseSpec, i int) float64 {
+	other, own := h.other.Sent, h.own.Sent
+	if dirName(spec, i) == "download" {
+		other, own = h.other.Received, h.own.Received
+	}
+	if own == 0 {
+		return 0
+	}
+	return float64(other) / float64(own)
+}
+
+// otherBPS is other traffic in the direction direction i of spec loads, bit/s.
+func (h hostTraffic) otherBPS(spec phaseSpec, i int) float64 {
+	b := h.other.Sent
+	if dirName(spec, i) == "download" {
+		b = h.other.Received
+	}
+	return float64(b) * 8 / h.secs
+}
+
+// busy reports whether other traffic on this host in the direction direction i
+// loads exceeded traffic.Limit of the check's own: it may have held the goodput.
+func (p phaseResult) busy(i int) bool {
+	return i < len(p.traffic) && p.traffic[i].ok && p.traffic[i].share(p.spec, i) > traffic.Limit
+}
+
+// window is the interval boundaries d's goodput value spans: from where it
+// settled, or its last mad intervals.
+func (d *direction) window() (from, to int) {
+	to = len(d.series)
+	if d.settled {
+		return d.first, to
+	}
+	return max(to-mad, 0), to
+}
+
+// hostTrafficOf sets what else crossed the interface over each direction's
+// goodput window. A download's window counts what the node sent again as this
+// check's own (own.Resent); without the node's count it is not judged.
+func hostTrafficOf(results []phaseResult, own *traffic.Tally, quic bool) {
+	for i := range results {
+		r := &results[i]
+		if !r.ran {
+			continue
+		}
+		r.traffic = make([]hostTraffic, len(r.dirs))
+		for j, d := range r.dirs {
+			from, to := d.window()
+			if from >= to || to >= len(r.samples) || (d.down && !d.sentKnown) {
+				continue
+			}
+			var resent uint64
+			if d.down {
+				resent = own.Resent(d.resent, quic)
+			}
+			o, w, secs, ok := traffic.Window(r.samples[from], r.samples[to], resent)
+			r.traffic[j] = hostTraffic{ok: ok, other: o, own: w, secs: secs}
+		}
+	}
+}
+
+// trafficChecked reports whether other traffic on this host was judged in every
+// direction of every phase that measured.
+func trafficChecked(phases []phaseResult) bool {
+	measured := false
+	for _, p := range phases {
+		if !p.ran || p.stopped == stopError {
+			continue
+		}
+		if len(p.traffic) == 0 {
+			return false
+		}
+		for _, h := range p.traffic {
+			if !h.ok {
+				return false
+			}
+		}
+		measured = true
+	}
+	return measured
+}
+
+// shareIDs names a phase's other-traffic share metrics as goodputIDs orders them.
+func shareIDs(spec phaseSpec) []string {
+	ids := goodputIDs(spec)
+	for i, id := range ids {
+		ids[i] = strings.Replace(id, ".goodput", ".other_traffic.share", 1)
+	}
+	return ids
+}
+
+// trafficMetrics is other traffic on this host in a phase: received over the
+// download's window and sent over the upload's (one window when the phase loads one
+// direction), and its share of the check's own in each direction loaded.
+func (p phaseResult) trafficMetrics() []result.Metric {
+	if len(p.traffic) == 0 {
+		return nil
+	}
+	pre := p.spec.name + ".other_traffic."
+	rx, tx := p.traffic[0], p.traffic[len(p.traffic)-1]
+	var m []result.Metric
+	if rx.ok {
+		m = append(m, result.Mbps(pre+"received", float64(rx.other.Received)*8/rx.secs))
+	}
+	if tx.ok {
+		m = append(m, result.Mbps(pre+"sent", float64(tx.other.Sent)*8/tx.secs))
+	}
+	for i, id := range shareIDs(p.spec) {
+		if p.traffic[i].ok {
+			v := percentOf(p.traffic[i].share(p.spec, i))
+			m = append(m, result.Metric{ID: id, Unit: result.UnitPercent, Value: &v})
+		}
+	}
+	return m
+}
+
+// percentOf is share as a percentage with one decimal.
+func percentOf(share float64) float64 { return math.Round(share*1000) / 10 }

@@ -43,13 +43,16 @@ Observed
   Time the node held a packet, p99: 40 µs (979 samples)
   Probes sent more than 10 ms late: 0
   Probes this host failed to send: 0
+  Other traffic on this host, received: 1.23 Mbit/s
+  Other traffic on this host, sent: 0.1 Mbit/s
 Inferred
   - Probes without a reply in time: 21, of which replies that came late: 1.
   - Duplicated packets — on the way to the node: 0; on the way back: 1.
   - Replies that arrived out of order: 1; of them reordered on the way to the node: 0.
 Not proven
-  - This host's CPU load and other traffic during the run were not checked; either can add delay that is not the network's.
+  - This host's CPU load and the traffic of other devices on its network during the run were not checked; either can add delay that is not the network's.
   - Return-path loss is measured only on packets that reached the node; with loss on the way there it rests on fewer samples.
+  - Other traffic on this host during the run: 1.2 Mbit/s received, 0.1 Mbit/s sent, up to 12% of the goodput the load measured afterwards in the same direction (above 10%). It may have added delay and loss here, or gone to the local network without crossing the path.
 
 TCP round trip: attention (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
@@ -81,8 +84,10 @@ Observed
   Delay variation p99: 8 ms (979 samples)
   Delay variation p99.9: too few samples (979)
   Probes sent more than 10 ms late: 0
+  Other traffic on this host, received: 1.23 Mbit/s
+  Other traffic on this host, sent: 0.1 Mbit/s
 Inferred
   - Echoes that did not come back within the waiting time: 21. On TCP a lost segment shows up as such a delay: the stream waits for its retransmission.
 Not proven
-  - This host's CPU load and other traffic during the run were not checked; either can add delay that is not the network's.
+  - This host's CPU load and the traffic of other devices on its network during the run were not checked; either can add delay that is not the network's.
   - The node's own handling time is not separated from the round trip.

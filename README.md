@@ -189,6 +189,11 @@ mapping and quietly turn every result into "the NAT is fine".
   per destination. If the client's limit is below the target, or dials fail for
   lack of either, the result is marked `INVALID` rather than reported as a network
   limit.
+- **Other traffic on this machine is counted; other devices' is not.** On Linux
+  and macOS the checks read the byte counters of the interface they leave by and
+  report what else crossed it. A load direction where that was more than a tenth of
+  the check's own traffic reports its goodput as a lower bound. Traffic of other
+  devices on your network can't be seen from here.
 
 ## Differences from upstream
 

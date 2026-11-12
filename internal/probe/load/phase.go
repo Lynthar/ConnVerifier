@@ -21,6 +21,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -78,6 +79,8 @@ type target struct {
 	dial                 nodeclient.DialFunc
 	timeout              time.Duration
 	quic                 *quicPath
+	own                  *traffic.Tally // counts every connection the load and its probes open
+	link                 traffic.Reader // nil when the interface cannot be read
 }
 
 // quicPath is where a session's HTTP/3 goes and what its sockets got. Each QUIC
@@ -148,6 +151,9 @@ func (t *target) h3(keep func(io.Closer), handshake func(time.Duration)) *http3.
 				return nil, err
 			}
 			q.handshakes.Add(1)
+			if t.own != nil {
+				t.own.QUIC(c)
+			}
 			if handshake != nil {
 				handshake(time.Since(start))
 			}
@@ -190,6 +196,9 @@ func (t *target) request(ctx context.Context, method, endpoint string, body io.R
 	}
 	return req
 }
+
+// sample reads the interface and this check's own traffic together.
+func (t *target) sample() traffic.Sample { return traffic.Take(t.link, t.own) }
 
 // direction is one way of a phase's load. Goodput is counted where the bytes
 // arrive: download bytes read from this host's sockets (TLS records, so payload
@@ -279,8 +288,10 @@ type phaseResult struct {
 	bytes         int64
 	rpm           responsiveness
 	rpmConf       int
-	gpConf        []int  // per direction
-	unsteady      []bool // per direction: settled, but no longer at the phase end
+	samples       []traffic.Sample // at the start and at each interval's end
+	traffic       []hostTraffic    // per direction (hostTrafficOf)
+	gpConf        []int            // per direction
+	unsteady      []bool           // per direction: settled, but no longer at the phase end
 	self          []time.Duration
 	foreign       []time.Duration // TCP + TLS + HTTP of each foreign probe
 	lagTicks      uint64
@@ -762,7 +773,7 @@ func runPhase(ctx context.Context, t *target, spec phaseSpec, id, maxTime time.D
 	if spec.up {
 		p.dirs = append(p.dirs, &direction{body: quic, payload: 1, started: start})
 	}
-	r := phaseResult{spec: spec, ran: true, start: start, dirs: p.dirs}
+	r := phaseResult{spec: spec, ran: true, start: start, dirs: p.dirs, samples: []traffic.Sample{t.sample()}}
 	for _, d := range p.dirs {
 		for range inp {
 			p.open(d)
@@ -787,6 +798,7 @@ loop:
 			p.stop(stopTime, nil)
 			break loop
 		case now := <-tick.C:
+			r.samples = append(r.samples, t.sample())
 			var bps float64
 			settled := true
 			for _, d := range p.dirs {
