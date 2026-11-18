@@ -64,8 +64,8 @@ parameters, counts, quantiles and what the node reported, not raw samples.
 ## 9. Verification
 
 Tested with `udp-baseline` in the same runs; see that document's table. In S1 the
-TCP echo met the same conditions against ping (10/10: minimum +0.08 to +0.13 ms,
-p50 within 0.07 ms, p99 at most +0.13 ms). With 1% loss injected (S2, S3) the check
+TCP echo met the same conditions against ping (10/10: minimum −0.05 to +0.14 ms,
+p50 within 0.16 ms, p99 never above ping's). With 1% loss injected (S2, S3) the check
 stayed `PASS` with p99 mostly 100–135 ms against a 50 ms path: lost segments show up
 as retransmission delay, as section 2 says.
 

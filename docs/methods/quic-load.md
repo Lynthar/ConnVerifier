@@ -188,29 +188,29 @@ is the QUIC payload ceiling of section 4.
 
 | # | Injected | Pass condition | Last result |
 |---|---|---|---|
-| L1 | 20 ms round trip, 20 Mbit/s each way, 40 ms queue | In each of 10 runs: download and upload goodput in [0.93 C, 1.005 C], settled; neither direction of both together above its C | 10/10: download 96.2–97.0% of C, upload 94.1–95.5% |
-| L2 | As L1 at 100 Mbit/s | As L1; and never this host or the node reported as the limit | 10/10: download 98.7–99.1%, upload 98.1–98.7% |
-| L3 | 100 Mbit/s down, 10 Mbit/s up | As L1, 5 runs | 5/5: download 99.0–99.3%, upload 93.5–94.2% |
-| L4 | 20 Mbit/s, 200 ms FIFO queue | Independent UDP and TCP p50 under load in [170, 240] ms; RPM below 300 | 3/3: UDP 191–213 ms, TCP 202–213 ms; 277–287 RPM |
-| L5 | As L4 with `fq_codel` in the queue | UDP p50 under load at most 15 ms above idle; self and foreign probes recorded, no bound (section 6) | 3/3: UDP at most 0.2 ms above idle; self 44–55 ms, foreign 44 ms |
-| L6 | 1 Gbit/s; this host limited to a tenth of a CPU | `WARN` with this host the possible limit and every goodput a lower bound, 10 of 10 runs | 10/10; 31–76% of wake-ups late per phase |
+| L1 | 20 ms round trip, 20 Mbit/s each way, 40 ms queue | In each of 10 runs: download and upload goodput in [0.93 C, 1.005 C], settled; neither direction of both together above its C | 10/10: download 96.4–96.8% of C, upload 94.5–95.3% |
+| L2 | As L1 at 100 Mbit/s | As L1; and never this host or the node reported as the limit | 10/10: download 98.7–99.1%, upload 97.9–98.6% |
+| L3 | 100 Mbit/s down, 10 Mbit/s up | As L1, 5 runs | 5/5: download 98.9–99.1%, upload 93.6–94.1% |
+| L4 | 20 Mbit/s, 200 ms FIFO queue | Independent UDP and TCP p50 under load in [170, 240] ms; RPM below 300 | 3/3: UDP 199–214 ms, TCP 199–208 ms; 280–285 RPM |
+| L5 | As L4 with `fq_codel` in the queue | UDP p50 under load at most 15 ms above idle; self and foreign probes recorded, no bound (section 6) | 3/3: UDP at most idle; self 40–52 ms, foreign 45–46 ms |
+| L6 | 1 Gbit/s; this host limited to a tenth of a CPU | `WARN` with this host the possible limit and every goodput a lower bound, 10 of 10 runs | 10/10; 63–89% of wake-ups late per phase |
 | L8 | 100 Mbit/s; the node grants 50 MB | Every phase a lower bound; the node moves at most 50 MB | passed |
-| L9 | 100 Mbit/s down; 10 Mbit/s up with a 2 s queue and 1% loss | In each of 3 runs: no phase aborted; upload goodput reported and at most C; nothing inferred held QUIC and not TCP | 3/3: upload 8.78–8.86 Mbit/s (C 9.50), none inferred held; with both at once TCP's download 37–70 Mbit/s, QUIC's 27–36 |
-| L10 | As L9 without the loss | In each of 3 runs: upload goodput reported and at most C; below 0.93 C, not of `high` confidence; nothing inferred held QUIC and not TCP | 3/3: upload 8.95–8.97 Mbit/s (C 9.50), `high`, none inferred held; with both at once TCP's download 14–23 Mbit/s, QUIC's 6.3–6.8 |
+| L9 | 100 Mbit/s down; 10 Mbit/s up with a 2 s queue and 1% loss | In each of 3 runs: no phase aborted; upload goodput reported and at most C; nothing inferred held QUIC and not TCP | 3/3: upload 8.80–8.82 Mbit/s (C 9.50), none inferred held; with both at once TCP's download 45–74 Mbit/s, QUIC's 20–55 |
+| L10 | As L9 without the loss | In each of 3 runs: upload goodput reported and at most C; below 0.93 C, not of `high` confidence; nothing inferred held QUIC and not TCP | 3/3: upload 8.94–8.95 Mbit/s (C 9.50), `high`, none inferred held; with both at once TCP's download 14–16 Mbit/s, QUIC's 6.2–6.6 |
 | B1 | The node's QUIC port dropped, STAMP and TCP open | `ERROR` with the inference that QUIC was blocked; `tcp-load` unaffected | passed; `tcp-load` `WARN` |
-| B2 | Unprivileged client, Linux default buffers, 100 ms round trip | Buffers reported below 7 MiB with the note; nothing from quic-go on stderr | passed: 416 KiB, the note, a clean stderr; `PASS` |
-| C1 | As L2 | QUIC/TCP goodput ratio recorded, no bound: what the two reach without any rate limit | download 0.988–0.992, upload 0.984–0.993 |
-| E1 | 300 Mbit/s each way, 20 ms round trip, 200 ms queue; this host limited to a tenth of a CPU | In each of 3 runs: `tcp-load`'s upload at least 0.93 of its C; `quic-load` infers something held QUIC and not TCP, its upload a lower bound | 3/3: `tcp-load` upload 98.5–99.7% of C; QUIC upload ≥ 78–116 Mbit/s, sender loss 0.02–0.07% against TCP's 0.14–0.22%; QUIC's download 0.73–0.98 of TCP's, not inferred held |
-| E2 | 300 Mbit/s each way, 20 ms round trip: a policer with 5 ms of burst; a token bucket with 2 ms of queue | In none of 3 runs each does `quic-load` infer, in any direction, something held QUIC and not TCP | 6/6 none; sender loss QUIC 1.5–2.4% and TCP 1.5–3.0% behind the policer, QUIC 0.55–0.83% and TCP 0.32–0.78% behind the token bucket |
-| E3 | 100 Mbit/s each way, 40 ms round trip, 100 ms queue under `fq_codel`, which marks ECN, TCP asking for ECN; 5% of UDP dropped at random at either end | In each of 3 runs: `quic-load` infers in the download and the upload phase something held QUIC and not TCP; every QUIC goodput a lower bound | 3/3: TCP resent nothing of 75 000–85 000 segments in any direction; QUIC 0.48–0.55 of TCP's goodput by itself, 0.34–0.47 with both at once, sender loss 4.5–5.1% |
-| E4 | As E3 without the drops | In none of 3 runs does `quic-load` infer, in any direction, something held QUIC and not TCP | 3/3 none: TCP resent at most one of 72 000–85 000 segments, QUIC 0.99–1.00 of TCP's goodput with sender loss 0.16–0.21% |
-| H1 | As `tcp-load` H1 | As `tcp-load` H1 | 2/2: 37.2–40.8% in the download and upload phases, 35.3–40.5% with both at once |
+| B2 | Unprivileged client, Linux default buffers, 100 ms round trip | Buffers reported below 7 MiB with the note; nothing from quic-go on stderr | passed: 416 KiB, the note, a clean stderr; `WARN`, RPM 275 with both at once |
+| C1 | As L2 | QUIC/TCP goodput ratio recorded, no bound: what the two reach without any rate limit | download 0.988–0.992, upload 0.985–0.997 |
+| E1 | 300 Mbit/s each way, 20 ms round trip, 200 ms queue; this host limited to a tenth of a CPU | In each of 3 runs: `tcp-load`'s upload at least 0.93 of its C; `quic-load` infers something held QUIC and not TCP, its upload a lower bound | 3/3: `tcp-load` upload 99.0–99.3% of C; QUIC upload ≥ 32–34 Mbit/s, sender loss 0.03–0.08% against TCP's 0.18–0.38%; QUIC's download 0.36–0.99 of TCP's, inferred held in 1 run |
+| E2 | 300 Mbit/s each way, 20 ms round trip: a policer with 5 ms of burst; a token bucket with 2 ms of queue | In none of 3 runs each does `quic-load` infer, in any direction, something held QUIC and not TCP | 6/6 none; sender loss QUIC 1.2–1.7% and TCP 1.5–2.5% behind the policer, QUIC 0.54–0.76% and TCP 0.51–2.8% behind the token bucket |
+| E3 | 100 Mbit/s each way, 40 ms round trip, 100 ms queue under `fq_codel`, which marks ECN, TCP asking for ECN; 5% of UDP dropped at random at either end | In each of 3 runs: `quic-load` infers in the download and the upload phase something held QUIC and not TCP; every QUIC goodput a lower bound | 3/3: TCP resent at most 3 of 70 000–87 000 segments in any direction; QUIC 0.47–0.54 of TCP's goodput by itself, 0.31–0.47 with both at once, sender loss 4.7–5.1% |
+| E4 | As E3 without the drops | In none of 3 runs does `quic-load` infer, in any direction, something held QUIC and not TCP | 3/3 none: TCP resent at most 3 of 72 000–87 000 segments, QUIC 0.99–1.00 of TCP's goodput with sender loss 0.17–0.20% |
+| H1 | As `tcp-load` H1 | As `tcp-load` H1 | 2/2: 38.7–41.5% in the download and upload phases, 33.1–40.5% with both at once |
 | H2–H4 | As `tcp-load` H2–H4 | As `tcp-load` H2–H4 | 3/3 each: 0.0% everywhere |
 
-Last run: 2026-11-02–03 (H1–H4 2026-11-12), Linux 6.8 (Ubuntu 24.04, arm64 virtual
-machine), Go 1.27.1, quic-go v0.63.0. In-memory tests check the same plumbing: goodput behind a
-shared 32 Mbit/s token bucket settles at 96% of it, the share of the datagrams'
-bytes that is body.
+Last run: 2026-11-18, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1,
+quic-go v0.63.0. In-memory tests check the same plumbing: goodput behind a shared
+32 Mbit/s token bucket settles at 96% of it, the share of the datagrams' bytes that
+is body.
 
 ## Status rules
 

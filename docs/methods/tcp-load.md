@@ -248,21 +248,21 @@ probes. Run with the default parameters and a 10 s idle stage.
 
 | # | Injected | Pass condition | Last result |
 |---|---|---|---|
-| L1 | 20 ms round trip, 20 Mbit/s each way, 40 ms queue | In each of 10 runs: download and upload goodput in [0.93 C, 1.005 C], settled; neither direction of both together above its C | 10/10: download 96.8–97.9% of C, upload 96.1–96.9% |
-| L2 | As L1 at 100 Mbit/s | As L1; and never this host or the node reported as the limit (also L7) | 10/10: download 99.3–99.4%, upload 98.4–99.4%; never this host or the node as the limit |
-| L3 | 100 Mbit/s down, 10 Mbit/s up | As L1, 5 runs | 5/5: download 99.4%, upload 94.9–95.6% |
-| L4 | 20 Mbit/s, 200 ms FIFO queue | Independent UDP and TCP p50 under load in [170, 240] ms; RPM below 300 | 3/3: UDP 203–216 ms, TCP 207–216 ms; 171–212 RPM |
-| L5 | As L4 with `fq_codel` in the queue | UDP p50 under load at most 15 ms above idle; self probes slower than foreign ones | 3/3: UDP at most idle; self 266–760 ms, foreign 64–65 ms |
-| L6 | 1 Gbit/s; this host limited to a tenth of a CPU | `WARN` with this host the possible limit and every goodput a lower bound, 10 of 10 runs | 10/10; 17–87% of wake-ups late per phase |
+| L1 | 20 ms round trip, 20 Mbit/s each way, 40 ms queue | In each of 10 runs: download and upload goodput in [0.93 C, 1.005 C], settled; neither direction of both together above its C | 10/10: download 97.0–97.4% of C, upload 96.3–97.1% |
+| L2 | As L1 at 100 Mbit/s | As L1; and never this host or the node reported as the limit (also L7) | 10/10: download 99.4%, upload 98.1–99.1%; never this host or the node as the limit |
+| L3 | 100 Mbit/s down, 10 Mbit/s up | As L1, 5 runs | 5/5: download 99.4%, upload 94.9–95.8% |
+| L4 | 20 Mbit/s, 200 ms FIFO queue | Independent UDP and TCP p50 under load in [170, 240] ms; RPM below 300 | 3/3: UDP 212–224 ms, TCP 213–222 ms; 165–204 RPM |
+| L5 | As L4 with `fq_codel` in the queue | UDP p50 under load at most 15 ms above idle; self probes slower than foreign ones | 3/3: UDP at most 13.9 ms above idle; self 244–745 ms, foreign 70–72 ms |
+| L6 | 1 Gbit/s; this host limited to a tenth of a CPU | `WARN` with this host the possible limit and every goodput a lower bound, 10 of 10 runs | 10/10; 18–85% of wake-ups late per phase |
 | L8 | 100 Mbit/s; the node grants 50 MB | Every phase a lower bound; the node moves at most 50 MB | passed |
-| L9 | 100 Mbit/s down; 10 Mbit/s up with a 2 s queue and 1% loss | In each of 3 runs: no phase aborted; upload goodput reported and at most C | 3/3: upload 9.10–9.16 Mbit/s (C 9.55) |
-| L10 | As L9 without the loss | In each of 3 runs: upload goodput reported and at most C; below 0.93 C, not of `high` confidence | 3/3: upload 7.93–8.07 Mbit/s (C 9.55), `medium` |
-| H1 | As L2, with UDP at 30 Mbit/s each way between the namespaces beside the checks | In each of 2 runs: other traffic on this host reported in every direction of every phase, each such goodput a lower bound; both baselines note it | 2/2: 41.6–43.1% of the check's own in the download and upload phases, 33.7–40.5% with both at once; noted |
+| L9 | 100 Mbit/s down; 10 Mbit/s up with a 2 s queue and 1% loss | In each of 3 runs: no phase aborted; upload goodput reported and at most C | 3/3: upload 9.06–9.20 Mbit/s (C 9.55) |
+| L10 | As L9 without the loss | In each of 3 runs: upload goodput reported and at most C; below 0.93 C, not of `high` confidence | 3/3: upload 7.78–8.09 Mbit/s (C 9.55), `medium` |
+| H1 | As L2, with UDP at 30 Mbit/s each way between the namespaces beside the checks | In each of 2 runs: other traffic on this host reported in every direction of every phase, each such goodput a lower bound; both baselines note it | 2/2: 41.1–43.0% of the check's own in the download and upload phases, 33.8–39.8% with both at once; noted |
 | H2 | As L2 | In each of 3 runs: other traffic judged in every direction of every phase and reported in none; neither baseline notes it | 3/3: 0.0% everywhere |
 | H3 | As L2 with 1% loss each way | As H2 | 3/3: 0.0% everywhere |
 | H4 | As L3 | As H2 | 3/3: 0.0% everywhere |
 
-Last run: 2026-11-02–03 (H1–H4 2026-11-12), Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
+Last run: 2026-11-18, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 In-memory tests check the same plumbing: goodput behind a shared 32 Mbit/s token
 bucket settles within 3% of it.
 

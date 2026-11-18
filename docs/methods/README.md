@@ -57,9 +57,17 @@ checks start ten seconds after the other family's last load, the longest a load
 waits for its own queue to drain. A family this host has no route to the node on
 (no route, or only a link-local address to send from) is `SKIP`, unless no family of
 the invite has one: then the node checks are `ERROR`, as the node is out of reach.
-A family with a route over which the node does not answer is `ERROR`. `-family 4` or `-family 6` runs one
-family, the gateway and DNS checks included. A host name in an invite counts in each
-family it resolves to, and results name the address the checks ran on.
+A family with a route over which the node does not answer is `ERROR`. `-family 4`
+or `-family 6` runs one family, the gateway and DNS checks included. A host name in
+an invite counts in each family it resolves to, and results name the address the
+checks ran on.
+
+Verified between two network namespaces with both families on the veth pair (V1–V3,
+last run 2026-11-18): with the node's IPv6 ports dropping everything, IPv4 runs and
+each IPv6 check is `ERROR`, the node not answering; with no IPv6 address on this
+host, each IPv6 check is `SKIP` and the exit status unchanged; on a working path
+both families run, IPv4 first, each load on its own family, and `-family 4` runs
+IPv4 alone.
 
 ## This host
 

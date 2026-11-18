@@ -262,12 +262,22 @@ func (l *lab) pingRTT(n int) func() (lo, p50, p99 float64) {
 	return func() (lo, p50, p99 float64) {
 		cmd.Wait()
 		var rtt []float64
+		stepped := 0
 		for _, line := range strings.Split(out.String(), "\n") {
 			if _, after, ok := strings.Cut(line, "time="); ok {
 				var v float64
 				fmt.Sscanf(after, "%f", &v)
+				// ping times by the wall clock and reports a step back as time=0;
+				// the VM's guest agent steps it every few minutes.
+				if v == 0 {
+					stepped++
+					continue
+				}
 				rtt = append(rtt, v)
 			}
+		}
+		if stepped > 0 {
+			l.t.Logf("ping: %d replies left out, the clock stepped back", stepped)
 		}
 		slices.Sort(rtt)
 		if len(rtt) < 100 {

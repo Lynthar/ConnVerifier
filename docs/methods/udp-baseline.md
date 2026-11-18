@@ -135,19 +135,21 @@ Accuracy is tested between two Linux network namespaces joined by a veth pair, w
 and each result is read from the JSON output (`internal/accuracy`, build tag
 `accuracy`, needs root; not part of the commit gate). "50 ms" below is 25 ms each
 way. Because `netem` adds jitter of its own that depends on the host, delay is
-judged against ICMP `ping` running beside the check over the same seconds.
+judged against ICMP `ping` running beside the check over the same seconds. Ping
+times by the wall clock, so replies it reports as 0 ms, when the virtual machine's
+clock is stepped back, are left out.
 
 | # | Injected | Pass condition | Last result |
 |---|---|---|---|
-| S1 | 50 ms | In each of 10 runs: minimum within 0.5 ms above ping's, p50 within 0.5 ms of ping's, p99 at most 1.5 ms above ping's | 10/10: minimum +0.07 to +0.12 ms, p50 within 0.12 ms, p99 never above ping's |
+| S1 | 50 ms | In each of 10 runs: minimum within 0.5 ms above ping's, p50 within 0.5 ms of ping's, p99 at most 1.5 ms above ping's | 10/10: minimum +0.00 to +0.14 ms, p50 within 0.21 ms, p99 never above ping's |
 | S2 | 50 ms, 1% loss on the way to the node, 1500 packets | 1% inside the reported `loss.forward` interval in at least 17 of 20 runs; `lost.return` 0 in every run | 20/20; `lost.return` 0 in all |
-| S3 | 50 ms, 1% loss on the way back | Mirror of S2 | 20/20; `lost.forward` 0 in all |
+| S3 | 50 ms, 1% loss on the way back | Mirror of S2 | 19/20; `lost.forward` 0 in all |
 | S4 | 50 ms, 1% duplication on the way to the node | 1% inside the `duplication` interval in at least 17 of 20 runs; no duplicate attributed to the way back | 20/20; none on the way back |
-| S5 | 25 ms ± 10 ms on the way to the node | Reordering on the way to the node detected; PDV p99 above 1 ms | 130 reordered; PDV p99 23.9 ms |
+| S5 | 25 ms ± 10 ms on the way to the node | Reordering on the way to the node detected; PDV p99 above 1 ms | 137 reordered; PDV p99 25.7 ms |
 | S6 | This host limited to 1% of a CPU | `INVALID` for send slip | `INVALID`, send slip |
 | S7 | Nothing | `PASS`; no loss, duplication or reordering | `PASS` |
 
-Last run: 2026-10-07, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
+Last run: 2026-11-18, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 Late replies are covered by unit tests with constructed timings; netem cannot place
 a reply after a chosen waiting time.
 
