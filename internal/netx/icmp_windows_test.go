@@ -15,9 +15,8 @@ func TestPingerLoopback(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.family, err)
 		}
-		// The clock steps by about a millisecond, so a loopback echo can read 0.
 		rtt, ok := p.Echo(c.dst, 56, 900*time.Millisecond)
-		if !ok || rtt < 0 || rtt > 900*time.Millisecond {
+		if !ok || rtt <= 0 || rtt > 900*time.Millisecond {
 			t.Errorf("%s: echo to %v = %v, %v; want a reply", c.family, c.dst, rtt, ok)
 		}
 	}

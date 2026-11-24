@@ -59,8 +59,7 @@ which method and port it used.
   when busy, so loss and delay here need not be on the forwarding path. Rate limits
   on ICMP replies look like loss.
 - **This host:** Wi-Fi, power saving and scheduling enter the round trip, as for
-  `udp-baseline`. On Windows the clock's steps of about a millisecond exceed a
-  wired gateway's round trip, which reads as 0 or one step.
+  `udp-baseline`.
 - **A tunnel or proxy** that takes the default route measures its own next hop.
 
 ## 7. Statistics
@@ -112,4 +111,4 @@ rules change.
 | Version | Change |
 |---|---|
 | 1 | First version. |
-| 2 | Windows sends ICMP echoes too, through the system's ICMP functions, instead of going straight to TCP. |
+| 2 | Windows sends ICMP echoes too, through the system's ICMP functions, instead of going straight to TCP. On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

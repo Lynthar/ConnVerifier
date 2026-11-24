@@ -1,6 +1,6 @@
 DNS resolver round trip and answers: pass (PASS)
 Path: IPv4 · UDP
-Method version: 1
+Method version: 2
 Elapsed: 1.91 s
 Parameters
   Queries: 20
@@ -26,7 +26,7 @@ Observed
 
 DNS resolver round trip and answers: attention (WARN)
 Path: IPv6 · UDP
-Method version: 1
+Method version: 2
 Elapsed: 3.9 s
 Parameters
   Queries: 20

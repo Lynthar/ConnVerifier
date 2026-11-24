@@ -19,6 +19,7 @@ import (
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
@@ -144,7 +145,7 @@ func (t *target) h3(keep func(io.Closer), handshake func(time.Duration)) *http3.
 			}
 			tr := &quic.Transport{Conn: pc}
 			keep(closers{tr, pc})
-			start := time.Now()
+			start := clock.Now()
 			c, err := tr.Dial(ctx, q.addr, tc, qc)
 			q.noteBuffers(pc) // after quic-go has tried to raise them
 			if err != nil {
@@ -155,7 +156,7 @@ func (t *target) h3(keep func(io.Closer), handshake func(time.Duration)) *http3.
 				t.own.QUIC(c)
 			}
 			if handshake != nil {
-				handshake(time.Since(start))
+				handshake(clock.Since(start))
 			}
 			return c, nil
 		},
@@ -587,14 +588,14 @@ func (p *phaseRun) selfProbe() {
 	if tr == nil {
 		return
 	}
-	start := time.Now()
+	start := clock.Now()
 	resp, err := tr.RoundTrip(p.t.request(p.ctx, http.MethodGet, protocol.LoadSmall, nil))
 	if err != nil {
 		return
 	}
 	_, err = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	done := time.Now()
+	done := clock.Now()
 	if err != nil || resp.StatusCode != http.StatusOK {
 		return
 	}
@@ -614,10 +615,10 @@ func (p *phaseRun) foreignProbe() {
 	var dialStart, dialDone, tlsStart, tlsDone, gotConn time.Time
 	var conn net.Conn
 	tr := p.t.transport(false, func(ctx context.Context, network, addr string) (net.Conn, error) {
-		start := time.Now()
+		start := clock.Now()
 		c, err := p.t.dial(ctx, network, addr)
 		mu.Lock()
-		dialStart, dialDone, conn = start, time.Now(), c
+		dialStart, dialDone, conn = start, clock.Now(), c
 		mu.Unlock()
 		return c, err
 	})
@@ -630,9 +631,9 @@ func (p *phaseRun) foreignProbe() {
 		mu.Unlock()
 	}()
 	trace := &httptrace.ClientTrace{
-		TLSHandshakeStart: func() { mu.Lock(); tlsStart = time.Now(); mu.Unlock() },
-		TLSHandshakeDone:  func(tls.ConnectionState, error) { mu.Lock(); tlsDone = time.Now(); mu.Unlock() },
-		GotConn:           func(httptrace.GotConnInfo) { mu.Lock(); gotConn = time.Now(); mu.Unlock() },
+		TLSHandshakeStart: func() { mu.Lock(); tlsStart = clock.Now(); mu.Unlock() },
+		TLSHandshakeDone:  func(tls.ConnectionState, error) { mu.Lock(); tlsDone = clock.Now(); mu.Unlock() },
+		GotConn:           func(httptrace.GotConnInfo) { mu.Lock(); gotConn = clock.Now(); mu.Unlock() },
 	}
 	req := p.t.request(httptrace.WithClientTrace(p.ctx, trace), http.MethodGet, protocol.LoadSmall, nil)
 	failed := func() {
@@ -647,7 +648,7 @@ func (p *phaseRun) foreignProbe() {
 	}
 	_, err = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	done := time.Now()
+	done := clock.Now()
 	mu.Lock()
 	defer mu.Unlock()
 	if err != nil || resp.StatusCode != http.StatusOK || dialDone.IsZero() || tlsDone.IsZero() || gotConn.IsZero() {
@@ -668,7 +669,7 @@ func (p *phaseRun) foreignProbeQUIC() {
 	var connected time.Time
 	var opened closers
 	tr := p.t.h3(func(c io.Closer) { mu.Lock(); opened = append(opened, c); mu.Unlock() },
-		func(d time.Duration) { mu.Lock(); handshake, connected = d, time.Now(); mu.Unlock() })
+		func(d time.Duration) { mu.Lock(); handshake, connected = d, clock.Now(); mu.Unlock() })
 	defer func() {
 		tr.Close()
 		mu.Lock()
@@ -687,7 +688,7 @@ func (p *phaseRun) foreignProbeQUIC() {
 	}
 	_, err = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	done := time.Now()
+	done := clock.Now()
 	mu.Lock()
 	defer mu.Unlock()
 	if err != nil || resp.StatusCode != http.StatusOK || connected.IsZero() {

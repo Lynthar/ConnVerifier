@@ -1,6 +1,6 @@
 UDP round trip and loss: attention (WARN)
 Node: 192.0.2.10:7443 · IPv4 · UDP
-Method version: 1
+Method version: 2
 Elapsed: 23.1 s
 Parameters
   Test duration: 20 s
@@ -56,7 +56,7 @@ Not proven
 
 TCP round trip: attention (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
-Method version: 1
+Method version: 2
 Elapsed: 23.1 s
 Parameters
   Test duration: 20 s

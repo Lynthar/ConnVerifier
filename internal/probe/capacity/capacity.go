@@ -191,7 +191,7 @@ func Run(ctx context.Context, cfg Config, version string) (c result.Check, err e
 func newCheck(cfg Config, addr, label string) result.Check {
 	return result.Check{
 		ID:            "tcp-capacity",
-		MethodVersion: 3,
+		MethodVersion: 4,
 		Path:          result.Path{Node: addr, Family: nodeclient.Family(addr), Protocol: "tcp"},
 		Params:        cfg.params(),
 		Metrics:       []result.Metric{},

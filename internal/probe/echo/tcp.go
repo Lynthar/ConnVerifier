@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
@@ -79,7 +80,7 @@ func (r *TCPRun) Run(ctx context.Context, conn net.Conn, offsets []time.Duration
 		var fr protocol.FrameReader
 		for {
 			f, err := fr.Next(conn)
-			at := time.Now()
+			at := clock.Now()
 			if err != nil {
 				if !isTimeout(err) { // a timeout is the stop, not a break
 					broke(err)

@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
@@ -286,11 +287,12 @@ func maintain(ctx context.Context, conn net.Conn, cfg Config, stats *Stats) (sur
 		if !awaiting && !now.Before(nextBeat) {
 			seq++
 			conn.SetWriteDeadline(now.Add(cfg.ioTimeout))
+			sent := clock.Now()
 			if err := protocol.WriteFrame(conn, protocol.Frame{Type: protocol.TypePing, Seq: seq}); err != nil {
 				return survived, err
 			}
 			atomic.AddUint64(&stats.heartbeatsSent, 1)
-			awaiting, sentAt = true, now
+			awaiting, sentAt = true, sent
 		}
 		deadline := nextBeat
 		if awaiting {
@@ -316,7 +318,7 @@ func maintain(ctx context.Context, conn net.Conn, cfg Config, stats *Stats) (sur
 				return survived, errBadAck
 			}
 			atomic.AddUint64(&stats.heartbeatsAck, 1)
-			stats.rtt.Record(time.Since(sentAt))
+			stats.rtt.Record(clock.Since(sentAt))
 			if !initial {
 				atomic.AddUint64(&stats.intervalAcks, 1)
 				survived = true

@@ -9,6 +9,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 )
 
 // errSkip from a send function means that probe never left, and sending goes on;
@@ -63,7 +65,7 @@ func (s *Stream) run(ctx context.Context, conn net.Conn, offsets []time.Duration
 	readerDone := make(chan struct{})
 	go func() { defer close(readerDone); read() }()
 
-	start := time.Now()
+	start := clock.Now()
 	last := start
 	timer := time.NewTimer(0)
 	defer timer.Stop()
@@ -79,7 +81,7 @@ sending:
 			break sending
 		case <-timer.C:
 		}
-		now := time.Now()
+		now := clock.Now()
 		s.mu.Lock()
 		s.Probes[i].Planned, s.Probes[i].Sent = planned, now
 		s.mu.Unlock()
@@ -100,7 +102,7 @@ sending:
 	case <-timer.C:
 	case <-readerDone:
 	}
-	end := time.Now()
+	end := clock.Now()
 	conn.SetReadDeadline(end)
 	<-readerDone
 

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -25,7 +26,7 @@ const ID = "dns"
 
 // MethodVersion goes up with any change to the query, the schedule, a definition,
 // the estimators or the status rules.
-const MethodVersion = 1
+const MethodVersion = 2
 
 const (
 	queries  = 20
@@ -181,7 +182,7 @@ func exchange(ctx context.Context, conn *net.UDPConn, n int, every, wait time.Du
 		b := make([]byte, 1500)
 		for answered := 0; answered < n; {
 			k, err := conn.Read(b)
-			at := time.Now()
+			at := clock.Now()
 			if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, net.ErrClosed) {
 				return
 			}
@@ -216,7 +217,7 @@ func exchange(ctx context.Context, conn *net.UDPConn, n int, every, wait time.Du
 			break
 		}
 		mu.Lock()
-		sentAt[i], o.answers[i].sent = time.Now(), true
+		sentAt[i], o.answers[i].sent = clock.Now(), true
 		last = sentAt[i]
 		mu.Unlock()
 		if _, err := conn.Write(protocol.RootNSQuery(ids[i])); err != nil && o.sendErr == nil {
@@ -230,7 +231,7 @@ func exchange(ctx context.Context, conn *net.UDPConn, n int, every, wait time.Du
 		conn.SetReadDeadline(time.Now())
 	}
 	<-done
-	end := time.Now()
+	end := clock.Now()
 	for i := range o.answers {
 		if a := &o.answers[i]; a.sent && !a.ok && end.Sub(sentAt[i]) < wait {
 			a.cut = true

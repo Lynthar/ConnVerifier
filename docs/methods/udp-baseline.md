@@ -1,6 +1,6 @@
 # `udp-baseline` — UDP round trip, delay variation and loss
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -98,10 +98,10 @@ be read.
 ## 6. Influences
 
 - **This host:** Wi-Fi power saving adds delay to small, sparse packets; operating
-  system scheduling enters the round-trip time. On Windows the clock round trips
-  are timed with advances in steps, about 1 ms on the hosts measured and up to
-  10 ms on an idle one, so round trips there are that coarse; sleeping has 0.5 ms
-  resolution, which affects the sending schedule.
+  system scheduling enters the round-trip time. On Windows round trips are timed
+  with the performance counter, as Go's own clock there advances in steps of about
+  a millisecond; sleeping has 0.5 ms resolution, which affects only the sending
+  schedule.
 - **The node:** its scheduling and load enter the round-trip time; its holding time
   is reported separately.
 - **Middleboxes:** port- or content-based treatment of UDP, NAT mapping timeouts,
@@ -191,3 +191,4 @@ validity conditions or the status rules change.
 | Version | Change |
 |---|---|
 | 1 | First version. |
+| 2 | On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

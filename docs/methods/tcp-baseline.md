@@ -1,6 +1,6 @@
 # `tcp-baseline` — TCP round trip and delay variation
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -97,3 +97,4 @@ As for `udp-baseline`.
 | Version | Change |
 |---|---|
 | 1 | First version. |
+| 2 | On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

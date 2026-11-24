@@ -6,11 +6,11 @@ version follows.
 
 | Check id | Method version | Document |
 |---|---|---|
-| `tcp-capacity` | 3 | [tcp-capacity.md](tcp-capacity.md) |
-| `gateway` | 1 | [gateway.md](gateway.md) |
-| `dns` | 1 | [dns.md](dns.md) |
-| `udp-baseline` | 1 | [udp-baseline.md](udp-baseline.md) |
-| `tcp-baseline` | 1 | [tcp-baseline.md](tcp-baseline.md) |
+| `tcp-capacity` | 4 | [tcp-capacity.md](tcp-capacity.md) |
+| `gateway` | 2 | [gateway.md](gateway.md) |
+| `dns` | 2 | [dns.md](dns.md) |
+| `udp-baseline` | 2 | [udp-baseline.md](udp-baseline.md) |
+| `tcp-baseline` | 2 | [tcp-baseline.md](tcp-baseline.md) |
 | `tcp-load` | 5 | [tcp-load.md](tcp-load.md) |
 | `quic-load` | 5 | [quic-load.md](quic-load.md) |
 

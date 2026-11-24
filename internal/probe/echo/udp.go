@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -39,7 +40,7 @@ func (r *UDPRun) Run(ctx context.Context, conn net.Conn, secret []byte, ssid uin
 		buf := make([]byte, protocol.StampLen+1)
 		for {
 			n, err := conn.Read(buf)
-			at := time.Now()
+			at := clock.Now()
 			if err != nil {
 				if errors.Is(err, net.ErrClosed) || isTimeout(err) {
 					return

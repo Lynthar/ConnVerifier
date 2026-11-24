@@ -9,6 +9,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 )
 
 var (
@@ -65,7 +67,7 @@ func (p *Pinger) Echo(dst netip.Addr, size int, wait time.Duration) (rtt time.Du
 	reply := make([]byte, 128+size)
 	ms := uintptr(wait.Milliseconds())
 	var n uintptr
-	start := time.Now()
+	start := clock.Now()
 	if p.v6 {
 		src := windows.RawSockaddrInet6{Family: windows.AF_INET6}
 		to := windows.RawSockaddrInet6{Family: windows.AF_INET6, Addr: dst.As16(), Scope_id: zoneIndex(dst.Zone())}
@@ -78,7 +80,7 @@ func (p *Pinger) Echo(dst netip.Addr, size int, wait time.Duration) (rtt time.Du
 			uintptr(unsafe.Pointer(unsafe.SliceData(data))), uintptr(size), 0,
 			uintptr(unsafe.Pointer(&reply[0])), uintptr(len(reply)), ms)
 	}
-	rtt = time.Since(start)
+	rtt = clock.Since(start)
 	return rtt, n > 0 && echoReplied(reply, dst, p.v6)
 }
 

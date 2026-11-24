@@ -3,6 +3,8 @@ package netenv
 import (
 	"sync/atomic"
 	"time"
+
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 )
 
 // Lag watches whether this process gets the CPU when it asks for it: a timer
@@ -20,14 +22,14 @@ func StartLag(period, limit time.Duration) *Lag {
 		defer close(l.done)
 		t := time.NewTimer(period)
 		defer t.Stop()
-		planned := time.Now().Add(period)
+		planned := clock.Now().Add(period)
 		for {
 			select {
 			case <-l.stop:
 				return
 			case <-t.C:
 			}
-			now := time.Now()
+			now := clock.Now()
 			l.ticks.Add(1)
 			if now.Sub(planned) > limit {
 				l.over.Add(1)

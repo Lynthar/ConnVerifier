@@ -1,6 +1,6 @@
 # `tcp-capacity` — long-lived TCP connections
 
-Method version **3**.
+Method version **4**.
 
 ## 1. Question
 
@@ -161,6 +161,7 @@ status rules change.
 
 | Version | Change |
 |---|---|
+| 4 | On Windows, heartbeat round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
 | 3 | Runs against a node session (protocol v2): rejections and node closes are counted apart from drops; closes are detected on arrival; node limits make the result `INVALID`. |
 | 2 | Host resource limits make the result `INVALID`. |
 | 1 | First version. |

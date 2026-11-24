@@ -25,9 +25,7 @@ func TestICMPLoopback(t *testing.T) {
 		rs := sample(t.Context(), p, 1<<16-2, 4, time.Millisecond)
 		p.close()
 		for i, r := range rs {
-			// Windows's clock steps by about a millisecond: a loopback echo can read 0.
-			zero := r.rtt == 0 && runtime.GOOS != "windows"
-			if !r.ok || r.rtt < 0 || zero || r.rtt > replyWait {
+			if !r.ok || r.rtt <= 0 || r.rtt > replyWait {
 				t.Errorf("%s probe %d: %+v, want an answer", a, i, r)
 			}
 		}

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -206,9 +207,9 @@ func newTCP(gw netip.Addr, port int) prober {
 
 // probe times a handshake; a reset answers as well as a SYN-ACK does.
 func (p tcpProber) probe(ctx context.Context, _ int) reply {
-	start := time.Now()
+	start := clock.Now()
 	c, err := p.dial(ctx, "tcp", p.addr)
-	rtt := time.Since(start)
+	rtt := clock.Since(start)
 	switch {
 	case err == nil:
 		c.Close()

@@ -30,7 +30,7 @@ const (
 
 // MethodVersion is both checks' method version: it goes up with any change to
 // their definitions, estimators, validity conditions or status rules.
-const MethodVersion = 1
+const MethodVersion = 2
 
 const (
 	defaultTmax   = 3 * time.Second // RFC 6673 §3.2 waiting time

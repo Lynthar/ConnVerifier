@@ -15,6 +15,7 @@ import (
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 )
 
@@ -56,7 +57,7 @@ func (p *icmpProber) read() {
 	b := make([]byte, 1500)
 	for {
 		n, from, err := p.conn.ReadFrom(b)
-		at := time.Now()
+		at := clock.Now()
 		if err != nil {
 			return
 		}
@@ -102,7 +103,7 @@ func (p *icmpProber) probe(ctx context.Context, seq int) reply {
 	if err != nil {
 		return reply{}
 	}
-	sent := time.Now()
+	sent := clock.Now()
 	if _, err := p.conn.WriteTo(b, p.dst); err != nil {
 		return reply{} // not sent is lost: the host could not reach its gateway
 	}
