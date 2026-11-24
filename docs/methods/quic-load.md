@@ -87,7 +87,12 @@ to drain exactly as between phases.
 ## 5. Validity
 
 As in `tcp-load`. QUIC costs this host roughly twice the CPU per byte that TCP and
-TLS do, so a slow host reaches the lag limit sooner; the limit is the same.
+TLS do, so a slow host reaches the lag limit sooner; the limit is the same. Apart
+from what was sent again, QUIC's own traffic in a direction loaded is counted about
+2% above what crossed the interface, so other traffic on this host reads lower than
+over TCP: in verification (H5) other traffic at 15.5% of the check's own read up to
+4.5 points low in a phase loading one direction and up to 6.2 in the download of
+both at once.
 UDP buffers below what quic-go asks for do not make the result invalid: the result
 adds a note that a fast or long path may have dropped packets on this host.
 
@@ -206,8 +211,9 @@ is the QUIC payload ceiling of section 4.
 | E4 | As E3 without the drops | In none of 3 runs does `quic-load` infer, in any direction, something held QUIC and not TCP | 3/3 none: TCP resent at most 3 of 72 000–87 000 segments, QUIC 0.99–1.00 of TCP's goodput with sender loss 0.17–0.20% |
 | H1 | As `tcp-load` H1 | As `tcp-load` H1 | 2/2: 38.7–41.5% in the download and upload phases, 33.1–40.5% with both at once |
 | H2–H4 | As `tcp-load` H2–H4 | As `tcp-load` H2–H4 | 3/3 each: 0.0% everywhere |
+| H5 | As `tcp-load` H5 | As `tcp-load` H5 | 3/3, read (true): download 11.2–11.6% (15.6–15.7%), upload 13.8–13.9% (15.5–15.6%); both at once, download 9.6–11.4% (15.8–15.9%), not reported in 1 run, upload 13.6–13.9% (15.4–15.6%) |
 
-Last run: 2026-11-18, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1,
+Last run: 2026-11-18, H5 2026-11-24, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1,
 quic-go v0.63.0. In-memory tests check the same plumbing: goodput behind a shared
 32 Mbit/s token bucket settles at 96% of it, the share of the datagrams' bytes that
 is body.

@@ -1,9 +1,9 @@
 //go:build accuracy && linux
 
 // Package accuracy checks measured values against conditions injected with
-// netem and tbf between two network namespaces. It needs root, iproute2, ethtool,
-// nftables, setpriv, ping and iperf3, runs for about five hours, and is not part
-// of the commit gate.
+// netem and tbf between two network namespaces. It needs root, iproute2, the ifb
+// module, ethtool, nftables, setpriv, ping and iperf3, runs for about five hours,
+// and is not part of the commit gate.
 package accuracy
 
 import (
@@ -132,6 +132,11 @@ func (l *lab) shape(forward bool, delay, rate, queue string, fq bool) {
 	if forward {
 		ns, ifc = clientNS, clientIf
 	}
+	l.shapeDev(ns, ifc, delay, rate, queue, fq)
+}
+
+// shapeDev is shape on the device ifc in ns.
+func (l *lab) shapeDev(ns, ifc, delay, rate, queue string, fq bool) {
 	exec.Command("tc", "-n", ns, "qdisc", "del", "dev", ifc, "root").Run()
 	sh(l.t, append([]string{"tc", "-n", ns, "qdisc", "add", "dev", ifc, "root", "handle", "1:", "netem", "limit", "100000", "delay"}, strings.Fields(delay)...)...)
 	// A burst of 10 ms at rate keeps the queue at what latency declares; a fixed
@@ -857,6 +862,29 @@ func noted(c result.Check, key string) bool {
 	return slices.ContainsFunc(c.NotProven, func(m result.Message) bool { return m.Key == key })
 }
 
+// iperfPorts carry the injected traffic: to the node on the first, from it on the
+// second.
+var iperfPorts = []string{"5201", "5202"}
+
+// injectUDP runs iperf3 UDP at rate (iperf3's -b) each way between the namespaces
+// until the test ends.
+func (l *lab) injectUDP(rate string) {
+	start := func(args ...string) {
+		cmd := exec.Command(args[0], args[1:]...)
+		if err := cmd.Start(); err != nil {
+			l.t.Fatal(err)
+		}
+		l.t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	}
+	for _, port := range iperfPorts {
+		start("ip", "netns", "exec", nodeNS, "iperf3", "-s", "-p", port)
+	}
+	time.Sleep(500 * time.Millisecond)
+	start("ip", "netns", "exec", clientNS, "iperf3", "-c", nodeIP, "-p", iperfPorts[0], "-u", "-b", rate, "-t", "3600")
+	start("ip", "netns", "exec", clientNS, "iperf3", "-c", nodeIP, "-p", iperfPorts[1], "-u", "-b", rate, "-t", "3600", "-R")
+	time.Sleep(2 * time.Second)
+}
+
 // TestH1OtherTraffic runs UDP at 30 Mbit/s each way beside the checks on a 100
 // Mbit/s path: every direction of every phase must report other traffic on this
 // host and its goodput as a lower bound, and the baselines must note it.
@@ -864,20 +892,7 @@ func TestH1OtherTraffic(t *testing.T) {
 	l := newLab(t)
 	l.shape(false, "10ms", fmt.Sprint(100e6), "40ms", false)
 	l.shape(true, "10ms", fmt.Sprint(100e6), "40ms", false)
-	start := func(args ...string) {
-		cmd := exec.Command(args[0], args[1:]...)
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
-	}
-	for _, port := range []string{"5201", "5202"} {
-		start("ip", "netns", "exec", nodeNS, "iperf3", "-s", "-p", port)
-	}
-	time.Sleep(500 * time.Millisecond)
-	start("ip", "netns", "exec", clientNS, "iperf3", "-c", nodeIP, "-p", "5201", "-u", "-b", "30M", "-t", "3600")
-	start("ip", "netns", "exec", clientNS, "iperf3", "-c", nodeIP, "-p", "5202", "-u", "-b", "30M", "-t", "3600", "-R")
-	time.Sleep(2 * time.Second)
+	l.injectUDP("30M")
 	want := []string{"download/download", "upload/upload", "bidirectional/download", "bidirectional/upload"}
 	for run := range 2 {
 		udp, tcp, loads := l.check([]string{"-duration", "10s"})
@@ -930,6 +945,143 @@ func quietRuns(t *testing.T, netem string, down, up float64, runs int) {
 func TestH2Quiet(t *testing.T)           { quietRuns(t, "10ms", 100e6, 100e6, 3) }
 func TestH3QuietLossy(t *testing.T)      { quietRuns(t, "10ms loss 1%", 100e6, 100e6, 3) }
 func TestH4QuietAsymmetric(t *testing.T) { quietRuns(t, "10ms", 100e6, 10e6, 3) }
+
+// shapeUplinkAtNode shapes the client → node direction as shape does, but past the
+// client's interface, on the node's ingress through an ifb device: the client's own
+// queue then never drops what its counters have taken as sent. It returns the device.
+func (l *lab) shapeUplinkAtNode(delay, rate, queue string) string {
+	const ifb = "cvacc-ifb"
+	sh(l.t, "ip", "-n", nodeNS, "link", "add", ifb, "type", "ifb")
+	sh(l.t, "ip", "-n", nodeNS, "link", "set", ifb, "up")
+	sh(l.t, "tc", "-n", nodeNS, "qdisc", "add", "dev", nodeIf, "handle", "ffff:", "ingress")
+	sh(l.t, "tc", "-n", nodeNS, "filter", "add", "dev", nodeIf, "parent", "ffff:", "matchall",
+		"action", "mirred", "egress", "redirect", "dev", ifb)
+	l.shapeDev(nodeNS, ifb, delay, rate, queue, false)
+	return ifb
+}
+
+// favor serves the iperf3 ports ahead of everything else inside the token bucket
+// shapeDev set on ifc, so the bottleneck never drops them; the rest queues in queue
+// bytes.
+func (l *lab) favor(ns, ifc string, queue int) {
+	tc := func(args ...string) { sh(l.t, append([]string{"tc", "-n", ns}, args...)...) }
+	tc(append([]string{"qdisc", "add", "dev", ifc, "parent", "10:1", "handle", "20:", "prio", "bands", "2", "priomap"},
+		strings.Fields(strings.Repeat("1 ", 16))...)...)
+	tc("qdisc", "add", "dev", ifc, "parent", "20:2", "bfifo", "limit", fmt.Sprint(queue))
+	for _, port := range iperfPorts {
+		for _, end := range []string{"sport", "dport"} {
+			tc("filter", "add", "dev", ifc, "parent", "20:", "protocol", "ip", "prio", "1", "u32",
+				"match", "ip", end, port, "0xffff", "flowid", "20:1")
+		}
+	}
+}
+
+// countPorts counts at both ends what the iperf3 ports carry, sent ("tx") and
+// received ("rx").
+func (l *lab) countPorts() {
+	for _, x := range []struct{ ns, out, in string }{{clientNS, "dport", "sport"}, {nodeNS, "sport", "dport"}} {
+		sh(l.t, "ip", "netns", "exec", x.ns, "nft", fmt.Sprintf(`add table inet cvtruth
+add counter inet cvtruth tx
+add counter inet cvtruth rx
+add chain inet cvtruth out { type filter hook output priority 0 ; }
+add chain inet cvtruth in { type filter hook input priority 0 ; }
+add rule inet cvtruth out meta l4proto { tcp, udp } th %[1]s { %[3]s } counter name "tx"
+add rule inet cvtruth in meta l4proto { tcp, udp } th %[2]s { %[3]s } counter name "rx"`, x.out, x.in, strings.Join(iperfPorts, ", ")))
+	}
+}
+
+// portBytes is what countPorts counted in ns under name, as the interface counts
+// it: an Ethernet header added to each packet.
+func (l *lab) portBytes(ns, name string) float64 {
+	l.t.Helper()
+	out, err := exec.Command("ip", "netns", "exec", ns, "nft", "-j", "list", "counter", "inet", "cvtruth", name).Output()
+	if err != nil {
+		l.t.Fatalf("nft: %v", err)
+	}
+	var doc struct {
+		Nftables []struct {
+			Counter *struct{ Packets, Bytes float64 } `json:"counter"`
+		} `json:"nftables"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		l.t.Fatalf("nft: %v\n%s", err, out)
+	}
+	for _, x := range doc.Nftables {
+		if x.Counter != nil {
+			return x.Counter.Bytes + 14*x.Counter.Packets
+		}
+	}
+	l.t.Fatalf("nft: no counter %s in %s", name, out)
+	return 0
+}
+
+// portSample is what the iperf3 ports carried up to at: up and down as the far
+// end received them, upSent and downSent as the near end sent them.
+type portSample struct {
+	at                         time.Time
+	up, down, upSent, downSent float64
+}
+
+func (l *lab) samplePorts() portSample {
+	return portSample{at: time.Now(), up: l.portBytes(nodeNS, "rx"), down: l.portBytes(clientNS, "rx"),
+		upSent: l.portBytes(clientNS, "tx"), downSent: l.portBytes(nodeNS, "tx")}
+}
+
+// TestH5OtherTrafficMargin records how far each load counts its own traffic high,
+// which H2–H4 read as 0.0%: on H1's path, the upload shaped past this host, UDP at
+// about 15% of the checks' own goes ahead of the load, none of it lost. Logged only.
+func TestH5OtherTrafficMargin(t *testing.T) {
+	l := newLab(t)
+	const queue = 100e6 / 8 * 40 / 1000 // the 40 ms the token bucket's own queue holds
+	l.shape(false, "10ms", fmt.Sprint(100e6), "40ms", false)
+	l.favor(nodeNS, nodeIf, queue)
+	l.favor(nodeNS, l.shapeUplinkAtNode("10ms", fmt.Sprint(100e6), "40ms"), queue)
+	l.countPorts()
+	l.injectUDP("13M")
+	for run := range 3 {
+		a := l.samplePorts()
+		_, _, loads := l.check([]string{"-duration", "10s"})
+		b := l.samplePorts()
+		mbps := func(from, to float64) float64 { return (to - from) * 8 / b.at.Sub(a.at).Seconds() / 1e6 }
+		up, down := mbps(a.up, b.up), mbps(a.down, b.down)
+		upLost, downLost := 1-up/mbps(a.upSent, b.upSent), 1-down/mbps(a.downSent, b.downSent)
+		t.Logf("run %d: injected %.3f Mbit/s up, %.3f down on the link; %.3f%% and %.3f%% lost on the way", run, up, down, upLost*100, downLost*100)
+		if upLost > 0.005 || downLost > 0.005 {
+			t.Errorf("run %d: the bottleneck dropped injected traffic; its rate is not the same in every window", run)
+		}
+		for k, ld := range loads {
+			kind := loadKinds[k].id
+			t.Logf("run %d %s: reported %v", run, kind, otherTraffic(ld))
+			for _, id := range directions {
+				phase, _, _ := strings.Cut(id, ".")
+				other, truth := phase+".other_traffic.sent", up
+				if strings.Contains(id, "download") {
+					other, truth = phase+".other_traffic.received", down
+				}
+				r, _ := value(ld, other)
+				s, _ := value(ld, strings.Replace(id, ".goodput", ".other_traffic.share", 1))
+				dir := strings.Replace(id, ".goodput", "", 1)
+				switch {
+				case r < 0 || s < 0:
+					t.Logf("run %d %s %s: not judged", run, kind, dir)
+				case s == 0:
+					t.Logf("run %d %s %s: other 0 (true %.2f Mbit/s), counted high by at least that", run, kind, dir, truth)
+				default:
+					own := r / (s / 100) // Mbit/s counted as the check's own
+					trueShare := truth / (own + r - truth) * 100
+					t.Logf("run %d %s %s: other %.2f Mbit/s (true %.2f), share %.1f%% (true %.1f%%), %.1f points short", run, kind, dir, r, truth, s, trueShare, trueShare-s)
+				}
+			}
+			for _, x := range []struct {
+				id    string
+				truth float64
+			}{{"download.other_traffic.sent", up}, {"upload.other_traffic.received", down}} {
+				v, _ := value(ld, x.id)
+				t.Logf("run %d %s %s: %.2f Mbit/s (true %.2f)", run, kind, x.id, v, x.truth)
+			}
+		}
+	}
+}
 
 // dualStack gives the node an IPv6 address, and the client one when client; the
 // lab's invite must name the node's (newLab(t, dualInvite...)).
