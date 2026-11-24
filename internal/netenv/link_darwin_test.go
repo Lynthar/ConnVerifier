@@ -19,6 +19,10 @@ func TestIfmib(t *testing.T) {
 	if _, ok := ifmib(b[:100], "en0"); ok {
 		t.Fatal("a short answer yielded counters")
 	}
+	b[typeAt] = iftBridge
+	if _, ok := ifmib(b, "en0"); ok {
+		t.Fatal("a bridge's counters were taken")
+	}
 	if _, ok := Link("lo0"); !ok {
 		t.Fatal("the loopback interface's counters did not read")
 	}

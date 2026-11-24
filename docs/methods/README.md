@@ -83,10 +83,10 @@ sends nothing — and classifies the interface holding the source address it cho
 | Kind | Linux | macOS | Windows |
 |---|---|---|---|
 | `wifi` | `phy80211` or `wireless` in sysfs, or `DEVTYPE=wlan` | functional type Wi-Fi | `IfType` 71 |
-| `wired` | Ethernet backed by a device | functional type wired | `IfType` 6 |
+| `wired` | Ethernet backed by a device | functional type wired, not a bridge | `IfType` 6 |
 | `tunnel` | tun or tap, WireGuard, SIT, IP-in-IP and GRE over IPv4 or IPv6 | `utun`, `ipsec`, `gif`, `stf` | `IfType` 131, or 53 (Wintun) |
 | `ppp` | link type PPP | `ppp` | `IfType` 23 |
-| `other` | anything else: bridges, veth, VLANs, loopback | anything else | anything else |
+| `other` | anything else: bridges, veth, VLANs, loopback | anything else: bridges, loopback | anything else |
 | `unknown` | the interface or its type could not be read | the same | the same |
 
 Over Wi-Fi, the wireless hop's delay and loss are part of every result. Over a

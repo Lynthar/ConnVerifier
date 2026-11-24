@@ -74,9 +74,9 @@ func TCPSent(c net.Conn) (sent, resent uint64, ok bool) { return tcpSent(c) }
 // TCPCount is what the kernel has counted on one TCP connection.
 type TCPCount struct {
 	SentBytes, ReceivedBytes uint64 // payload; SentBytes includes what was sent again
-	SentData, ReceivedData   uint64 // segments carrying payload
+	SentData, ReceivedData   uint64 // segments carrying payload; zero where the kernel counts none (Windows)
 	// Segments without payload: SYN, FIN, pure ACKs. CtrlKnown is false where the
-	// kernel counts only segments with payload (macOS).
+	// kernel counts only segments with payload (macOS) or none (Windows).
 	SentCtrl, ReceivedCtrl uint64
 	CtrlKnown              bool
 	MSS                    int // the larger of the sending and receiving segment size

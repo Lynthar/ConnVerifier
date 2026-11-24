@@ -15,3 +15,19 @@ func TestKindOfByName(t *testing.T) {
 		}
 	}
 }
+
+func TestKindOfBridge(t *testing.T) {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ifi := range ifs {
+		if isBridge(ifi.Name) {
+			if got := kindOf(ifi); got != KindOther {
+				t.Errorf("kindOf(%s), a bridge, = %q, want %q", ifi.Name, got, KindOther)
+			}
+			return
+		}
+	}
+	t.Skip("no bridge on this host")
+}

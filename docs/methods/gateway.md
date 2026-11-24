@@ -1,6 +1,6 @@
 # `gateway` — default gateway round trip and loss
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -22,14 +22,16 @@ is the round-trip time and how many probes go unanswered? It needs no node.
   default route), on Windows from the forwarding table, ranked by route metric plus
   interface metric. A link-local IPv6 gateway is reached through its interface.
 - **ICMP first**: 100 echo requests of 56 data bytes, one every 50 ms (20 a second),
-  each waiting **900 ms** for its reply, over an unprivileged ICMP socket. Linux
-  grants one only to groups listed in `net.ipv4.ping_group_range`; Windows has none,
-  so there the check goes straight to TCP.
+  each waiting **900 ms** for its reply, sent without privilege: over an ICMP socket
+  on Linux and macOS (Linux grants one only to groups listed in
+  `net.ipv4.ping_group_range`), and on Windows through the system's ICMP functions
+  (`IcmpSendEcho2`, `Icmp6SendEcho2`), timed around each call.
 - **TCP when ICMP is unavailable or gets no answer at all**: a connection to port
   53, then 80, then 443, one attempt each, until one is answered. A SYN-ACK and a
   reset both answer. The first answer is the first sample; 99 more connections to
   that port follow at the same rate, each closed once established. The handshake
-  time is the round trip.
+  time is the round trip. Windows reports a reset only after sending the SYN again
+  for about 2 s, past the wait, so there only a SYN-ACK answers.
 - The families run one after the other, IPv4 first.
 
 ## 4. Definitions
@@ -57,7 +59,8 @@ which method and port it used.
   when busy, so loss and delay here need not be on the forwarding path. Rate limits
   on ICMP replies look like loss.
 - **This host:** Wi-Fi, power saving and scheduling enter the round trip, as for
-  `udp-baseline`.
+  `udp-baseline`. On Windows the clock's steps of about a millisecond exceed a
+  wired gateway's round trip, which reads as 0 or one step.
 - **A tunnel or proxy** that takes the default route measures its own next hop.
 
 ## 7. Statistics
@@ -109,3 +112,4 @@ rules change.
 | Version | Change |
 |---|---|
 | 1 | First version. |
+| 2 | Windows sends ICMP echoes too, through the system's ICMP functions, instead of going straight to TCP. |

@@ -10,17 +10,13 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 )
 
-// Echoes to this host itself are answered wherever unprivileged ICMP exists; the
-// sequence numbers cross 65535 to show they wrap.
+// Echoes to this host itself are answered wherever unprivileged ICMP exists, and
+// always on Windows; the sequence numbers cross 65535 to show they wrap.
 func TestICMPLoopback(t *testing.T) {
 	for _, a := range []string{"127.0.0.1", "::1"} {
 		p, err := newICMP(netip.MustParseAddr(a))
-		if runtime.GOOS == "windows" {
-			if err == nil {
-				p.close()
-				t.Fatal("Windows opened an unprivileged ICMP socket")
-			}
-			continue
+		if err != nil && runtime.GOOS == "windows" {
+			t.Fatalf("%s: the ICMP functions failed: %v", a, err)
 		}
 		if err != nil {
 			t.Logf("%s: no unprivileged ICMP here: %v", a, err)
@@ -29,7 +25,9 @@ func TestICMPLoopback(t *testing.T) {
 		rs := sample(t.Context(), p, 1<<16-2, 4, time.Millisecond)
 		p.close()
 		for i, r := range rs {
-			if !r.ok || r.rtt <= 0 || r.rtt > replyWait {
+			// Windows's clock steps by about a millisecond: a loopback echo can read 0.
+			zero := r.rtt == 0 && runtime.GOOS != "windows"
+			if !r.ok || r.rtt < 0 || zero || r.rtt > replyWait {
 				t.Errorf("%s probe %d: %+v, want an answer", a, i, r)
 			}
 		}

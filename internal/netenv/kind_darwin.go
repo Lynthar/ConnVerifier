@@ -21,6 +21,9 @@ func kindOf(ifi net.Interface) string {
 	if strings.HasPrefix(ifi.Name, "ppp") {
 		return KindPPP
 	}
+	if isBridge(ifi.Name) {
+		return KindOther // its functional type is wired
+	}
 	switch t, ok := functionalType(ifi.Name); {
 	case !ok:
 		return KindUnknown

@@ -142,7 +142,9 @@ time, in a session of its own.
   segments as the kernel counts them (`TCP_INFO` on Linux 4.19 and later, both ways,
   sent again and without payload included; `TCP_CONNECTION_INFO` on macOS counts
   only segments with payload, so each one received is taken to have been
-  acknowledged on its own), at least payload ÷ MSS segments; QUIC bytes and packets
+  acknowledged on its own; `SIO_TCP_INFO` on Windows counts only bytes, so what it
+  counts as sent again is added and segments are acknowledged the same way), at
+  least payload ÷ MSS segments; QUIC bytes and packets
   as quic-go counts them; probe datagrams as they pass; each packet with an Ethernet
   and IP header and a TCP header with timestamps, the largest TCP header for a
   segment without payload, or a UDP header. A download adds what the node reports
@@ -195,8 +197,14 @@ is counted high (section 4), so other traffic reads low and the limit is in effe
 higher: in verification (H5) other traffic at 15.5% of the check's own read up to
 1.4 points low in a phase loading one direction, and up to 4.2 points low in the
 download of both at once, where all the node sent again in the phase falls within
-the goodput's intervals. A path losing more reads lower still. Where the counters cannot be read in
-every phase — on Windows, over a loopback route, on Linux before 4.19, when the
+the goodput's intervals. A path losing more reads lower still. Windows counts a
+large send before the adapter splits it and what it receives after merging, so
+there the check's own headers come out about 4.5% high in a direction loaded and
+its acknowledgements many times too high: other traffic reads that much lower, and
+in the phase loading both directions needs about a fifth of the check's own to be
+reported. Where the counters cannot be read in
+every phase — over a loopback route or a macOS bridge (which counts what it sends
+twice), on Linux before 4.19, when the
 node's session end goes unanswered, or in a phase stopped within its first interval —
 the result says other traffic was not checked, or not everywhere. Traffic of other
 devices on the network is never checked; every result says so.
