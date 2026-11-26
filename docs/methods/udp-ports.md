@@ -89,7 +89,10 @@ only, which ports it received probes for.
 
 ## 9. Verification
 
-No controlled-environment accuracy test exists for this method yet.
+The tests and the last run of [tcp-ports](tcp-ports.md#9-verification) cover this
+check too: P1–P8 run both. The UDP rows of P3 and P4 are probes dropped on the way
+(1900), replies dropped on the way back (from 123), a router answering in the node's
+place (53) and probes leaving from another address (5000–5009).
 
 ## Status rules
 

@@ -145,7 +145,30 @@ but the node's. It is printed and not sent anywhere.
 
 ## 9. Verification
 
-No controlled-environment accuracy test exists for this method yet.
+Under `-tags accuracy`, `internal/accuracy/ports_test.go` runs both port checks
+across three Linux network namespaces: a client; a router that masquerades IPv4,
+forwards IPv6 and holds the path's filters; and a node with the rules
+`serve -print-ports-rules` prints. Ports 1–6000 unless said otherwise.
+
+| # | Injected | Passes when |
+|---|---|---|
+| P1 | Nothing; every port, both families | Every port open, `PASS` |
+| P2 | 2% loss each way | Every port open, `false_bound` below 1 |
+| P3 | TCP 25 dropped, 445 reset, 80 answered by the router, 8080 rewritten to 8081; UDP 53 answered by the router, 1900 dropped, replies from 123 dropped, 5000–5009 leaving from another address | Exactly those ports in their classes, the rest open, `WARN` |
+| P4 | P3's drops and resets, on IPv6 | As P3 |
+| P5 | The router's connection table at 1500 entries | No port reported blocked, or `INVALID` |
+| P6 | The router drops new flows above 50 a second | As P5 |
+| P7 | The router drops flows above 1000, and keeps TCP's closing state 240 s | As P5 |
+| P8 | The node without its redirect rules | The note that the rules may be missing |
+
+Last run 2026-11-26 (Linux 6.8, arm64), all passed. P1 took 175 s a family over
+TCP and 214 s over UDP, at 400 probes a second with a 20 000-state budget. P2's UDP
+scan needed three passes and bounded the false results at 0.58 ports. In P5–P7 the
+guard paused two to four times, halving the pace each time, and every port ended
+open; P6's UDP scan took 21 minutes at the halved rates. P7's TCP scan never paused:
+Linux's limit on flows does not count those closed by a reset. A carrier-grade NAT's
+limit on external ports per customer is not reproduced, as Linux NAT shares one
+external port among different destinations.
 
 ## Status rules
 

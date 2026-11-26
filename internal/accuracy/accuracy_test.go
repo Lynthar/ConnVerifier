@@ -1,9 +1,8 @@
 //go:build accuracy && linux
 
-// Package accuracy checks measured values against conditions injected with
-// netem and tbf between two network namespaces. It needs root, iproute2, the ifb
-// module, ethtool, nftables, setpriv, ping and iperf3, runs for about five hours,
-// and is not part of the commit gate.
+// Package accuracy checks measured values against conditions injected between
+// network namespaces with netem, tbf and nftables. It needs root, iproute2, ifb,
+// ethtool, setpriv, ping, iperf3 and python3, runs about six hours, off the gate.
 package accuracy
 
 import (
