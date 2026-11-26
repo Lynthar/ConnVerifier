@@ -33,7 +33,7 @@
   "invite.need_addr": "请用 -addr 主机:端口 指定客户端连到本节点用的地址（可重复给多个）。本机看起来是公网的地址：{addrs}",
   "invite.created_note": "把上面这一串发给要用本节点做检测的人。它等同于密码：别贴到公开的地方。吊销：connverifier invite revoke -label {label}",
   "invite.list_empty": "还没有邀请串。",
-  "invite.list_row": "{label}　创建于 {created}　会话 ≤{sessions}　连接 ≤{connections}　新建 ≤{rate}/s　时长 ≤{duration}　空闲 ≤{idle}　负载 每会话 ≤{load_mb} MB、每天 ≤{load_day_mb} MB",
+  "invite.list_row": "{label}　创建于 {created}　会话 ≤{sessions}　连接 ≤{connections}　新建 ≤{rate}/s　时长 ≤{duration}　空闲 ≤{idle}　负载 每会话 ≤{load_mb} MB、每天 ≤{load_day_mb} MB　端口探测 ≤{port_rate}/s",
 
   "check.tcp-capacity.title": "TCP 长连接容量",
   "check.not_selected": "没有跑：-only 没有列出这一项。",

@@ -82,6 +82,24 @@ func TestSessionResponseValidate(t *testing.T) {
 		"long congestion name": func(r *SessionResponse) {
 			r.Load = &LoadGrant{Bytes: 1, Connections: 1, TCPCongestion: strings.Repeat("c", 65)}
 		},
+		"port rate too high":   func(r *SessionResponse) { r.Granted.PortRate = MaxPortRate + 1 },
+		"ports without a rate": func(r *SessionResponse) { r.Ports = &PortsGrant{Port: 7445} },
+		"ports port zero":      func(r *SessionResponse) { r.Granted.PortRate = 1; r.Ports = &PortsGrant{} },
+		"excluded range reverse": func(r *SessionResponse) {
+			r.Granted.PortRate = 1
+			r.Ports = &PortsGrant{Port: 7445, ExcludeTCP: [][2]int{{23, 22}}}
+		},
+		"excluded port zero": func(r *SessionResponse) {
+			r.Granted.PortRate = 1
+			r.Ports = &PortsGrant{Port: 7445, ExcludeUDP: [][2]int{{0, 5}}}
+		},
+		"too many excluded": func(r *SessionResponse) {
+			r.Granted.PortRate = 1
+			r.Ports = &PortsGrant{Port: 7445, ExcludeTCP: make([][2]int, MaxPortRanges+1)}
+			for i := range r.Ports.ExcludeTCP {
+				r.Ports.ExcludeTCP[i] = [2]int{i + 1, i + 1}
+			}
+		},
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
@@ -91,6 +109,12 @@ func TestSessionResponseValidate(t *testing.T) {
 				t.Fatalf("accepted %s", name)
 			}
 		})
+	}
+	r := ok
+	r.Granted.PortRate = 400
+	r.Ports = &PortsGrant{Port: 7445, ExcludeTCP: [][2]int{{22, 22}, {7443, 7443}}, ExcludeUDP: [][2]int{{7443, 7444}}}
+	if err := r.Validate(); err != nil {
+		t.Errorf("ports grant rejected: %v", err)
 	}
 	for _, g := range []LoadGrant{{Bytes: 1 << 30, Connections: 48}, {Refused: ErrReasonQuota, RetryAfterS: 3600}} {
 		r := ok

@@ -252,13 +252,19 @@ type Listener struct {
 	next  atomic.Uint32
 }
 
-// fromClient is a pipe's node end, seen as coming from clientHost.
+// fromClient is a pipe's node end, seen as coming from clientHost. dialed is the
+// port the client named, as a firewall redirect would remember it.
 type fromClient struct {
 	net.Conn
 	remote net.Addr
+	dialed int
 }
 
 func (c fromClient) RemoteAddr() net.Addr { return c.remote }
+
+// OriginalPort is the port the client dialed, for a node that asks where a
+// redirected connection was going; false when the dial named none.
+func (c fromClient) OriginalPort() (int, bool) { return c.dialed, c.dialed > 0 }
 
 func NewListener() *Listener {
 	return &Listener{conns: make(chan net.Conn), done: make(chan struct{})}
@@ -280,14 +286,19 @@ func (l *Listener) Close() error {
 
 func (l *Listener) Addr() net.Addr { return &net.TCPAddr{} }
 
-// Dial hands the listener the far end of a new pipe; network and address are
-// ignored, so it fits wherever a dial function is expected.
-func (l *Listener) Dial(ctx context.Context, _, _ string) (net.Conn, error) {
+// Dial hands the listener the far end of a new pipe whatever network and host
+// address name, so it fits wherever a dial function is expected; the port of
+// address is what the node end reports as OriginalPort.
+func (l *Listener) Dial(ctx context.Context, _, address string) (net.Conn, error) {
 	c, s := net.Pipe()
 	port := uint16(20000 + l.next.Add(1)%40000)
 	remote := net.TCPAddrFromAddrPort(netip.AddrPortFrom(clientHost, port))
+	dialed := 0
+	if ap, err := netip.ParseAddrPort(address); err == nil {
+		dialed = int(ap.Port())
+	}
 	select {
-	case l.conns <- fromClient{Conn: s, remote: remote}:
+	case l.conns <- fromClient{Conn: s, remote: remote, dialed: dialed}:
 		return c, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()

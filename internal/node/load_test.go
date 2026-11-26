@@ -212,7 +212,7 @@ func TestLoadStreamsOutliveRequestTimeouts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ln := memnet.NewListener()
-	go s.serve(ctx, ln, nil, nil)
+	go s.serve(ctx, Sockets{TCP: ln})
 	tr := &http.Transport{
 		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return ln.Dial(ctx, "", "") },
 		TLSClientConfig:   protocol.ClientTLS(protocol.Pin(s.tls.Certificates[0].Leaf)),

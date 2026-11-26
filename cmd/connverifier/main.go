@@ -115,6 +115,10 @@ func main() {
 		var cfg node.Config
 		parse(cmd, args, cfg.RegisterFlags)
 		invalidIf(cfg.Validate())
+		if cfg.PrintPortsRules() {
+			fmt.Print(cfg.PortsRules())
+			return
+		}
 		if err := node.Serve(ctx, cfg, buildVersion()); err != nil {
 			log.Fatal(err)
 		}

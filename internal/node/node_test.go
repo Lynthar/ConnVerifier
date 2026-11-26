@@ -294,7 +294,7 @@ func TestServeRoutesByFirstByte(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ln := memnet.NewListener()
 	stopped := make(chan struct{})
-	go func() { s.serve(ctx, ln, nil, nil); close(stopped) }()
+	go func() { s.serve(ctx, Sockets{TCP: ln}); close(stopped) }()
 	dial := func() net.Conn {
 		c, _ := ln.Dial(ctx, "", "")
 		c.SetDeadline(time.Now().Add(5 * time.Second))
@@ -334,7 +334,7 @@ func TestServeCapsUnprovenConnectionsPerAddress(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ln := memnet.NewListener()
-	go s.serve(ctx, ln, nil, nil)
+	go s.serve(ctx, Sockets{TCP: ln})
 
 	var held []net.Conn
 	for range maxPendingPerIP {
@@ -359,7 +359,7 @@ func TestServeCapsHTTPSBeforeHandshake(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ln := memnet.NewListener()
-	go s.serve(ctx, ln, nil, nil)
+	go s.serve(ctx, Sockets{TCP: ln})
 	handshake := func() (*tls.Conn, error) {
 		c, _ := ln.Dial(ctx, "", "")
 		c.SetDeadline(time.Now().Add(5 * time.Second))

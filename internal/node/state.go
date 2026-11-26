@@ -47,6 +47,7 @@ type InviteLimits struct {
 	MaxLoadBytes       int64 `json:"max_load_bytes"`
 	MaxLoadBytesPerDay int64 `json:"max_load_bytes_per_day"`
 	MaxLoadConnections int   `json:"max_load_connections"`
+	MaxPortRate        int   `json:"max_port_rate"` // 0: no port checks, as for invites made before them
 }
 
 // DefaultInviteLimits are the per-invite caps when invite create is not told others.
@@ -56,6 +57,7 @@ var DefaultInviteLimits = InviteLimits{
 	MaxSessions: 2, MaxConnections: 20000, MaxDialRate: 1000,
 	MaxDurationS: 24 * 3600, MaxIdleTimeoutS: 3600, MaxStampRate: 100,
 	MaxLoadBytes: 10_000_000_000, MaxLoadBytesPerDay: 100_000_000_000, MaxLoadConnections: 48,
+	MaxPortRate: 500,
 }
 
 func (l InviteLimits) Validate() error {
@@ -78,6 +80,8 @@ func (l InviteLimits) Validate() error {
 		return errors.New("max load bytes per day must be positive when load is allowed")
 	case l.MaxLoadBytes > 0 && (l.MaxLoadConnections < 1 || l.MaxLoadConnections > protocol.MaxLoadConns):
 		return fmt.Errorf("max load connections must be 1 to %d", protocol.MaxLoadConns)
+	case l.MaxPortRate < 0 || l.MaxPortRate > protocol.MaxPortRate:
+		return fmt.Errorf("max port rate must be 0 to %d", protocol.MaxPortRate)
 	}
 	return nil
 }

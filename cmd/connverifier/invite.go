@@ -59,6 +59,7 @@ func runInvite(args []string) {
 			fs.Int64Var(&loadMB, "max-load-mb", loadMB, "load check traffic per session, both directions, in MB (0: no load check)")
 			fs.Int64Var(&loadDayMB, "max-load-mb-per-day", loadDayMB, "load check traffic per UTC day for this invite, in MB; counted in memory, reset when the node restarts")
 			fs.IntVar(&lim.MaxLoadConnections, "max-load-connections", lim.MaxLoadConnections, "load and probe connections per session")
+			fs.IntVar(&lim.MaxPortRate, "max-port-rate", lim.MaxPortRate, "port probes per second per session, TCP and UDP together (0: no port checks)")
 		}
 	}
 	switch sub {
@@ -107,6 +108,7 @@ func runInvite(args []string) {
 				"rate": r.Limits.MaxDialRate, "duration": shortDuration(r.Limits.MaxDurationS),
 				"idle":    shortDuration(r.Limits.MaxIdleTimeoutS),
 				"load_mb": r.Limits.MaxLoadBytes / 1e6, "load_day_mb": r.Limits.MaxLoadBytesPerDay / 1e6,
+				"port_rate": r.Limits.MaxPortRate,
 			}))
 		}
 	case "revoke":

@@ -26,6 +26,10 @@ const (
 // LoadPath is the path of a load endpoint of the session with the given ID.
 func LoadPath(sessionID, endpoint string) string { return PathSessions + "/" + sessionID + endpoint }
 
+// PortsSeen, under PathSessions/{id}, answers GET with the node's PortsSeenLen-byte
+// record of the session's UDP probes.
+const PortsSeen = "/ports/udp"
+
 // LoadPhase is the query parameter that names a LoadLarge request's phase: the node
 // adds what the download's connection sent to that phase's SenderCounts. A name is
 // 1 to MaxPhaseName lowercase letters; a session's first MaxPhases names count.
@@ -56,6 +60,7 @@ const (
 	CheckTCPCapacity = "tcp-capacity"
 	CheckBaseline    = "baseline" // udp-baseline and tcp-baseline, side by side
 	CheckLoad        = "load"     // tcp-load or quic-load: load endpoints, with STAMP and an echo connection beside them
+	CheckPorts       = "ports"    // tcp-ports and udp-ports: a probe to every port
 )
 
 // Transports a load session may ask for; "" is TCP.
@@ -82,6 +87,8 @@ const (
 	MaxStampRate    = 10_000
 	MaxLoadBytes    = 1 << 40
 	MaxLoadConns    = 1024
+	MaxPortRate     = 10_000
+	MaxPortRanges   = 64 // in each of a ports grant's exclusion lists
 )
 
 const (
@@ -91,7 +98,8 @@ const (
 
 // Limits are what a session asks for (want) or is allowed (granted). In a request
 // DurationS 0 means "as long as the node allows"; granted values are never 0.
-// StampRate is STAMP packets per second, 0 when the session sends none. LoadBytes
+// StampRate is STAMP packets per second, 0 when the session sends none; PortRate
+// port probes per second, both protocols together. LoadBytes
 // and LoadConnections are asked for only: a grant comes back as SessionResponse.Load.
 type Limits struct {
 	Connections     int   `json:"connections"`
@@ -101,6 +109,7 @@ type Limits struct {
 	StampRate       int   `json:"stamp_rate,omitempty"`
 	LoadBytes       int64 `json:"load_bytes,omitempty"`
 	LoadConnections int   `json:"load_connections,omitempty"`
+	PortRate        int   `json:"port_rate,omitempty"`
 }
 
 func (l Limits) validate(granted bool) error {
@@ -125,6 +134,8 @@ func (l Limits) validate(granted bool) error {
 		return fmt.Errorf("load_connections must be 0 to %d", MaxLoadConns)
 	case l.LoadBytes > 0 && l.LoadConnections == 0:
 		return errors.New("load_bytes needs load_connections")
+	case l.PortRate < 0 || l.PortRate > MaxPortRate:
+		return fmt.Errorf("port_rate must be 0 to %d", MaxPortRate)
 	}
 	return nil
 }
@@ -189,6 +200,33 @@ type SessionResponse struct {
 	Node         NodeInfo    `json:"node"`
 	Stamp        *StampGrant `json:"stamp,omitempty"`
 	Load         *LoadGrant  `json:"load,omitempty"`
+	Ports        *PortsGrant `json:"ports,omitempty"`
+}
+
+// PortsGrant is where a ports session probes: Port, on the host the session was
+// opened on, takes probes on TCP and UDP, and every other port of those protocols
+// reaches it except the ranges listed, which the node cannot receive on.
+type PortsGrant struct {
+	Port       int      `json:"port"`
+	ExcludeTCP [][2]int `json:"exclude_tcp,omitempty"`
+	ExcludeUDP [][2]int `json:"exclude_udp,omitempty"`
+}
+
+func (g *PortsGrant) validate() error {
+	if g.Port < 1 || g.Port > 65535 {
+		return errors.New("ports grant: port out of range")
+	}
+	for _, list := range [][][2]int{g.ExcludeTCP, g.ExcludeUDP} {
+		if len(list) > MaxPortRanges {
+			return errors.New("ports grant: too many excluded ranges")
+		}
+		for _, r := range list {
+			if r[0] < 1 || r[0] > r[1] || r[1] > 65535 {
+				return errors.New("ports grant: excluded range out of order")
+			}
+		}
+	}
+	return nil
 }
 
 // LoadGrant is a session's allowance on the load endpoints: Bytes is its budget
@@ -292,6 +330,14 @@ func (r *SessionResponse) Validate() error {
 			return err
 		}
 	}
+	if r.Ports != nil {
+		if err := r.Ports.validate(); err != nil {
+			return err
+		}
+		if r.Granted.PortRate < 1 {
+			return errors.New("ports grant without a port_rate")
+		}
+	}
 	return r.Node.validate()
 }
 
@@ -315,12 +361,23 @@ func DecodeID(s string) ([16]byte, error) {
 }
 
 // SessionEnd answers DELETE on a session with the node's load at that moment, for
-// a session that sent STAMP packets what the reflector saw of them, and for one
-// granted load what the load endpoints saw.
+// a session that sent STAMP packets what the reflector saw of them, for one
+// granted load what the load endpoints saw, and for a ports session its probes.
 type SessionEnd struct {
 	Node  NodeInfo     `json:"node"`
 	Stamp *StampCounts `json:"stamp,omitempty"`
 	Load  *LoadCounts  `json:"load,omitempty"`
+	Ports *PortCounts  `json:"ports,omitempty"`
+}
+
+// PortCounts are what the node did with a ports session's probes: TCP and UDP
+// ones it answered, ones it refused for exceeding the granted rate, and UDP ones
+// it dropped for coming from another source address.
+type PortCounts struct {
+	TCPReplies uint64 `json:"tcp_replies"`
+	UDPReplies uint64 `json:"udp_replies"`
+	OverRate   uint64 `json:"over_rate"`
+	OtherAddr  uint64 `json:"other_addr"`
 }
 
 func (r *SessionEnd) Validate() error {

@@ -29,7 +29,7 @@ func quicServer(t *testing.T, s *server) func() (*quic.Conn, error) {
 	qc := memnet.NewPacketConn("192.0.2.10:7444")
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
-	go func() { s.serve(ctx, memnet.NewListener(), nil, qc); close(stopped) }()
+	go func() { s.serve(ctx, Sockets{TCP: memnet.NewListener(), QUIC: qc}); close(stopped) }()
 	t.Cleanup(func() { cancel(); <-stopped })
 	return func() (*quic.Conn, error) {
 		pc := qc.Dial().PacketConn()

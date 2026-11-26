@@ -2,7 +2,9 @@
 
 A node serves clients on **one TCP port**, answers STAMP on a UDP port — by
 default the same number — and serves load over HTTP/3 on another UDP port, by
-default the TCP port + 1. The first byte a client sends on TCP decides what the
+default the TCP port + 1. With port checks on, it also takes
+[port probes](#port-probes) on one more port, TCP and UDP, that every other port
+of its host is redirected to. The first byte a client sends on TCP decides what the
 connection is:
 
 | First byte | Connection |
@@ -54,14 +56,15 @@ Every request carries `Authorization: Bearer <token>`. Bodies are JSON of at mos
 }
 ```
 
-`check` is `tcp-capacity`, `baseline` or `load`. A `load` session may also carry
+`check` is `tcp-capacity`, `baseline`, `load` or `ports`. A `load` session may also carry
 `"transport": "quic"` to run its load over HTTP/3; absent or `"tcp"`, it runs over
 this TLS port. A `baseline` or `load` session may
 also ask for `stamp_rate`, STAMP packets per second; a node without a reflector,
 or a `tcp-capacity` session, is granted none. A `load` session also asks for
 `load_bytes`, its traffic on the load endpoints in both directions together, and
 `load_connections`, the load connections it may hold; other checks are granted no
-load.
+load. A `ports` session asks for `port_rate`, port probes per second over TCP and
+UDP together; other checks are granted none.
 
 `duration_s` 0 asks for as long as the invite allows. The node grants each value
 up to the invite's limit: `connections`, `dial_rate` and `idle_timeout_s` are the
@@ -98,6 +101,13 @@ session is still created and `load` holds only `{"refused": "busy" | "quota",
 `quota` when the invite has used its daily traffic, retrying after the next UTC
 midnight. A node or invite that offers no load omits `load`.
 
+A `ports` session granted a `port_rate` also carries
+`"ports": {"port": N, "exclude_tcp": [[lo, hi], …], "exclude_udp": [[lo, hi], …]}`:
+the port that takes probes, on the host the session was opened on, and for each
+protocol at most 64 ranges of ports that do not reach it — the node's own ports and
+those its operator excluded. Every other port of that protocol does. A node or
+invite that offers no port checks omits `ports` and grants `port_rate` 0.
+
 ### `DELETE /v2/sessions/{session_id}`
 
 Ends a session created with the same token. Its data-plane connections receive
@@ -109,7 +119,11 @@ rate or for coming from another source address. A session that had a load grant
 also gets `"load": {"sent": N, "received": N, "lag_ticks": N, "lag_over": N}`: the
 body bytes the load endpoints sent and received, and how often the node's 10 ms
 timer woke during the session and woke more than 10 ms late; and, once a download
-named its phase, `"download": {"<phase>": {"sent": N, "resent": N}}` (below).
+named its phase, `"download": {"<phase>": {"sent": N, "resent": N}}` (below). A
+session granted port probes gets
+`"ports": {"tcp_replies": N, "udp_replies": N, "over_rate": N, "other_addr": N}`:
+the probes answered over each protocol, those refused for exceeding the granted
+rate, and UDP ones dropped for coming from another source address.
 
 ### Load endpoints
 
@@ -232,6 +246,43 @@ packet, and it fits the granted rate (a token bucket holding one second's worth)
 Everything else is dropped without an answer. The reply has the length of the
 request.
 
+## Port probes
+
+A port probe and its reply are 56 bytes each, over TCP or in one UDP datagram:
+
+| Offset | Size | Probe | Reply |
+|---|---|---|---|
+| 0 | 4 | Magic `CVP1` | Magic `CVP1` |
+| 4 | 1 | Version, `1` | Version, `1` |
+| 5 | 1 | Type `0x01` | Type `0x02` (answered) or `0x03` (over the granted rate) |
+| 6 | 2 | The port the client sent it to | The destination port the node saw: for TCP the connection's original one, for UDP the probe's own |
+| 8 | 16 | Session ID | Byte 8: flags, bit `0x01` set when the probe came from the address the session was opened from; the rest `0` |
+| 24 | 16 | Nonce, random per probe | The probe's nonce |
+| 40 | 16 | First 16 bytes of HMAC-SHA256 over bytes 0–39 | The same, over the reply |
+
+The key is HKDF-SHA256 of the session secret with info `connverifier ports v1`
+(32 bytes).
+
+Over TCP the client connects to a port, sends a probe and reads the reply; the
+node reads the probe within 5 seconds of accepting, answers once, and closes
+5 seconds later if the client has not. A probe that does not name a live session
+with a ports grant, or does not verify, gets no reply. The node answers a UDP
+probe only when it names a live session, verifies, comes from the source address
+of that session's first verified UDP probe and fits the granted rate; it replies
+from the address the probe arrived at, with the length of the probe. Probes over
+the rate get a `0x03` reply over TCP and none over UDP.
+
+`GET /v2/sessions/{session_id}/ports/udp`, with the token that created the session,
+answers `200` with 16384 bytes of `application/octet-stream`: the verified UDP
+probes the node received, by the port they name, first from the session's UDP
+source address, then from any other — two bitmaps of 65536 bits, port `p` being
+bit `0x80 >> (p % 8)` of byte `p / 8`.
+
+The node takes probes only on Linux, where it can read the original destination of
+a redirected TCP connection. `serve -print-ports-rules` prints the nftables rules
+that redirect every other TCP and UDP port of the host's own addresses to the
+probe socket; only new flows addressed to the host match.
+
 ## Limits
 
 | Limit | Default | Set by |
@@ -248,7 +299,10 @@ request.
 | Load traffic per session | 10 000 MB (0: no load) | `invite create -max-load-mb` |
 | Load traffic per invite per UTC day, counted in memory and reset when the node restarts | 100 000 MB | `invite create -max-load-mb-per-day` |
 | Load connections per session, TCP or QUIC | 48 | `invite create -max-load-connections` |
+| Port probes per second per session, TCP and UDP together | 500 (0: no port checks) | `invite create -max-port-rate` |
+| Port probe socket, TCP and UDP | off | `serve -listen-ports`; `serve -ports-exclude` (`22`) names the host's other services |
 | HTTP/3 port | the TCP port + 1 (`off`: none) | `serve -listen-quic`; `serve -quic-port` sets the port granted, behind a port mapping |
 | Connections not yet past TLS or HELLO | 32 per address, 1 024 in total, plus the load connections of the address's live load sessions | fixed |
 | Control-plane connections, counted from their first TLS byte; one beyond is closed before its handshake completes | 8 per address, 512 in total, plus the same | fixed |
 | Control-plane requests | 10 per second per address; load requests of a live load session are not counted | fixed |
+| Port probe connections not yet past their probe | 32 per address, 1 024 in total, plus 3 seconds of the granted rate for an address a live session's probes came from; apart from the counts above | fixed |

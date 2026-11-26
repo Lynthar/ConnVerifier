@@ -10,6 +10,7 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | Third parties | Neither a node nor a client may be turned against anyone else |
 | Node availability and host resources | CPU, descriptors, bandwidth and the operator's traffic allowance |
 | The node operator's address and reputation | A node used as a reflector draws abuse complaints |
+| The node host's other services | Port checks redirect every port not excluded to the node |
 | The user's own network | A stress check can briefly cut off other devices on it |
 | Credentials | Invite tokens and the node's private key |
 | Privacy | A node necessarily sees the client's public address; local results hold node and client addresses |
@@ -31,6 +32,10 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 |---|---|---|
 | The node is used to reflect or amplify traffic | A1 | The node forwards nothing, fetches nothing and never connects anywhere on a client's behalf. Its STAMP reflector answers only packets that authenticate under a live session's key, from that session's first source address and within its granted rate, and the reply is the size of the request. Its QUIC port completes handshakes only for an address holding a live HTTP/3 load grant; before an address is validated QUIC itself caps replies at three times what arrived, and above 50 handshakes a second from one address the node asks for a Retry first |
 | Unauthenticated connections exhaust the node | A1 | 10-second budget to finish TLS or the HELLO; per-address and total caps on such connections and on control connections from their first TLS byte; per-address request rate; hard limits on frame, body and header sizes |
+| Port checks expose every port of the host | A1 | Each port completes handshakes for anyone, so the host looks open on all of them; nothing is answered before a probe verifies under a live session's key, a probe must arrive within 5 seconds, and the probe socket's caps are its own, so noise on it cannot crowd out the control plane |
+| Port probes are used to reflect traffic | A1, A2 | A UDP probe is answered only when it verifies under a live session's key, comes from that session's first UDP source address and fits its rate; the reply is the size of the probe |
+| Port checks swallow the host's other services | — | The rules apply only to new flows addressed to the host, so routed traffic and the host's own connections pass; the ports the node and `-ports-exclude` name are left alone, and `serve -print-ports-rules` prints rules that match the node's flags. A service started later must be added to `-ports-exclude` |
+| A client is turned into a scanner of third parties | A5 | A client probes only the address its session was opened on, after TLS proved that address holds the invite's key; host names are resolved once, before the session. An invite naming someone else's address fails the pin, and no probe is sent |
 | An invite holder takes more than their share | A2, A3 | Per-invite limits on sessions, live connections, dial rate and session length; a node-wide connection and session cap; refusals say which limit was hit |
 | An invite holder spends the node's traffic allowance | A2, A3 | The load endpoints send only to a live session with a load grant, within a per-session byte budget and a per-invite daily one; one load session at a time by default. The daily count is kept in memory: restarting the node resets it |
 | A load session's extra connections exhaust the node | A2 | The extra allowance is the session's granted load connections, only from the address that created it, and ends with the session; over HTTP/3 the same grant, plus the 8 the control plane allows, caps the QUIC connections from that address, refused before their handshake |
@@ -48,5 +53,8 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 - A compromised client or node host.
 - Hiding the client's public address from the node: impossible, and stated.
 - Volumetric denial of service against the node's host.
+- A node host that forwards the probed ports elsewhere: where a probe goes after
+  reaching the node's host is that host's choice. The client's own rate limit
+  still applies; port checks belong on nodes the user trusts.
 - Results gathered while an on-path party actively tampers with the path: the
   result describes the path as it was, and cannot prove it was not tampered with.

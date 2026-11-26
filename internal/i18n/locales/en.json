@@ -33,7 +33,7 @@
   "invite.need_addr": "Give the address clients use to reach this node with -addr HOST:PORT (repeat for more). Addresses on this host that look public: {addrs}",
   "invite.created_note": "Send the line above to whoever will run checks against this node. It works like a password: don't post it anywhere public. To revoke: connverifier invite revoke -label {label}",
   "invite.list_empty": "No invites yet.",
-  "invite.list_row": "{label}  created {created}  sessions ≤{sessions}  connections ≤{connections}  new ≤{rate}/s  duration ≤{duration}  idle ≤{idle}  load ≤{load_mb} MB per session, ≤{load_day_mb} MB per day",
+  "invite.list_row": "{label}  created {created}  sessions ≤{sessions}  connections ≤{connections}  new ≤{rate}/s  duration ≤{duration}  idle ≤{idle}  load ≤{load_mb} MB per session, ≤{load_day_mb} MB per day  port probes ≤{port_rate}/s",
 
   "check.tcp-capacity.title": "TCP long-lived connections",
   "check.not_selected": "Not run: -only does not list this check.",

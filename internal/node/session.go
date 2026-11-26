@@ -56,6 +56,7 @@ type session struct {
 	stamp   *stampState            // nil unless granted a STAMP rate
 	load    *loadState             // nil unless granted load
 	loadAns *protocol.LoadGrant    // what to answer about load; nil when not asked or not offered
+	ports   *portsState            // nil unless granted port probes
 }
 
 // store holds sessions and enforces every count: sessions per invite and in
@@ -74,6 +75,7 @@ type store struct {
 	maxLoadSessions int
 	started         time.Time
 	closing         bool // set by close: no new sessions or connections
+	ports           bool // port probes are offered
 }
 
 func newStore(maxConns, maxSessions, maxLoadSessions int, now time.Time) *store {
@@ -111,6 +113,7 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 		DurationS:    lim.MaxDurationS,
 		IdleTimeoutS: min(want.IdleTimeoutS, lim.MaxIdleTimeoutS),
 		StampRate:    min(want.StampRate, lim.MaxStampRate),
+		PortRate:     min(want.PortRate, lim.MaxPortRate),
 	}
 	if want.DurationS > 0 {
 		g.DurationS = min(want.DurationS, lim.MaxDurationS)
@@ -143,6 +146,11 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 	}
 	if want.LoadBytes > 0 && lim.MaxLoadBytes > 0 && s.maxLoadSessions > 0 {
 		s.grantLoad(sess, lim, want, ip, quic, now)
+	}
+	if g.PortRate > 0 && s.ports {
+		sess.ports = newPortsState(protocol.PortsKey(sess.secret), ip, g.PortRate, now)
+	} else {
+		sess.granted.PortRate = 0
 	}
 	s.sessions[sess.id] = sess
 	s.perInvite[invite]++

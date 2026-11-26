@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -44,6 +45,9 @@ type Config struct {
 	maxSessions     int
 	maxLoadSessions int
 	logConnections  bool
+	listenPorts     string // "" means no port checks
+	portsExclude    string
+	printPortsRules bool
 }
 
 // RegisterFlags binds cfg to fs under the command-line names and defaults.
@@ -57,6 +61,9 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.IntVar(&cfg.maxSessions, "max-sessions", 64, "sessions across all invites")
 	fs.IntVar(&cfg.maxLoadSessions, "max-load-sessions", 1, "sessions running the load check at once (0: offer no load); more than one share this node's bandwidth")
 	fs.BoolVar(&cfg.logConnections, "log-connections", false, "log each session with its invite label and client address")
+	fs.StringVar(&cfg.listenPorts, "listen-ports", "", "address for port checks, TCP and UDP, that every other port of this host is redirected to by the rules -print-ports-rules prints (Linux; default: no port checks)")
+	fs.StringVar(&cfg.portsExclude, "ports-exclude", "22", "ports, comma-separated, ranges as 8000-8100, not redirected to -listen-ports: this host's other services, SSH first")
+	fs.BoolVar(&cfg.printPortsRules, "print-ports-rules", false, "print the nftables rules that redirect every other port to -listen-ports, and exit")
 }
 
 // Validate reports the first setting that is out of range.
@@ -74,9 +81,54 @@ func (cfg Config) Validate() error {
 		return errors.New("max-load-sessions must not be negative")
 	case cfg.quicPort < 0 || cfg.quicPort > 65535:
 		return errors.New("quic-port must be 0 to 65535")
+	case cfg.printPortsRules && cfg.listenPorts == "":
+		return errors.New("print-ports-rules needs listen-ports")
 	}
-	_, err := cfg.quicAddr()
-	return err
+	if _, err := cfg.quicAddr(); err != nil {
+		return err
+	}
+	if cfg.listenPorts != "" {
+		if p := portOf(cfg.listenPorts); p < 1 {
+			return errors.New("listen-ports must name a port from 1 to 65535")
+		}
+		ex, err := parsePortList(cfg.portsExclude)
+		if err != nil {
+			return fmt.Errorf("ports-exclude: %w", err)
+		}
+		if len(ex) > protocol.MaxPortRanges-3 {
+			return fmt.Errorf("ports-exclude: at most %d ranges", protocol.MaxPortRanges-3)
+		}
+	}
+	return nil
+}
+
+// PrintPortsRules reports whether serve should print PortsRules instead of serving.
+func (cfg Config) PrintPortsRules() bool { return cfg.printPortsRules }
+
+// PortsRules is the nftables ruleset that sends every port of this host but the
+// node's own and those excluded to -listen-ports. Validate must have passed.
+func (cfg Config) PortsRules() string {
+	udp := cfg.listenUDP
+	if udp == "" {
+		udp = cfg.listen
+	}
+	quic, _ := cfg.quicAddr()
+	ex, _ := parsePortList(cfg.portsExclude)
+	exTCP, exUDP := portsExclusions(portOf(cfg.listenPorts), []int{portOf(cfg.listen)}, []int{portOf(udp), portOf(quic)}, ex)
+	return portsRules(portOf(cfg.listenPorts), exTCP, exUDP)
+}
+
+// portOf is the port of a host:port address, or 0.
+func portOf(address string) int {
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return 0
+	}
+	p, err := strconv.Atoi(port)
+	if err != nil || p < 1 || p > 65535 {
+		return 0
+	}
+	return p
 }
 
 // quicAddr is the UDP address for HTTP/3, or "" when it is off.
@@ -100,7 +152,7 @@ func (cfg Config) quicAddr() (string, error) {
 }
 
 type counters struct {
-	rejectedBusy, rejectedQuota, rejectedAuth, rejectedVersion, refusedPending, refusedHTTP atomic.Uint64
+	rejectedBusy, rejectedQuota, rejectedAuth, rejectedVersion, refusedPending, refusedHTTP, refusedPorts atomic.Uint64
 }
 
 type server struct {
@@ -117,6 +169,10 @@ type server struct {
 	tcpCC     string // this host's TCP congestion control, "" if unknown
 	quic      quicConns
 	wg        sync.WaitGroup
+
+	portsPending           *pending // port-probe connections until their probe verifies
+	portsPort              int      // where port probes are granted; 0 when port checks are off
+	portsExTCP, portsExUDP [][2]int
 }
 
 // Serve listens on the configured addresses and runs the node until ctx ends.
@@ -125,90 +181,138 @@ func Serve(ctx context.Context, cfg Config, version string) error {
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
-	ln, err := netx.Listen(ctx, cfg.listen, 0)
-	if err != nil {
+	if cfg.listenPorts != "" && runtime.GOOS != "linux" {
+		return errors.New("listen-ports: port checks need a Linux node, which can tell where a redirected connection was going")
+	}
+	var sk Sockets
+	fail := func(err error) error {
+		sk.close()
 		return fmt.Errorf("listen failed: %w", err)
+	}
+	var err error
+	if sk.TCP, err = netx.Listen(ctx, cfg.listen, 0); err != nil {
+		return fail(err)
 	}
 	udp := cfg.listenUDP
 	if udp == "" {
 		udp = cfg.listen
 	}
-	pc, err := netx.ListenPacket(ctx, udp)
-	if err != nil {
-		ln.Close()
-		return fmt.Errorf("listen failed: %w", err)
+	if sk.STAMP, err = netx.ListenPacket(ctx, udp); err != nil {
+		return fail(err)
 	}
-	var qc net.PacketConn
 	if addr, _ := cfg.quicAddr(); addr != "" {
-		if qc, err = netx.ListenPacket(ctx, addr); err != nil {
-			ln.Close()
-			pc.Close()
-			return fmt.Errorf("listen failed: %w", err)
+		if sk.QUIC, err = netx.ListenPacket(ctx, addr); err != nil {
+			return fail(err)
 		}
 	}
-	return ServeOn(ctx, ln, pc, qc, cfg, version)
+	if cfg.listenPorts != "" {
+		if sk.PortsTCP, err = netx.Listen(ctx, cfg.listenPorts, 0); err != nil {
+			return fail(err)
+		}
+		if sk.PortsUDP, err = netx.ListenDst(ctx, cfg.listenPorts); err != nil {
+			return fail(err)
+		}
+	}
+	return ServeOn(ctx, sk, cfg, version)
 }
 
-// ServeOn runs the node on ln, its STAMP reflector on pc unless pc is nil, and
-// HTTP/3 load on qc unless qc is nil, until ctx ends, then closes them. The
-// caller must have created ln through netx, or accepted connections may carry
-// keepalive.
-func ServeOn(ctx context.Context, ln net.Listener, pc, qc net.PacketConn, cfg Config, version string) error {
-	closeAll := func() {
-		ln.Close()
-		for _, c := range []net.PacketConn{pc, qc} {
-			if c != nil {
-				c.Close()
-			}
+// Sockets are what a node serves on; a nil one is a service it does not offer.
+// TCP carries the control and data planes and is required; PortsTCP and PortsUDP
+// take port probes and come as a pair. Listeners must come from netx, or accepted
+// connections may carry keepalive.
+type Sockets struct {
+	TCP       net.Listener
+	STAMP     net.PacketConn // STAMP reflector
+	QUIC      net.PacketConn // HTTP/3 load
+	PortsTCP  net.Listener
+	PortsUDP  net.PacketConn
+	PortsPort int // the port probes are granted at; 0 means PortsTCP's
+}
+
+func (sk Sockets) close() {
+	for _, l := range []net.Listener{sk.TCP, sk.PortsTCP} {
+		if l != nil {
+			l.Close()
 		}
+	}
+	for _, c := range []net.PacketConn{sk.STAMP, sk.QUIC, sk.PortsUDP} {
+		if c != nil {
+			c.Close()
+		}
+	}
+}
+
+// ServeOn runs the node on sk until ctx ends, then closes the sockets.
+func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error {
+	if (sk.PortsTCP == nil) != (sk.PortsUDP == nil) {
+		sk.close()
+		return errors.New("port probes need both a TCP listener and a UDP socket")
 	}
 	cert, err := LoadIdentity(cfg.stateDir)
 	if err != nil {
-		closeAll()
+		sk.close()
 		return err
 	}
 	if _, err := loadInvites(cfg.stateDir); err != nil {
-		closeAll()
+		sk.close()
 		return err
 	}
 	pin := protocol.Pin(cert.Leaf)
-	udp, quicAt, quicPort := "off", "off", 0
-	if pc != nil {
-		udp = pc.LocalAddr().String()
+	udp, quicAt, quicPort, portsAt := "off", "off", 0, "off"
+	if sk.STAMP != nil {
+		udp = sk.STAMP.LocalAddr().String()
 	}
-	if qc != nil {
-		quicAt, quicPort = qc.LocalAddr().String(), cfg.quicPort
+	if sk.QUIC != nil {
+		quicAt, quicPort = sk.QUIC.LocalAddr().String(), cfg.quicPort
 		if quicPort == 0 {
-			quicPort = addrPort(qc.LocalAddr())
+			quicPort = addrPort(sk.QUIC.LocalAddr())
 		}
 	}
-	log.Printf("node listening on %s udp=%s quic=%s key=%s max_conns=%d max_sessions=%d state=%s",
-		ln.Addr(), udp, quicAt, protocol.EncodeID(pin[:]), cfg.maxConns, cfg.maxSessions, cfg.stateDir)
-	s := newServer(cfg, version, cert, pc != nil)
+	s := newServer(cfg, version, cert, sk.STAMP != nil)
 	s.quicPort = quicPort
-	s.serve(ctx, ln, pc, qc)
+	if sk.PortsTCP != nil {
+		portsAt = sk.PortsTCP.Addr().String()
+		s.portsPort = sk.PortsPort
+		if s.portsPort == 0 {
+			s.portsPort = addrPort(sk.PortsTCP.Addr())
+		}
+		var udpPorts []int
+		for _, c := range []net.PacketConn{sk.STAMP, sk.QUIC} {
+			if c != nil {
+				udpPorts = append(udpPorts, addrPort(c.LocalAddr()))
+			}
+		}
+		ex, _ := parsePortList(cfg.portsExclude)
+		s.portsExTCP, s.portsExUDP = portsExclusions(s.portsPort, []int{addrPort(sk.TCP.Addr())}, udpPorts, ex)
+		s.store.ports = true
+	}
+	log.Printf("node listening on %s udp=%s quic=%s ports=%s key=%s max_conns=%d max_sessions=%d state=%s",
+		sk.TCP.Addr(), udp, quicAt, portsAt, protocol.EncodeID(pin[:]), cfg.maxConns, cfg.maxSessions, cfg.stateDir)
+	s.serve(ctx, sk)
 	return nil
 }
 
 func newServer(cfg Config, version string, cert tls.Certificate, udp bool) *server {
 	now := time.Now()
 	return &server{
-		tcpCC:     netenv.TCPCongestion(),
-		quic:      quicConns{live: make(map[netip.Addr]int)},
-		cfg:       cfg,
-		version:   version,
-		tls:       protocol.ServerTLS(cert),
-		store:     newStore(cfg.maxConns, cfg.maxSessions, cfg.maxLoadSessions, now),
-		pending:   newPending(maxPendingPerIP, maxPendingTotal),
-		httpConns: newPending(maxHTTPPerIP, maxHTTPTotal),
-		requests:  newRequestLimiter(requestRate),
-		udp:       udp,
+		tcpCC:        netenv.TCPCongestion(),
+		quic:         quicConns{live: make(map[netip.Addr]int)},
+		cfg:          cfg,
+		version:      version,
+		tls:          protocol.ServerTLS(cert),
+		store:        newStore(cfg.maxConns, cfg.maxSessions, cfg.maxLoadSessions, now),
+		pending:      newPending(maxPendingPerIP, maxPendingTotal),
+		httpConns:    newPending(maxHTTPPerIP, maxHTTPTotal),
+		portsPending: newPending(maxPendingPerIP, maxPendingTotal),
+		requests:     newRequestLimiter(requestRate),
+		udp:          udp,
 	}
 }
 
-// serve accepts on ln until ctx ends, then closes every connection with a reason
+// serve accepts on sk until ctx ends, then closes every connection with a reason
 // and waits for its goroutines.
-func (s *server) serve(ctx context.Context, ln net.Listener, pc, qc net.PacketConn) {
+func (s *server) serve(ctx context.Context, sk Sockets) {
+	ln, pc, qc := sk.TCP, sk.STAMP, sk.QUIC
 	httpLn := newConnListener(ln.Addr())
 	hs := &http.Server{
 		Handler:           s.routes(),
@@ -240,6 +344,12 @@ func (s *server) serve(ctx context.Context, ln net.Listener, pc, qc net.PacketCo
 		s.wg.Add(1)
 		go func() { defer s.wg.Done(); s.serveQUIC(ctx, qc) }()
 		go func() { <-ctx.Done(); qc.Close() }()
+	}
+	if sk.PortsTCP != nil {
+		s.wg.Add(2)
+		go func() { defer s.wg.Done(); s.servePortsTCP(ctx, sk.PortsTCP) }()
+		go func() { defer s.wg.Done(); s.servePortsUDP(ctx, sk.PortsUDP) }()
+		go func() { <-ctx.Done(); sk.PortsTCP.Close(); sk.PortsUDP.Close() }()
 	}
 
 	for {
@@ -298,9 +408,9 @@ func (s *server) statsLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			l := s.store.load()
-			log.Printf("stats sessions=%d connections=%d rejected_busy=%d rejected_quota=%d rejected_auth=%d refused_unauthenticated=%d refused_https=%d",
+			log.Printf("stats sessions=%d connections=%d rejected_busy=%d rejected_quota=%d rejected_auth=%d refused_unauthenticated=%d refused_https=%d refused_ports=%d",
 				l.Sessions, l.Connections, s.stats.rejectedBusy.Load(), s.stats.rejectedQuota.Load(),
-				s.stats.rejectedAuth.Load(), s.stats.refusedPending.Load(), s.stats.refusedHTTP.Load())
+				s.stats.rejectedAuth.Load(), s.stats.refusedPending.Load(), s.stats.refusedHTTP.Load(), s.stats.refusedPorts.Load())
 		}
 	}
 }

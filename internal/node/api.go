@@ -20,6 +20,7 @@ func (s *server) routes() http.Handler {
 	control := http.NewServeMux()
 	control.HandleFunc("POST "+protocol.PathSessions, s.createSession)
 	control.HandleFunc("DELETE "+protocol.PathSessions+"/{id}", s.endSession)
+	control.HandleFunc("GET "+protocol.PathSessions+"/{id}"+protocol.PortsSeen, s.portsSeen)
 	limited := s.requests.wrap(control)
 	load := s.loadRoutes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +70,7 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case (req.Check == protocol.CheckBaseline || req.Check == protocol.CheckLoad) && s.udp:
-	case req.Check == protocol.CheckBaseline, req.Check == protocol.CheckLoad, req.Check == protocol.CheckTCPCapacity:
+	case req.Check == protocol.CheckBaseline, req.Check == protocol.CheckLoad, req.Check == protocol.CheckTCPCapacity, req.Check == protocol.CheckPorts:
 		req.Want.StampRate = 0 // no reflector here, or a check that sends no STAMP
 	default:
 		writeError(w, http.StatusBadRequest, protocol.ErrReasonBadRequest, 0, "unsupported check")
@@ -77,6 +78,9 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Check != protocol.CheckLoad {
 		req.Want.LoadBytes, req.Want.LoadConnections = 0, 0
+	}
+	if req.Check != protocol.CheckPorts {
+		req.Want.PortRate = 0
 	}
 	quic := req.Check == protocol.CheckLoad && req.Transport == protocol.TransportQUIC && s.quicPort > 0
 	sess, reason := s.store.create(inv.TokenSHA256, inv.Limits, req.Want, requestIP(r), quic, time.Now())
@@ -117,6 +121,9 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Load = &g
 	}
+	if sess.ports != nil {
+		resp.Ports = &protocol.PortsGrant{Port: s.portsPort, ExcludeTCP: s.portsExTCP, ExcludeUDP: s.portsExUDP}
+	}
 	writeJSON(w, http.StatusCreated, resp)
 }
 
@@ -151,6 +158,9 @@ func (s *server) endSession(w http.ResponseWriter, r *http.Request) {
 	if ended.load != nil {
 		counts := ended.load.finish() // end already finished it; this reads the counts
 		resp.Load = &counts
+	}
+	if ended.ports != nil {
+		resp.Ports = ended.ports.counts()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

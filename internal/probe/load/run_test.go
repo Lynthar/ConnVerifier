@@ -47,7 +47,10 @@ func startNode(t *testing.T, lim node.InviteLimits, flags ...string) memNode {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
-	go func() { node.ServeOn(ctx, n.ln, n.pc, qc, cfg, "vtest"); close(stopped) }()
+	go func() {
+		node.ServeOn(ctx, node.Sockets{TCP: n.ln, STAMP: n.pc, QUIC: qc}, cfg, "vtest")
+		close(stopped)
+	}()
 	n.stop = func() { cancel(); <-stopped }
 	t.Cleanup(n.stop)
 	return n
