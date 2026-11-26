@@ -136,6 +136,7 @@ type Grant struct {
 	StampRate       int   `json:"stamp_rate,omitempty"`
 	LoadBytes       int64 `json:"load_bytes,omitempty"`
 	LoadConnections int   `json:"load_connections,omitempty"`
+	PortRate        int   `json:"port_rate,omitempty"`
 }
 
 type NodeLoad struct {

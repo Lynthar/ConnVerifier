@@ -116,6 +116,30 @@ Inferred
   - Probes without a reply in time: 21, of which replies that came late: 1.
 ```
 
+`ports` probes every TCP and every UDP port of the node, or those `-ports` lists,
+and reports which a probe reaches and comes back from, and how the others fail:
+refused, filtered, answered by something on the way, or for UDP lost on the way
+there or back. It runs on each family in turn, TCP before UDP, and only says whether
+a port is reachable, not how well. Every probe takes a connection state in your
+router, so it is a stress check: it paces itself (`-rate`, 400 a second; `-states`,
+4000 states at once), pauses when a control port on the node stops answering, and
+asks for confirmation as `capacity` does. All ports take about twenty minutes a
+family when most are open, longer where most are dropped. Some providers' terms
+restrict port scanning; `ports` probes only the node of the invite.
+
+It needs a node set up for it, on Linux: every other port of the host is redirected
+to the node's ports socket by nftables rules that `serve -print-ports-rules` prints.
+List the host's other services in `-ports-exclude` (`22` by default) — a service
+left out stops answering while the rules are loaded — and open every TCP and UDP
+port in the provider's firewall, or those ports show as blocked:
+
+```bash
+./bin/connverifier serve -listen-ports :7445 -ports-exclude 22 -print-ports-rules > ports.nft
+sudo nft -f ports.nft        # remove: sudo nft delete table inet connverifier_ports
+./bin/connverifier serve -listen-ports :7445 -ports-exclude 22
+./bin/connverifier ports -node @alice.invite
+```
+
 While `capacity` runs, a progress line goes to stderr once a second. When it stops, the
 result goes to stdout — as text, or as JSON with `-format json`. Shortened:
 
@@ -156,14 +180,17 @@ Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate`
 `-format`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
 `-heartbeat` (30s), `-dial-timeout` (5s), `-io-timeout` (5s), `-min-backoff`
 (500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
-`-format` (text), `-lang`, `-yes`. `serve`: `-listen` (:7443), `-listen-udp` (the
+`-format` (text), `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
+`-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
+`-lang`, `-yes`. `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
-`-max-load-sessions` (1), `-log-connections`. `invite create`: `-label`, `-addr` (repeatable),
+`-max-load-sessions` (1), `-log-connections`, `-listen-ports` (off), `-ports-exclude`
+(22), `-print-ports-rules`. `invite create`: `-label`, `-addr` (repeatable),
 `-udp-port` (the first `-addr`'s port), `-max-sessions` (2), `-max-connections`
 (20000), `-max-dial-rate` (1000), `-max-stamp-rate` (100), `-max-duration` (24h),
 `-max-idle` (1h), `-max-load-mb` (10000), `-max-load-mb-per-day` (100000),
-`-max-load-connections` (48).
+`-max-load-connections` (48), `-max-port-rate` (500).
 
 Neither side enables TCP keepalive: keepalive probes would refresh the NAT
 mapping and quietly turn every result into "the NAT is fine".
@@ -182,6 +209,10 @@ mapping and quietly turn every result into "the NAT is fine".
   the QUIC goodput is the Mac's limit and its round trips under load include tens
   of milliseconds of that queue; `quic-load` adds a note when it sees this against
   `tcp-load` in the same check. `tcp-load` is not affected.
+- **Port checks say whether, not how well.** A port is reachable or not; its delay,
+  loss and any rate limit on it are not measured. A port blocked on the node's side,
+  by a cloud firewall left closed, looks like one blocked on the way, and a filter
+  that reads content may treat a real application differently from the probe.
 - **The JSON schema is `v0`.** It can still change between builds; pin a build
   if you parse it, and don't parse the text.
 - **The exit code doesn't judge your network.** `0` means the run completed,
@@ -222,6 +253,10 @@ soak runs.
   of those at once. The node never connects anywhere on a client's behalf, and
   answers only UDP probes signed with a live session's key, no larger than they
   came.
+- **Port checks open every port of the node's host.** With the rules loaded, every
+  port completes a handshake for anyone; only probes signed with a live session's
+  key get an answer. Load them only on a host whose other services are all in
+  `-ports-exclude`.
 - **Clients check the node's key.** An invite pins the node's public key; a node
   presenting any other key is refused before the token is sent.
 - **The node sees your public address** — any server you connect to does. Results

@@ -93,6 +93,23 @@ UDP 往返时延与丢包：注意（WARN）
   - 没有按时收到回包的探测：21 个，其中迟到的：1 个。
 ```
 
+`ports` 向节点的每个 TCP 端口和每个 UDP 端口（或 `-ports` 列出的那些）各发探测，报告哪些端口探测到得了、
+也回得来，其余是怎么不通的：被拒、被滤、被路上的设备代答，UDP 还分去程丢和回程丢。按地址族依次跑，先 TCP 后 UDP；
+只说端口通不通，不说好不好。每个探测都在你的路由器里占一条连接状态，所以它是压力项：自己控速（`-rate`，每秒 400 个；
+`-states`，同时至多 4000 条状态），节点上的对照端口不回应时就暂停，开跑前像 `capacity` 一样先确认。端口大多通时全部端口
+每族约二十分钟，大多被丢时更久。有的运营商条款限制端口扫描；`ports` 只探邀请串里的那个节点。
+
+节点要为它配好，且得是 Linux：主机的其余端口由 `serve -print-ports-rules` 打印的 nftables 规则转到节点的端口检查套接字上。
+主机上别的服务都要列进 `-ports-exclude`（默认 `22`）——漏掉的服务在规则装着时就收不到连接；云厂商的防火墙要放行全部 TCP
+与 UDP 端口，否则那些端口会被测成不通：
+
+```bash
+./bin/connverifier serve -listen-ports :7445 -ports-exclude 22 -print-ports-rules > ports.nft
+sudo nft -f ports.nft        # 撤掉：sudo nft delete table inet connverifier_ports
+./bin/connverifier serve -listen-ports :7445 -ports-exclude 22
+./bin/connverifier ports -node @alice.invite
+```
+
 `capacity` 运行中每秒往 stderr 打一行进度。结束时结果写到 stdout，默认是文本，`-format json` 则输出
 JSON。节选：
 
@@ -125,13 +142,15 @@ TCP 长连接容量：注意（WARN）
 全部走旗标。`check`：`-node`、`-only`（全部）、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
 `-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
-`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-lang`、`-yes`。`serve`：
+`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
+`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-lang`、`-yes`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
-`-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`。`invite create`：`-label`、`-addr`（可重复）、
+`-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
+`-print-ports-rules`。`invite create`：`-label`、`-addr`（可重复）、
 `-udp-port`（第一个 `-addr` 的端口）、`-max-sessions`（2）、`-max-connections`（20000）、
 `-max-dial-rate`（1000）、`-max-stamp-rate`（100）、`-max-duration`（24h）、`-max-idle`（1h）、
-`-max-load-mb`（10000）、`-max-load-mb-per-day`（100000）、`-max-load-connections`（48）。
+`-max-load-mb`（10000）、`-max-load-mb-per-day`（100000）、`-max-load-connections`（48）、`-max-port-rate`（500）。
 
 两端都不开 TCP keepalive：keepalive 会不断刷新 NAT 映射，那样测出来的结果永远是「NAT 很稳」。
 
@@ -143,6 +162,8 @@ TCP 长连接容量：注意（WARN）
   每条 QUIC 连接一个 socket 时，内核给 `quic-load` 封了顶，多出来的排在内核里：测过的那台 Mac 约 1.4 Gbit/s，旧一些的会更低。
   路径更快时，QUIC 的 goodput 是 Mac 的上限，跑满时延里也多出几十毫秒这段排队；同一次检查里
   对照 `tcp-load` 看出这种情形时，`quic-load` 会加一条注记。`tcp-load` 不受影响。
+- **端口检查只说通不通。** 端口要么到得了要么到不了，各端口的时延、丢包和限速都不测。被节点那一侧拦掉的端口（没放行的云防火墙）
+  和被路上拦掉的看起来一样；按内容过滤的设备对真实应用的处理也可能和对探测不同。
 - **JSON 的 schema 还是 `v0`。** 不同构建之间仍可能变；要解析就固定一个构建，别解析文本。
 - **退出码不评判网络质量。** 0 表示跑完了，不管各项状态如何；1 表示有检查没拿到有效
   测量（状态 `ERROR`，比如节点连不上），或工具自己出错；2 表示什么都没跑：参数不对，或
@@ -170,6 +191,8 @@ RTT 百分位、掉线归因、带抖动的指数退避重连，以及给无人�
 - **节点只接待持邀请串的人。** 10 秒内完不成 TLS 或有效票据的连接会被断开，每个地址同时
   只能挂几条这样的连接。节点从不替客户端去连别处；UDP 探测只回应用活会话密钥签过名的包，
   回包不比来包大。
+- **端口检查会让节点主机的每个端口都开着。** 规则装上之后，谁来都能在任何端口上完成握手；只有用活会话的密钥签名的探测才有回答。
+  只在主机别的服务都列进了 `-ports-exclude` 的机器上装。
 - **客户端会核对节点的密钥。** 邀请串钉住了节点公钥；节点出示别的密钥，客户端在发出令牌
   之前就会拒绝。
 - **节点能看到你的公网地址**——你连的任何服务器都能。结果会在本地记下它，但结果里永远不含

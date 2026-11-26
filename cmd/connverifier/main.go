@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/node"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/runner"
@@ -35,6 +37,8 @@ commands:
              idle and with the path loaded over TCP and over QUIC, and the
              goodput of each load
   capacity   hold N long-lived TCP connections against a node and report drops
+  ports      probe every TCP and UDP port of a node and report which a probe
+             reaches and comes back from
   serve      run a node that clients measure against
   invite     create, list or revoke the invites a node accepts
   version    print the build version
@@ -111,6 +115,33 @@ func main() {
 		}
 		stop()
 		os.Exit(run.ExitCode())
+	case "ports":
+		var cfg runner.PortsConfig
+		var out output
+		var yes bool
+		parse(cmd, args, func(fs *flag.FlagSet) {
+			cfg.RegisterFlags(fs)
+			out.register(fs)
+			fs.BoolVar(&yes, "yes", false, "start without the confirmation prompt (required when stdin is not a terminal)")
+		})
+		invalidIf(cfg.Validate())
+		invalidIf(out.resolve())
+		plan, err := cfg.Plan(ctx)
+		invalidIf(err)
+		if plan.Runs() > 0 {
+			confirm(out.cat, plan.Notice(), yes)
+		}
+		started := time.Now()
+		checks, err := runner.Ports(ctx, plan, buildVersion(), portsProgress(out.cat))
+		if err != nil {
+			log.Fatal(err)
+		}
+		run := newRun(started, time.Now(), plan.Families(), checks...)
+		if err := out.write(os.Stdout, run); err != nil {
+			log.Fatal(err)
+		}
+		stop()
+		os.Exit(run.ExitCode())
 	case "serve":
 		var cfg node.Config
 		parse(cmd, args, cfg.RegisterFlags)
@@ -161,6 +192,27 @@ func confirm(cat *i18n.Catalog, notice result.Message, yes bool) {
 		fmt.Fprintln(os.Stderr, cat.Text("confirm.declined", nil))
 	}
 	os.Exit(2)
+}
+
+// portsProgress writes a line to stderr every 10 seconds of each scan.
+func portsProgress(cat *i18n.Catalog) func(string, ports.Progress) {
+	var mu sync.Mutex
+	last := map[string]time.Time{}
+	return func(id string, p ports.Progress) {
+		mu.Lock()
+		defer mu.Unlock()
+		if time.Since(last[id]) < 10*time.Second {
+			return
+		}
+		last[id] = time.Now()
+		paused := ""
+		if p.Paused {
+			paused = cat.Text("ports.progress.paused", nil)
+		}
+		fmt.Fprintln(os.Stderr, cat.Text("ports.progress", map[string]any{
+			"check": cat.Text("check."+id+".title", nil), "pass": p.Pass, "done": p.Done, "total": p.Total, "reached": p.Reached, "paused": paused,
+		}))
+	}
 }
 
 func invalidIf(err error) {

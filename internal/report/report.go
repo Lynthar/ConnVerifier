@@ -131,6 +131,10 @@ func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 			out[name] = familyText(s)
 			continue
 		}
+		if rs, ok := v.([][2]int); ok && name == "ports" {
+			out[name] = portRangesText(cat, rs)
+			continue
+		}
 		if s, ok := v.(string); ok && (name == "phase" || name == "direction" || name == "why") {
 			out[name] = cat.Text(map[string]string{"phase": "scope.", "direction": "scope.", "why": "stop."}[name]+s, nil)
 			continue
@@ -158,6 +162,9 @@ func writeNode(b *strings.Builder, field func(indent, label, value string), n *r
 		}
 		if g.LoadBytes > 0 {
 			stamp += cat.Text("node.grant_load", map[string]any{"bytes": formatBytes(float64(g.LoadBytes)), "connections": g.LoadConnections})
+		}
+		if g.PortRate > 0 {
+			stamp += cat.Text("node.grant_ports", map[string]any{"rate": g.PortRate})
 		}
 		field("  ", cat.Text("node.granted", nil), Message(cat, result.Message{Key: "node.grant_value", Params: map[string]any{
 			"connections": g.Connections, "rate": g.DialRate,
@@ -200,6 +207,27 @@ func writeHost(b *strings.Builder, h *result.Host, cat *i18n.Catalog) {
 	for _, key := range notes {
 		b.WriteString("  - " + cat.Text(key, nil) + "\n")
 	}
+}
+
+// maxRangesShown bounds a port list in text; JSON keeps every range.
+const maxRangesShown = 40
+
+// portRangesText renders port ranges as "25, 135–139, 445", and says how many
+// more there are past maxRangesShown.
+func portRangesText(cat *i18n.Catalog, rs [][2]int) string {
+	parts := make([]string, 0, min(len(rs), maxRangesShown))
+	for _, r := range rs[:min(len(rs), maxRangesShown)] {
+		if r[0] == r[1] {
+			parts = append(parts, strconv.Itoa(r[0]))
+		} else {
+			parts = append(parts, strconv.Itoa(r[0])+"–"+strconv.Itoa(r[1]))
+		}
+	}
+	text := strings.Join(parts, ", ")
+	if len(rs) > maxRangesShown {
+		text = cat.Text("value.more_ranges", map[string]any{"list": text, "more": len(rs) - maxRangesShown})
+	}
+	return text
 }
 
 func familyText(family string) string {

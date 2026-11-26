@@ -1,0 +1,463 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-golden",
+    "go": "go1.27.0",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "golden",
+  "started": "2026-01-01T00:00:00Z",
+  "ended": "2026-01-01T00:19:43.581Z",
+  "elapsed_ms": 1183581,
+  "checks": [
+    {
+      "id": "tcp-ports",
+      "method_version": 1,
+      "status": "WARN",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "control_port": 7445,
+        "ports": "1-65535",
+        "rate_per_s": 400,
+        "states": 4000
+      },
+      "elapsed_ms": 171204,
+      "metrics": [
+        {
+          "id": "tested",
+          "unit": "count",
+          "value": 65531
+        },
+        {
+          "id": "open",
+          "unit": "count",
+          "value": 65522
+        },
+        {
+          "id": "rewritten",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "intercepted",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "refused",
+          "unit": "count",
+          "value": 6
+        },
+        {
+          "id": "no_answer",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "open_other_addr",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "local",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "untested",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "excluded",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "control.sent",
+          "unit": "count",
+          "value": 1200
+        },
+        {
+          "id": "control.lost",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "control.loss",
+          "unit": "%",
+          "value": 0.25,
+          "low": 0.0851,
+          "high": 0.7324,
+          "samples": 1200
+        },
+        {
+          "id": "control.rtt.p50",
+          "unit": "ms",
+          "value": 35,
+          "samples": 1197
+        },
+        {
+          "id": "passes",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "pauses",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rate_per_s",
+          "unit": "count",
+          "value": 200
+        },
+        {
+          "id": "states",
+          "unit": "count",
+          "value": 2000
+        },
+        {
+          "id": "false_bound",
+          "unit": "count",
+          "value": 0
+        }
+      ],
+      "inferences": [
+        {
+          "key": "tcp_ports.inference.no_answer",
+          "params": {
+            "count": 1,
+            "ports": [
+              [
+                25,
+                25
+              ]
+            ]
+          },
+          "basis": [
+            "no_answer"
+          ]
+        },
+        {
+          "key": "tcp_ports.inference.refused",
+          "params": {
+            "count": 6,
+            "ports": [
+              [
+                135,
+                139
+              ],
+              [
+                445,
+                445
+              ]
+            ]
+          },
+          "basis": [
+            "refused"
+          ]
+        },
+        {
+          "key": "tcp_ports.inference.intercepted",
+          "params": {
+            "count": 1,
+            "ports": [
+              [
+                80,
+                80
+              ]
+            ]
+          },
+          "basis": [
+            "intercepted"
+          ]
+        },
+        {
+          "key": "tcp_ports.inference.rewritten",
+          "params": {
+            "count": 1,
+            "ports": [
+              [
+                8080,
+                8080
+              ]
+            ]
+          },
+          "basis": [
+            "rewritten"
+          ]
+        },
+        {
+          "key": "tcp_ports.inference.open_other_addr",
+          "params": {
+            "count": 2
+          },
+          "basis": [
+            "open_other_addr"
+          ]
+        }
+      ],
+      "not_proven": [
+        {
+          "key": "ports.not_proven.excluded",
+          "params": {
+            "count": 3,
+            "ports": [
+              [
+                22,
+                22
+              ],
+              [
+                7443,
+                7443
+              ],
+              [
+                7445,
+                7445
+              ]
+            ]
+          },
+          "basis": [
+            "excluded"
+          ]
+        },
+        {
+          "key": "ports.not_proven.where"
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-golden",
+        "granted": {
+          "connections": 1,
+          "dial_rate": 1,
+          "duration_s": 86400,
+          "idle_timeout_s": 1,
+          "port_rate": 402
+        }
+      }
+    },
+    {
+      "id": "udp-ports",
+      "method_version": 1,
+      "status": "WARN",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "udp"
+      },
+      "params": {
+        "control_port": 7445,
+        "ports": "1-65535",
+        "rate_per_s": 400,
+        "states": 4000
+      },
+      "elapsed_ms": 1012377,
+      "metrics": [
+        {
+          "id": "tested",
+          "unit": "count",
+          "value": 65531
+        },
+        {
+          "id": "open",
+          "unit": "count",
+          "value": 65527
+        },
+        {
+          "id": "rewritten",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "intercepted",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "lost_outbound",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "lost_return",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "other_source",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "local",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "untested",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "excluded",
+          "unit": "count",
+          "value": 4
+        },
+        {
+          "id": "control.sent",
+          "unit": "count",
+          "value": 1200
+        },
+        {
+          "id": "control.lost",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "control.loss",
+          "unit": "%",
+          "value": 0.25,
+          "low": 0.0851,
+          "high": 0.7324,
+          "samples": 1200
+        },
+        {
+          "id": "control.rtt.p50",
+          "unit": "ms",
+          "value": 35,
+          "samples": 1197
+        },
+        {
+          "id": "passes",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "pauses",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rate_per_s",
+          "unit": "count",
+          "value": 200
+        },
+        {
+          "id": "states",
+          "unit": "count",
+          "value": 2000
+        },
+        {
+          "id": "false_bound",
+          "unit": "count",
+          "value": 0
+        }
+      ],
+      "inferences": [
+        {
+          "key": "udp_ports.inference.intercepted",
+          "params": {
+            "count": 1,
+            "ports": [
+              [
+                53,
+                53
+              ]
+            ]
+          },
+          "basis": [
+            "intercepted"
+          ]
+        },
+        {
+          "key": "udp_ports.inference.lost_outbound",
+          "params": {
+            "count": 1,
+            "ports": [
+              [
+                1900,
+                1900
+              ]
+            ]
+          },
+          "basis": [
+            "lost_outbound"
+          ]
+        },
+        {
+          "key": "udp_ports.inference.lost_return",
+          "params": {
+            "count": 1,
+            "ports": [
+              [
+                123,
+                123
+              ]
+            ]
+          },
+          "basis": [
+            "lost_return"
+          ]
+        },
+        {
+          "key": "udp_ports.inference.other_source",
+          "params": {
+            "count": 1,
+            "ports": [
+              [
+                5060,
+                5060
+              ]
+            ]
+          },
+          "basis": [
+            "other_source"
+          ]
+        }
+      ],
+      "not_proven": [
+        {
+          "key": "ports.not_proven.excluded",
+          "params": {
+            "count": 4,
+            "ports": [
+              [
+                22,
+                22
+              ],
+              [
+                7443,
+                7445
+              ]
+            ]
+          },
+          "basis": [
+            "excluded"
+          ]
+        },
+        {
+          "key": "ports.not_proven.where"
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-golden",
+        "granted": {
+          "connections": 1,
+          "dial_rate": 1,
+          "duration_s": 86400,
+          "idle_timeout_s": 1,
+          "port_rate": 402
+        }
+      }
+    }
+  ]
+}

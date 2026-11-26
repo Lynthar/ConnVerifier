@@ -61,7 +61,7 @@ type Config struct {
 	load        load.Config
 	// Tests replace these; nil means the network and the checks themselves.
 	lookup  nodeclient.Lookup
-	route   func(ctx context.Context, hostPort string) (netenv.Route, error)
+	route   routeFunc
 	runBase func(ctx context.Context, cfg baseline.Config, inv protocol.Invite, version string) ([]result.Check, error)
 	runLoad func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
 	runQUIC func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
@@ -174,12 +174,27 @@ func (cfg Config) Plan(ctx context.Context) (Plan, error) {
 	if route == nil {
 		route = netenv.RouteTo
 	}
-	byFamily, err := nodeclient.Families(ctx, p.inv, lookup)
-	if err != nil {
-		p.lookupErr = err
+	if p.groups, p.lookupErr = groupsFor(ctx, p.inv, p.families, cfg.family, lookup, route); p.lookupErr != nil {
 		return p, nil
 	}
-	for _, f := range p.families {
+	if missing := missingFamily(p.groups); missing && !cfg.nodeFree() {
+		return Plan{}, fmt.Errorf("-family %s: the invite has no IPv%s address", cfg.family, cfg.family)
+	}
+	return p, nil
+}
+
+type routeFunc func(ctx context.Context, hostPort string) (netenv.Route, error)
+
+// groupsFor splits inv into a group per family of fams it has addresses of, in
+// order. One with no route is skipped unless all are, which is an ERROR; named,
+// the family -family named, gets a skipped group when inv lacks it.
+func groupsFor(ctx context.Context, inv protocol.Invite, fams []string, named string, lookup nodeclient.Lookup, route routeFunc) ([]group, error) {
+	byFamily, err := nodeclient.Families(ctx, inv, lookup)
+	if err != nil {
+		return nil, err
+	}
+	var groups []group
+	for _, f := range fams {
 		i := slices.IndexFunc(byFamily, func(g nodeclient.Group) bool { return g.Family == f })
 		switch {
 		case i >= 0:
@@ -187,21 +202,22 @@ func (cfg Config) Plan(ctx context.Context) (Plan, error) {
 			if _, err := route(ctx, g.inv.Addrs[0]); errors.Is(err, netenv.ErrNoRoute) {
 				g.skip, g.err = "check.no_family", err
 			}
-			p.groups = append(p.groups, g)
-		case cfg.family == "": // the invite is single-stack
-		case !cfg.nodeFree():
-			return Plan{}, fmt.Errorf("-family %s: the invite has no IPv%s address", cfg.family, cfg.family)
-		default:
-			p.groups = append(p.groups, group{family: f, skip: "check.invite_without_family"})
+			groups = append(groups, g)
+		case named != "":
+			groups = append(groups, group{family: f, skip: "check.invite_without_family"})
 		}
 	}
-	// A family missing here is a SKIP; the node reachable on none is an ERROR.
-	if !slices.ContainsFunc(p.groups, func(g group) bool { return g.err == nil }) {
-		for i := range p.groups {
-			p.groups[i].skip = ""
+	if !slices.ContainsFunc(groups, func(g group) bool { return g.err == nil }) {
+		for i := range groups {
+			groups[i].skip = ""
 		}
 	}
-	return p, nil
+	return groups, nil
+}
+
+// missingFamily reports whether -family named a family the invite lacks.
+func missingFamily(groups []group) bool {
+	return slices.ContainsFunc(groups, func(g group) bool { return g.skip == "check.invite_without_family" })
 }
 
 // Families are the address families the checks run on.

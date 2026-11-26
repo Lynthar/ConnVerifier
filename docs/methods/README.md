@@ -13,6 +13,8 @@ version follows.
 | `tcp-baseline` | 2 | [tcp-baseline.md](tcp-baseline.md) |
 | `tcp-load` | 5 | [tcp-load.md](tcp-load.md) |
 | `quic-load` | 5 | [quic-load.md](quic-load.md) |
+| `tcp-ports` | 1 | [tcp-ports.md](tcp-ports.md) |
+| `udp-ports` | 1 | [udp-ports.md](udp-ports.md) |
 
 ## What each method document answers
 

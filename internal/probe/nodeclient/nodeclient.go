@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -209,6 +210,27 @@ func (s *Session) End() *protocol.SessionEnd {
 		return nil
 	}
 	return &e
+}
+
+// PortsSeen fetches the node's record of this session's UDP port probes,
+// protocol.PortsSeenLen bytes.
+func (s *Session) PortsSeen(ctx context.Context) ([]byte, error) {
+	resp, err := s.ctl.do(ctx, http.MethodGet, protocol.PathSessions+"/"+s.Resp.SessionID+protocol.PortsSeen, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("ports record: %s", refusal(resp).Reason)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, protocol.PortsSeenLen+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) != protocol.PortsSeenLen {
+		return nil, fmt.Errorf("ports record of %d bytes", len(b))
+	}
+	return b, nil
 }
 
 // Failed records a check that never got a session: there is no measurement, so
