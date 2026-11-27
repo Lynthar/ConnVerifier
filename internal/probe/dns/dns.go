@@ -231,6 +231,11 @@ func exchange(ctx context.Context, conn *net.UDPConn, n int, every, wait time.Du
 		conn.SetReadDeadline(time.Now())
 	}
 	<-done
+	if ctx.Err() == nil {
+		// Not interrupted: the deadline gave every query its wait. Read on clock it
+		// may not have: on Windows the runtime's timers and clock differ by a step.
+		return o
+	}
 	end := clock.Now()
 	for i := range o.answers {
 		if a := &o.answers[i]; a.sent && !a.ok && end.Sub(sentAt[i]) < wait {

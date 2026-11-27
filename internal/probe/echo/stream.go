@@ -55,9 +55,9 @@ func (s *Stream) RTTs(since time.Time) []time.Duration {
 }
 
 // run sends one probe per offset until stop is closed, waits tmax after the last,
-// then stops read by moving conn's read deadline to now — once, so no later
-// deadline can undo it. ctx, a send error or the reader end it at once. It drops
-// probes that never left and returns when it stopped.
+// then stops read by moving conn's read deadline to when it stopped — once, so no
+// later deadline can undo it. ctx, a send error or the reader end it at once. It
+// drops probes that never left and returns when it stopped.
 func (s *Stream) run(ctx context.Context, conn net.Conn, offsets []time.Duration, stop <-chan struct{}, tmax time.Duration, send func(i int, now time.Time) error, read func()) time.Time {
 	s.mu.Lock()
 	s.Probes = make([]Probe, len(offsets))
@@ -97,12 +97,17 @@ sending:
 		last = now
 	}
 	timer.Reset(time.Until(last.Add(tmax)))
+	waited := false
 	select {
 	case <-ctx.Done():
 	case <-timer.C:
+		waited = true
 	case <-readerDone:
 	}
 	end := clock.Now()
+	if waited && end.Before(last.Add(tmax)) {
+		end = last.Add(tmax) // on Windows the runtime's timers and clock differ by a step
+	}
 	conn.SetReadDeadline(end)
 	<-readerDone
 

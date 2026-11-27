@@ -76,7 +76,7 @@ func (n memNode) config(p path, ports string) Config {
 		case p.drop[port]:
 			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}
 		case p.reset[port]:
-			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: refusedErrno()}
 		case p.intercept[port]:
 			c, s := net.Pipe()
 			go func() { s.Read(make([]byte, 64)); s.Close() }()
@@ -118,6 +118,15 @@ func (u *udpPath) ReadFrom(b []byte) (int, net.Addr, error) {
 		}
 		return n, net.UDPAddrFromAddrPort(netip.AddrPortFrom(nodeIP, port)), nil
 	}
+}
+
+// refusedErrno is what a dial answered by a reset fails with here; package syscall's
+// ECONNREFUSED on Windows is Go's own number, not Winsock's.
+func refusedErrno() error {
+	if runtime.GOOS == "windows" {
+		return syscall.Errno(10061) // WSAECONNREFUSED
+	}
+	return syscall.ECONNREFUSED
 }
 
 func set(ps ...uint16) map[uint16]bool {
