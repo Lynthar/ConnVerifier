@@ -38,7 +38,7 @@ const (
 
 // MethodVersion is both checks' method version: it goes up with any change to
 // their definitions, estimators, validity conditions or status rules.
-const MethodVersion = 5
+const MethodVersion = 6
 
 // MaxDrain is the longest a load waits for the last phase's queue to drain; checks
 // that follow a load on the same line wait as long before they start.

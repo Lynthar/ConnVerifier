@@ -77,6 +77,29 @@ func TestSpanGoodput(t *testing.T) {
 	}
 }
 
+// A goodput that never settled: the latest moving average once there is one;
+// before that, everything delivered over the whole phase, the last interval's
+// tail included, so intervals that happened to count nothing do not read as zero.
+func TestPhaseGoodputUnsettled(t *testing.T) {
+	start := time.Unix(1000, 0)
+	for _, tt := range []struct {
+		name    string
+		d       *direction
+		elapsed time.Duration
+		want    float64
+	}{
+		{"within the first interval", &direction{atEnd: 1_250_000}, 500 * time.Millisecond, 20e6},
+		{"two intervals that counted nothing, then a burst", &direction{series: []int64{0, 0}, atEnd: 3_000_000}, 2500 * time.Millisecond, 9.6e6},
+		{"a full window", &direction{series: []int64{1e6, 1e6, 1e6, 1e6, 2e6}, ma: []float64{8e6, 10e6}, atEnd: 9e6}, 5500 * time.Millisecond, 10e6},
+	} {
+		tt.d.payload, tt.d.started = 1, start
+		got, steady := tt.d.phaseGoodput(start.Add(tt.elapsed), time.Second)
+		if math.Abs(got-tt.want) > 1 || steady {
+			t.Errorf("%s: %.0f bit/s steady %v, want %.0f", tt.name, got, steady, tt.want)
+		}
+	}
+}
+
 func ms(v ...int) []time.Duration {
 	var d []time.Duration
 	for _, x := range v {

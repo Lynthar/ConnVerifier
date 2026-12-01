@@ -882,15 +882,7 @@ loop:
 		}
 	}
 	for _, d := range p.dirs {
-		d.finalBPS = d.rate(id)
-		if d.settled {
-			d.finalBPS, d.steady = spanGoodput(d.series, d.ma, d.first, d.payload, id)
-		}
-		if len(d.series) == 0 { // stopped within the first interval
-			if el := r.end.Sub(d.started).Seconds(); el > 0 {
-				d.finalBPS = float64(d.atEnd) * 8 * d.payload / el
-			}
-		}
+		d.finalBPS, d.steady = d.phaseGoodput(r.end, id)
 		r.gpConf = append(r.gpConf, confidence(len(d.series), d.steady))
 		r.unsteady = append(r.unsteady, d.settled && !d.steady)
 	}
@@ -1001,6 +993,22 @@ func (d *direction) rate(id time.Duration) float64 {
 		sum += b
 	}
 	return float64(sum) * 8 * d.payload / (float64(len(d.series)) * id.Seconds())
+}
+
+// phaseGoodput is d's goodput for a phase that ended at end, in bit/s, and whether
+// it settled and stayed so: once settled, spanGoodput; never settled, the latest
+// moving average; before a full window, all d delivered over the whole phase.
+func (d *direction) phaseGoodput(end time.Time, id time.Duration) (bps float64, steady bool) {
+	switch {
+	case d.settled:
+		return spanGoodput(d.series, d.ma, d.first, d.payload, id)
+	case len(d.ma) > 0:
+		return d.ma[len(d.ma)-1], false
+	}
+	if el := end.Sub(d.started).Seconds(); el > 0 {
+		return float64(d.atEnd) * 8 * d.payload / el, false
+	}
+	return 0, false
 }
 
 // totalConns counts the load connections that carried, or may still carry, their

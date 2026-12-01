@@ -1,6 +1,6 @@
 # `tcp-load` — goodput and round trips with the path loaded
 
-Method version **5**.
+Method version **6**.
 
 ## 1. Question
 
@@ -97,8 +97,11 @@ time, in a session of its own.
   can still be the ramp's tail. If its last four moving averages still pass that test but the
   latest lies more than 5% from this mean, it settled again later, and the value is
   the mean over the seven intervals those four cover. If it never settled, the
-  value is the latest moving average, or before four intervals have run, the mean
-  so far. One moving average is not enough: on a deep queue a loss holds back what
+  value is the latest moving average, or before four intervals have run, all that
+  was delivered over the phase divided by its length — the last interval's tail
+  included and, for an upload, what the node reports reading after the stop, which
+  was still in flight then and may make the value slightly high on a deep queue.
+  One moving average is not enough: on a deep queue a loss holds back what
   follows it on that connection until the retransmission arrives a round trip
   later, so the node reads in bursts that a four-second window can take in or miss.
 - **Traffic (`bytes`):** bytes on this host's sockets in the load's direction,
@@ -322,3 +325,4 @@ rules change.
 | 3 | Sender loss is reported without an interval. |
 | 4 | Each direction of a phase moves at most `-load-mb`, 25 000 MB, instead of each phase 500 MB: a phase ends when its values settle, so the traffic follows the line's rate. Downloads report sender loss, as the node counts it. |
 | 5 | Other traffic on this host is measured (`other_traffic`); above 10% of the check's own in a direction a phase loads, that goodput is a lower bound with `WARN`. On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
+| 6 | Before four intervals have run, a goodput that never settled is all that was delivered over the phase divided by its length, instead of the mean of the intervals that completed, which left out the last one's tail and could read zero. |
