@@ -35,26 +35,22 @@ func netxDial(ctx context.Context, local netip.AddrPort, remote string, timeout 
 // learned from its first dial and forgotten when another socket takes it.
 type pool struct {
 	mu    sync.Mutex
-	any   netip.Addr // the unspecified address of the node's family
+	addr  netip.Addr // the local address every probe leaves from
 	ports []uint16
 	off   bool // ports cannot be shared here: every dial takes a fresh port
 }
 
-func newPool(node netip.Addr, slots int) *pool {
-	p := &pool{any: netip.IPv4Unspecified(), ports: make([]uint16, slots)}
-	if node.Is6() {
-		p.any = netip.IPv6Unspecified()
-	}
-	return p
+func newPool(addr netip.Addr, slots int) *pool {
+	return &pool{addr: addr, ports: make([]uint16, slots)}
 }
 
 func (p *pool) local(slot int) netip.AddrPort {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.off {
-		return netip.AddrPortFrom(p.any, 0)
+		return netip.AddrPortFrom(p.addr, 0)
 	}
-	return netip.AddrPortFrom(p.any, p.ports[slot])
+	return netip.AddrPortFrom(p.addr, p.ports[slot])
 }
 
 func (p *pool) learn(slot int, local net.Addr) {

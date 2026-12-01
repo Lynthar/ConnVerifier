@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
@@ -31,7 +32,7 @@ const (
 
 // MethodVersion goes up with any change to the probing, a definition, the pacing
 // or the status rules.
-const MethodVersion = 1
+const MethodVersion = 2
 
 const (
 	slots           = 64 // local ports per protocol; also how long one control 5-tuple waits to come back, in control periods
@@ -55,7 +56,7 @@ type Config struct {
 	budget       *liveStates // shared by every scan of a run; nil gives each Run its own
 	// Tests replace these; nil means real sockets.
 	dial        dialFunc
-	listenUDP   func(ctx context.Context) (net.PacketConn, error)
+	listenUDP   func(ctx context.Context, local netip.Addr) (net.PacketConn, error)
 	controlDial nodeclient.DialFunc
 	timing      *scanConfig
 }
@@ -132,6 +133,8 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 	if cdial == nil {
 		cdial = netx.Dialer(cfg.dialTimeout, 0).DialContext
 	}
+	var src sources
+	cdial = src.record(cdial)
 	start := time.Now()
 	var checks []result.Check
 	for _, id := range []string{TCPID, UDPID} {
@@ -183,7 +186,7 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 	if rate < 1 {
 		rate = 1
 	}
-	node := ap.Addr().Unmap()
+	node, local := ap.Addr().Unmap(), src.of(sess.Addr)
 	set, _ := parsePorts(cfg.ports)
 	key := protocol.PortsKey(sess.Secret)
 	for i := range checks {
@@ -196,9 +199,9 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 		c.Params["control_port"] = grant.Port
 		scanStart := time.Now()
 		if c.ID == TCPID {
-			runTCP(ctx, c, cfg, timing, rate, node, uint16(grant.Port), sess, key, tested, excluded)
+			runTCP(ctx, c, cfg, timing, rate, node, local, uint16(grant.Port), sess, key, tested, excluded)
 		} else {
-			runUDP(ctx, c, cfg, timing, rate, node, uint16(grant.Port), sess, key, tested, excluded)
+			runUDP(ctx, c, cfg, timing, rate, node, local, uint16(grant.Port), sess, key, tested, excluded)
 		}
 		c.ElapsedMs = time.Since(scanStart).Milliseconds()
 	}
@@ -207,6 +210,45 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 		checks[i].Node.LoadEnd = nodeclient.EndLoad(end)
 	}
 	return done(), nil
+}
+
+// sources remembers the local address of the first connection to each address
+// dialed. Probes leave from the one the session was opened over: the node reads a
+// probe from any other address as one a proxy or a second exit sent.
+type sources struct {
+	mu sync.Mutex
+	m  map[string]netip.Addr
+}
+
+// record wraps dial; a connection whose local address is not an IP address fails,
+// as probes could not leave from it.
+func (s *sources) record(dial nodeclient.DialFunc) nodeclient.DialFunc {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		la, ok := c.LocalAddr().(*net.TCPAddr)
+		if !ok {
+			c.Close()
+			return nil, fmt.Errorf("local address %v is not TCP", c.LocalAddr())
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.m == nil {
+			s.m = map[string]netip.Addr{}
+		}
+		if _, seen := s.m[address]; !seen {
+			s.m[address] = la.AddrPort().Addr().Unmap()
+		}
+		return c, nil
+	}
+}
+
+func (s *sources) of(address string) netip.Addr {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.m[address]
 }
 
 // split is the ports of set to probe, and those the node does not receive on.
@@ -273,12 +315,12 @@ func (cfg Config) progressFor(id string) func(Progress) {
 	return func(p Progress) { cfg.progress(id, p) }
 }
 
-func runTCP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig, rate int, node netip.Addr, control uint16, sess *nodeclient.Session, key []byte, tested, excluded []uint16) {
+func runTCP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig, rate int, node, local netip.Addr, control uint16, sess *nodeclient.Session, key []byte, tested, excluded []uint16) {
 	dial := cfg.dial
 	if dial == nil {
 		dial = netxDial
 	}
-	t := &tcpProber{node: node, id: sess.ID, key: key, pool: newPool(node, timing.slots), dial: dial, replyWait: 2 * time.Second}
+	t := &tcpProber{node: node, id: sess.ID, key: key, pool: newPool(local, timing.slots), dial: dial, replyWait: 2 * time.Second}
 	inFlight := rate * 6
 	if limit, ok := netenv.FDLimit(); ok && cfg.dial == nil {
 		avail := int(min(limit, 1<<20)) - fdReserve
@@ -309,10 +351,12 @@ func runTCP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig,
 	finish(c, r, nil, excluded, t.pool.shared(), ctx.Err() != nil)
 }
 
-func runUDP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig, rate int, node netip.Addr, control uint16, sess *nodeclient.Session, key []byte, tested, excluded []uint16) {
+func runUDP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig, rate int, node, local netip.Addr, control uint16, sess *nodeclient.Session, key []byte, tested, excluded []uint16) {
 	listen := cfg.listenUDP
 	if listen == nil {
-		listen = func(ctx context.Context) (net.PacketConn, error) { return netx.ListenPacket(ctx, ":0") }
+		listen = func(ctx context.Context, local netip.Addr) (net.PacketConn, error) {
+			return netx.ListenPacket(ctx, netip.AddrPortFrom(local, 0).String())
+		}
 	}
 	var socks []net.PacketConn
 	defer func() {
@@ -321,7 +365,7 @@ func runUDP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig,
 		}
 	}()
 	for range timing.slots {
-		pc, err := listen(ctx)
+		pc, err := listen(ctx, local)
 		if err != nil {
 			c.Status = result.Error
 			c.Error = &result.Message{Key: "udp_ports.error.no_socket", Params: map[string]any{"error": err.Error()}}

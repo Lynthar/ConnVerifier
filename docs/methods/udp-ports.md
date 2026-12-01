@@ -1,6 +1,6 @@
 # `udp-ports` — which UDP ports of a node are reachable
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -20,7 +20,8 @@ The node, the session, the passes, the control port guard and the order of the
 families are those of [tcp-ports](tcp-ports.md#3-procedure). What differs:
 
 - **One attempt** on a port: a 56-byte probe naming the port, from one of 64 UDP
-  sockets — fixed local ports, for the same reason as TCP's. A reply that verifies
+  sockets on the session's local address — fixed local ports on a fixed address,
+  for the same reasons as TCP's. A reply that verifies
   under the session's key counts for the port whenever it arrives before the scan
   ends, 2 s after the last attempt; the attempt itself stops waiting after 1 s or
   three times the control port's round-trip p95, whichever is longer.
@@ -90,7 +91,7 @@ only, which ports it received probes for.
 ## 9. Verification
 
 The tests and the last run of [tcp-ports](tcp-ports.md#9-verification) cover this
-check too: P1–P8 run both. The UDP rows of P3 and P4 are probes dropped on the way
+check too: P1–P9 run both. The UDP rows of P3 and P4 are probes dropped on the way
 (1900), replies dropped on the way back (from 123), a router answering in the node's
 place (53) and probes leaving from another address (5000–5009).
 
@@ -120,3 +121,4 @@ pacing, the guard, any definition above or the status rules change.
 | Version | Change |
 |---|---|
 | 1 | First version. |
+| 2 | Probes leave from the local address the session was opened from, not one the system picks for each socket. |

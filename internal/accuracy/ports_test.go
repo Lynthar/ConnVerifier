@@ -26,6 +26,7 @@ const (
 	pClient4, pRouter4c           = "10.78.1.2", "10.78.1.1"
 	pRouter4n, pNode4, pOther4    = "10.78.2.1", "10.78.2.2", "10.78.2.3"
 	pClient6, pRouter6c           = "fd78:1::2", "fd78:1::1"
+	pClient6b                     = "fd78:1::3"
 	pRouter6n, pNode6             = "fd78:2::1", "fd78:2::2"
 )
 
@@ -333,4 +334,34 @@ func TestP8NoRedirect(t *testing.T) {
 	if c.Status != result.Warn || !slices.Contains(keys(c), "tcp_ports.not_proven.redirect") {
 		t.Fatalf("%s %v", c.Status, keys(c))
 	}
+}
+
+// P9: this host's IPv6 source address changes during the TCP scan, as a temporary
+// address is replaced: the old one is deprecated, a new one preferred. Every probe
+// still leaves from the address the session was opened from, none from another.
+func TestP9SourceChange(t *testing.T) {
+	l := newPortsLab(t, true)
+	sh(t, "ip", "-n", pClientNS, "-6", "addr", "add", pClient6b+"/64", "dev", "cvp-c", "nodad", "preferred_lft", "0")
+	const after = 8 * time.Second // inside the TCP scan, which lasts over 15 s
+	routed := make(chan string, 1)
+	go func() {
+		time.Sleep(after)
+		exec.Command("ip", "-n", pClientNS, "-6", "addr", "change", pClient6b+"/64", "dev", "cvp-c", "nodad", "preferred_lft", "forever").Run()
+		exec.Command("ip", "-n", pClientNS, "-6", "addr", "change", pClient6+"/64", "dev", "cvp-c", "nodad", "preferred_lft", "0").Run()
+		out, _ := exec.Command("ip", "-n", pClientNS, "-6", "route", "get", pNode6).Output()
+		routed <- string(out)
+	}()
+	got, _ := l.scan("-family", "6", "-ports", portRange, "-states", "20000")
+	if r := <-routed; !strings.Contains(r, "src "+pClient6b+" ") {
+		t.Fatalf("new connections would not leave from %s: %s", pClient6b, r)
+	}
+	tcp := got["tcp-ports/ipv6"]
+	if tcp.ElapsedMs <= after.Milliseconds() {
+		t.Errorf("the TCP scan took %d ms, over before the address changed", tcp.ElapsedMs)
+	}
+	expect(t, tcp, result.Pass, nil)
+	if n, _ := value(tcp, "open_other_addr"); n != 0 {
+		t.Errorf("open from another address: %v", n)
+	}
+	expect(t, got["udp-ports/ipv6"], result.Pass, nil)
 }

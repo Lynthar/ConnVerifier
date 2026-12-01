@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"flag"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -22,6 +23,18 @@ import (
 )
 
 var nodeIP = netip.MustParseAddr("192.0.2.10")
+
+// clientIP is the local address the control connections here report; every probe
+// must leave from it.
+var clientIP = netip.MustParseAddr("192.0.2.200")
+
+// onClientIP is a pipe end that reports clientIP as its local address, as a real
+// control connection reports the address it left from.
+type onClientIP struct{ net.Conn }
+
+func (onClientIP) LocalAddr() net.Addr {
+	return net.TCPAddrFromAddrPort(netip.AddrPortFrom(clientIP, 40000))
+}
 
 // memNode is a real node in memory with port probes on 7445: every port a
 // client dials reaches its probe listener, as a redirect would send it there.
@@ -68,8 +81,18 @@ type path struct {
 
 func (n memNode) config(p path, ports string) Config {
 	timing := fastTiming()
-	cfg := Config{rate: 3000, states: 1 << 20, ports: ports, dialTimeout: 5 * time.Second, timing: &timing, controlDial: n.ln.Dial}
-	cfg.dial = func(ctx context.Context, _ netip.AddrPort, remote string, _ time.Duration) (net.Conn, error) {
+	cfg := Config{rate: 3000, states: 1 << 20, ports: ports, dialTimeout: 5 * time.Second, timing: &timing}
+	cfg.controlDial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := n.ln.Dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return onClientIP{c}, nil
+	}
+	cfg.dial = func(ctx context.Context, local netip.AddrPort, remote string, _ time.Duration) (net.Conn, error) {
+		if local.Addr() != clientIP {
+			return nil, fmt.Errorf("probe from %v", local)
+		}
 		ap := netip.MustParseAddrPort(remote)
 		port := ap.Port()
 		switch {
@@ -86,7 +109,10 @@ func (n memNode) config(p path, ports string) Config {
 		}
 		return n.portsLn.Dial(ctx, "tcp", remote)
 	}
-	cfg.listenUDP = func(context.Context) (net.PacketConn, error) {
+	cfg.listenUDP = func(_ context.Context, local netip.Addr) (net.PacketConn, error) {
+		if local != clientIP {
+			return nil, fmt.Errorf("probes from %v", local)
+		}
 		return &udpPath{PacketConn: n.portsPC.Dial().PacketConn(), p: p}, nil
 	}
 	return cfg

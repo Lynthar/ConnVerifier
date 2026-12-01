@@ -1,6 +1,6 @@
 # `tcp-ports` — which TCP ports of a node are reachable
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -33,8 +33,8 @@ with it? Each address family separately.
   port itself is the **control port**.
 - **The session** (`check: "ports"`) grants a probe rate. The client asks for its
   `-rate`, 400 a second by default, plus two for the control port.
-- **One attempt** on a port: connect from one of 64 fixed local ports, waiting at
-  most 3 s; send a 56-byte probe naming the port; read the node's 56-byte reply,
+- **One attempt** on a port: connect from one of 64 fixed local ports, on the local
+  address the session was opened from, waiting at most 3 s; send a 56-byte probe naming the port; read the node's 56-byte reply,
   waiting 2 s or six times the control port's round-trip p95, whichever is longer;
   then close with a reset.
   - The fixed local ports keep a carrier-grade NAT, which maps each local port
@@ -44,6 +44,10 @@ with it? Each address family separately.
     a new one, and the result says so.
   - The reset ends a router's state for the connection after 10 s; a normal close
     would leave it in TIME_WAIT for 2 minutes.
+  - The session's local address, not one the system picks for each connection:
+    the node tells probes from another address apart (section 4), and a host may
+    change the address it sends from during a scan, as when an IPv6 temporary
+    address is replaced. Should that address go away, the attempts after are local.
 - **Warm-up**: ten attempts on the control port, 100 ms apart. Their round trips set
   the reply wait; none answering is rule 0c.
 - **Passes**: every port once, in random order, so that what changes over time — an
@@ -121,7 +125,7 @@ reached the node from another address than the session's, as the reply says.
   or the node provider's DDoS protection may start blocking this host during the
   scan; the guard stops it.
 - **This host**: a local firewall or security software may block or flag the
-  probes (local).
+  probes, and the session's local address may go away during the scan (local).
 - **Carrier-grade NAT**: its state lifetimes and per-customer limits cannot be seen;
   the fixed local ports keep its port allowance, the guard catches the rest.
 - **Windows** reports a reset only after resending the SYN for about 2 s; the 3 s
@@ -160,15 +164,17 @@ forwards IPv6 and holds the path's filters; and a node with the rules
 | P6 | The router drops new flows above 50 a second | As P5 |
 | P7 | The router drops flows above 1000, and keeps TCP's closing state 240 s | As P5 |
 | P8 | The node without its redirect rules | The note that the rules may be missing |
+| P9 | IPv6 only: 8 s in, the client's address is deprecated and another preferred, as a temporary address is replaced | Every port open, none from another address, `PASS` |
 
-Last run 2026-11-26 (Linux 6.8, arm64), all passed. P1 took 175 s a family over
-TCP and 214 s over UDP, at 400 probes a second with a 20 000-state budget. P2's UDP
-scan needed three passes and bounded the false results at 0.58 ports. In P5–P7 the
+Last run 2026-12-01 (Linux 6.8, arm64), all passed. P1 took 175 s a family over
+TCP and 211 s over UDP, at 400 probes a second with a 20 000-state budget. P2's UDP
+scan needed three passes and bounded the false results at 0.55 ports. In P5–P7 the
 guard paused two to four times, halving the pace each time, and every port ended
-open; P6's UDP scan took 21 minutes at the halved rates. P7's TCP scan never paused:
+open; P6's UDP scan took 13 minutes at the halved rates. P7's TCP scan never paused:
 Linux's limit on flows does not count those closed by a reset. A carrier-grade NAT's
 limit on external ports per customer is not reproduced, as Linux NAT shares one
-external port among different destinations.
+external port among different destinations. Under method version 1, P9 read 5643 to
+5999 ports as open from another address.
 
 ## Status rules
 
@@ -202,3 +208,4 @@ pacing, the guard, any definition above or the status rules change.
 | Version | Change |
 |---|---|
 | 1 | First version. |
+| 2 | Probes leave from the local address the session was opened from, not one the system picks for each connection. |

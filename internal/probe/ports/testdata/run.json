@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "tcp-ports",
-      "method_version": 1,
+      "method_version": 2,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7443",
@@ -246,7 +246,7 @@
     },
     {
       "id": "udp-ports",
-      "method_version": 1,
+      "method_version": 2,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7443",
