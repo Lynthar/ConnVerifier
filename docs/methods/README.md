@@ -1,8 +1,8 @@
 # Measurement methods
 
-Every check ConnVerifier reports has a method document here. A result names its
-check `id` and `method_version`; the document below with that id is the one that
-version follows.
+Every check ConnVerifier reports has a method document here, and so have the uses
+it judges from them. A result names each check `id` and `method_version`; the
+document below with that id is the one that version follows.
 
 | Check id | Method version | Document |
 |---|---|---|
@@ -11,10 +11,11 @@ version follows.
 | `dns` | 2 | [dns.md](dns.md) |
 | `udp-baseline` | 2 | [udp-baseline.md](udp-baseline.md) |
 | `tcp-baseline` | 2 | [tcp-baseline.md](tcp-baseline.md) |
-| `tcp-load` | 5 | [tcp-load.md](tcp-load.md) |
-| `quic-load` | 5 | [quic-load.md](quic-load.md) |
-| `tcp-ports` | 1 | [tcp-ports.md](tcp-ports.md) |
-| `udp-ports` | 1 | [udp-ports.md](udp-ports.md) |
+| `tcp-load` | 6 | [tcp-load.md](tcp-load.md) |
+| `quic-load` | 6 | [quic-load.md](quic-load.md) |
+| `tcp-ports` | 3 | [tcp-ports.md](tcp-ports.md) |
+| `udp-ports` | 3 | [udp-ports.md](udp-ports.md) |
+| the `uses` of a run | 1 | [uses.md](uses.md) |
 
 ## What each method document answers
 
@@ -40,7 +41,7 @@ changes that require a new **method version**.
 |---|---|
 | `PASS` | The check completed validly and met its stated condition. |
 | `WARN` | The check completed validly and observed something worth attention. |
-| `FAIL` | The check completed validly and did not meet a condition the user set. |
+| `FAIL` | The check completed validly and did not meet a stated condition. No check ends so; a [use](uses.md) does. |
 | `SKIP` | Not selected, or a prerequisite is missing. |
 | `UNSUPPORTED` | The platform, node or protocol cannot run this check. |
 | `ERROR` | No valid measurement was obtained: the tool, protocol or node failed. |

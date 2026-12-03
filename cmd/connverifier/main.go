@@ -26,6 +26,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/runner"
+	"github.com/Lynthar/ConnVerifier/internal/verdict"
 	"golang.org/x/term"
 )
 
@@ -278,6 +279,7 @@ func newRun(started, ended time.Time, families []string, checks ...result.Check)
 		ElapsedMs: ended.Sub(started).Milliseconds(),
 		Host:      netenv.Host(checks, families),
 		Checks:    checks,
+		Uses:      verdict.Uses(checks),
 	}
 }
 

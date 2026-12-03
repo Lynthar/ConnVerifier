@@ -55,6 +55,46 @@ type Run struct {
 	ElapsedMs int64     `json:"elapsed_ms"`
 	Host      *Host     `json:"host,omitempty"`
 	Checks    []Check   `json:"checks"`
+	Uses      []Use     `json:"uses,omitempty"`
+}
+
+// Use is what one kind of application can expect over one path, judged from the
+// run's own metrics: one per use, node and address family, never merged across them.
+type Use struct {
+	ID            string      `json:"id"`
+	MethodVersion int         `json:"method_version"`
+	Node          string      `json:"node"`
+	Family        string      `json:"family,omitempty"`
+	Conditions    []Condition `json:"conditions"`
+}
+
+// Condition is a Use with the line otherwise idle, or loaded by something else.
+// Check and Phase name the load phase a loaded Condition was read from.
+type Condition struct {
+	ID         string      `json:"id"`
+	Status     Status      `json:"status"`
+	Check      string      `json:"check,omitempty"`
+	Phase      string      `json:"phase,omitempty"`
+	Components []Component `json:"components"`
+}
+
+// Component is one quantity against its two lines: PASS at Good or better, FAIL
+// worse than Bad, WARN between. SKIP and INVALID mean the run could not tell.
+type Component struct {
+	ID      string   `json:"id"`
+	Status  Status   `json:"status"`
+	Unit    string   `json:"unit"`
+	Value   *float64 `json:"value,omitempty"`
+	AtLeast bool     `json:"at_least,omitempty"`
+	Good    float64  `json:"good"`
+	Bad     float64  `json:"bad"`
+	Basis   []Ref    `json:"basis"`
+}
+
+// Ref names a metric of a check of the same run, on the Use's path.
+type Ref struct {
+	Check  string `json:"check"`
+	Metric string `json:"metric"`
 }
 
 // Host holds what this machine tells about itself, apart from what any check

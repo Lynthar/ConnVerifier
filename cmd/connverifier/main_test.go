@@ -1,8 +1,19 @@
 package main
 
 import (
+	"fmt"
+	"os"
 	"runtime/debug"
+	"strings"
 	"testing"
+
+	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
+	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
+	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
+	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
+	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
+	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
 
 func TestVersionOf(t *testing.T) {
@@ -38,5 +49,40 @@ func TestVersionOf(t *testing.T) {
 				t.Fatalf("versionOf = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// A result's method_version is read against the method documents, so each document
+// and the index must name the version the code stamps.
+func TestMethodDocumentsNameTheVersions(t *testing.T) {
+	index, err := os.ReadFile("../../docs/methods/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []struct {
+		file    string
+		version int
+	}{
+		{capacity.ID + ".md", capacity.MethodVersion},
+		{gateway.ID + ".md", gateway.MethodVersion},
+		{dns.ID + ".md", dns.MethodVersion},
+		{baseline.UDPID + ".md", baseline.MethodVersion},
+		{baseline.TCPID + ".md", baseline.MethodVersion},
+		{load.TCPID + ".md", load.MethodVersion},
+		{load.QUICID + ".md", load.MethodVersion},
+		{ports.TCPID + ".md", ports.MethodVersion},
+		{ports.UDPID + ".md", ports.MethodVersion},
+		{"uses.md", verdict.MethodVersion},
+	} {
+		doc, err := os.ReadFile("../../docs/methods/" + m.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := fmt.Sprintf("Method version **%d**.", m.version); !strings.Contains(string(doc), want) {
+			t.Errorf("%s does not say %q", m.file, want)
+		}
+		if want := fmt.Sprintf("| %d | [%s](%s) |", m.version, m.file, m.file); !strings.Contains(string(index), want) {
+			t.Errorf("the index has no row %q", want)
+		}
 	}
 }

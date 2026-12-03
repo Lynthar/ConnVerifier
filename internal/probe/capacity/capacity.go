@@ -30,6 +30,13 @@ const (
 
 // fdReserve is the descriptors a run needs besides its connections: stdio, the
 // runtime's poller and the like.
+// ID names the check in results.
+const ID = "tcp-capacity"
+
+// MethodVersion goes up with any change to a rule, a bucket, the heartbeat or
+// the estimator.
+const MethodVersion = 4
+
 const fdReserve = 32
 
 type Config struct {
@@ -190,8 +197,8 @@ func Run(ctx context.Context, cfg Config, version string) (c result.Check, err e
 // newCheck is the result before anything is known about the node beyond its invite.
 func newCheck(cfg Config, addr, label string) result.Check {
 	return result.Check{
-		ID:            "tcp-capacity",
-		MethodVersion: 4,
+		ID:            ID,
+		MethodVersion: MethodVersion,
 		Path:          result.Path{Node: addr, Family: nodeclient.Family(addr), Protocol: "tcp"},
 		Params:        cfg.params(),
 		Metrics:       []result.Metric{},
