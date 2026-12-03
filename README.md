@@ -212,6 +212,13 @@ node saw this host at. `connverifier report` prints the latest again and
 `report FILE` any other, as the summary, with `-detail` or as `-format json`;
 `report -list` lists what is kept.
 
+`connverifier share` prints a saved result — the latest, or the file named — in a
+form to hand to someone else: the node's address and name become `node-1`, the
+address the node saw this host at is gone, and addresses, hardware addresses and the
+user name in a home path are taken out of error texts. It prints the summary by
+default; `-format json` and `-o FILE` give the copy as a file. Times and every
+measured value stay.
+
 Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
 `-format`, `-detail`, `-no-save`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
@@ -219,7 +226,7 @@ Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate`
 (500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
 `-format` (text), `-detail`, `-no-save`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
 `-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
-`-detail`, `-no-save`, `-lang`, `-yes`. `report`: `-list`, `-detail`, `-format`, `-lang`.
+`-detail`, `-no-save`, `-lang`, `-yes`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`.
 `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),

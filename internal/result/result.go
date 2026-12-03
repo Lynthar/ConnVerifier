@@ -10,6 +10,10 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/stats"
 )
 
+// Every field that is not itself a struct carries a share tag: what becomes of it
+// in a copy made to give away. keep stays; drop goes; node and label, a node's
+// address and name, become placeholders; params are a message's parameters.
+
 // Schema names the JSON layout; v0 makes no compatibility promise between builds.
 const Schema = "connverifier.result/v0"
 
@@ -47,12 +51,12 @@ const (
 )
 
 type Run struct {
-	Schema    string    `json:"schema"`
+	Schema    string    `json:"schema" share:"keep"`
 	Tool      Tool      `json:"tool"`
-	RunID     string    `json:"run_id"`
-	Started   time.Time `json:"started"`
-	Ended     time.Time `json:"ended"`
-	ElapsedMs int64     `json:"elapsed_ms"`
+	RunID     string    `json:"run_id" share:"keep"`
+	Started   time.Time `json:"started" share:"keep"`
+	Ended     time.Time `json:"ended" share:"keep"`
+	ElapsedMs int64     `json:"elapsed_ms" share:"keep"`
 	Host      *Host     `json:"host,omitempty"`
 	Checks    []Check   `json:"checks"`
 	Uses      []Use     `json:"uses,omitempty"`
@@ -60,46 +64,49 @@ type Run struct {
 	Notes []Message `json:"notes,omitempty"`
 	// Interrupted marks a run a signal ended: its checks hold what was measured
 	// until then.
-	Interrupted bool `json:"interrupted,omitempty"`
+	Interrupted bool `json:"interrupted,omitempty" share:"keep"`
+	// Shared marks a copy made to give to someone else: addresses and names are
+	// gone from it.
+	Shared bool `json:"shared,omitempty" share:"keep"`
 }
 
 // Use is what one kind of application can expect over one path, judged from the
 // run's own metrics: one per use, node and address family, never merged across them.
 type Use struct {
-	ID            string      `json:"id"`
-	MethodVersion int         `json:"method_version"`
-	Node          string      `json:"node"`
-	Family        string      `json:"family,omitempty"`
+	ID            string      `json:"id" share:"keep"`
+	MethodVersion int         `json:"method_version" share:"keep"`
+	Node          string      `json:"node" share:"node"`
+	Family        string      `json:"family,omitempty" share:"keep"`
 	Conditions    []Condition `json:"conditions"`
 }
 
 // Condition is a Use with the line otherwise idle, or loaded by something else.
 // Check and Phase name the load phase a loaded Condition was read from.
 type Condition struct {
-	ID         string      `json:"id"`
-	Status     Status      `json:"status"`
-	Check      string      `json:"check,omitempty"`
-	Phase      string      `json:"phase,omitempty"`
+	ID         string      `json:"id" share:"keep"`
+	Status     Status      `json:"status" share:"keep"`
+	Check      string      `json:"check,omitempty" share:"keep"`
+	Phase      string      `json:"phase,omitempty" share:"keep"`
 	Components []Component `json:"components"`
 }
 
 // Component is one quantity against its two lines: PASS at Good or better, FAIL
 // worse than Bad, WARN between. SKIP and INVALID mean the run could not tell.
 type Component struct {
-	ID      string   `json:"id"`
-	Status  Status   `json:"status"`
-	Unit    string   `json:"unit"`
-	Value   *float64 `json:"value,omitempty"`
-	AtLeast bool     `json:"at_least,omitempty"`
-	Good    float64  `json:"good"`
-	Bad     float64  `json:"bad"`
+	ID      string   `json:"id" share:"keep"`
+	Status  Status   `json:"status" share:"keep"`
+	Unit    string   `json:"unit" share:"keep"`
+	Value   *float64 `json:"value,omitempty" share:"keep"`
+	AtLeast bool     `json:"at_least,omitempty" share:"keep"`
+	Good    float64  `json:"good" share:"keep"`
+	Bad     float64  `json:"bad" share:"keep"`
 	Basis   []Ref    `json:"basis"`
 }
 
 // Ref names a metric of a check of the same run, on the Use's path.
 type Ref struct {
-	Check  string `json:"check"`
-	Metric string `json:"metric"`
+	Check  string `json:"check" share:"keep"`
+	Metric string `json:"metric" share:"keep"`
 }
 
 // Host holds what this machine tells about itself, apart from what any check
@@ -118,28 +125,28 @@ const (
 // Interface is one family's route out: Family is "ipv4" or "ipv6"; Route is
 // RouteNode or RouteDefault; Kind is wifi, wired, tunnel, ppp, other or unknown.
 type Interface struct {
-	Family string `json:"family"`
-	Route  string `json:"route"`
-	Kind   string `json:"kind"`
+	Family string `json:"family" share:"keep"`
+	Route  string `json:"route" share:"keep"`
+	Kind   string `json:"kind" share:"keep"`
 }
 
 type Tool struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Go      string `json:"go"`
-	OS      string `json:"os"`
-	Arch    string `json:"arch"`
+	Name    string `json:"name" share:"keep"`
+	Version string `json:"version" share:"keep"`
+	Go      string `json:"go" share:"keep"`
+	OS      string `json:"os" share:"keep"`
+	Arch    string `json:"arch" share:"keep"`
 }
 
 // Check is one check over one path; the same check over another node, address
 // family or protocol is a separate Check, never merged into this one.
 type Check struct {
-	ID            string         `json:"id"`
-	MethodVersion int            `json:"method_version"`
-	Status        Status         `json:"status"`
+	ID            string         `json:"id" share:"keep"`
+	MethodVersion int            `json:"method_version" share:"keep"`
+	Status        Status         `json:"status" share:"keep"`
 	Path          Path           `json:"path"`
-	Params        map[string]any `json:"params"`
-	ElapsedMs     int64          `json:"elapsed_ms"`
+	Params        map[string]any `json:"params" share:"params"`
+	ElapsedMs     int64          `json:"elapsed_ms" share:"keep"`
 	Metrics       []Metric       `json:"metrics"`
 	Inferences    []Message      `json:"inferences,omitempty"`
 	NotProven     []Message      `json:"not_proven,omitempty"`
@@ -151,50 +158,50 @@ type Check struct {
 // NodeReport holds what the node said about itself, kept apart from the client's
 // own metrics. ObservedAddr is the client's public address: sensitive.
 type NodeReport struct {
-	Label        string    `json:"label"`
-	Version      string    `json:"version,omitempty"`
-	ObservedAddr string    `json:"observed_addr,omitempty"`
+	Label        string    `json:"label" share:"label"`
+	Version      string    `json:"version,omitempty" share:"keep"`
+	ObservedAddr string    `json:"observed_addr,omitempty" share:"drop"`
 	Granted      *Grant    `json:"granted,omitempty"`
 	LoadStart    *NodeLoad `json:"load_start,omitempty"`
 	LoadEnd      *NodeLoad `json:"load_end,omitempty"`
 	Traffic      *Traffic  `json:"traffic,omitempty"`
 	// TCPCongestion is the node's TCP congestion control, when it told: what any
 	// comparison of its TCP and QUIC goodput must be read against.
-	TCPCongestion string `json:"tcp_congestion,omitempty"`
+	TCPCongestion string `json:"tcp_congestion,omitempty" share:"keep"`
 }
 
 // Traffic is what the node counted on its load endpoints: body bytes it sent and
 // received, and how often its 10 ms timer woke more than 10 ms late (LagOver of
 // LagTicks).
 type Traffic struct {
-	SentBytes     uint64 `json:"sent_bytes"`
-	ReceivedBytes uint64 `json:"received_bytes"`
-	LagTicks      uint64 `json:"lag_ticks"`
-	LagOver       uint64 `json:"lag_over"`
+	SentBytes     uint64 `json:"sent_bytes" share:"keep"`
+	ReceivedBytes uint64 `json:"received_bytes" share:"keep"`
+	LagTicks      uint64 `json:"lag_ticks" share:"keep"`
+	LagOver       uint64 `json:"lag_over" share:"keep"`
 }
 
 type Grant struct {
-	Connections     int   `json:"connections"`
-	DialRate        int   `json:"dial_rate"`
-	DurationS       int   `json:"duration_s"`
-	IdleTimeoutS    int   `json:"idle_timeout_s"`
-	StampRate       int   `json:"stamp_rate,omitempty"`
-	LoadBytes       int64 `json:"load_bytes,omitempty"`
-	LoadConnections int   `json:"load_connections,omitempty"`
-	PortRate        int   `json:"port_rate,omitempty"`
+	Connections     int   `json:"connections" share:"keep"`
+	DialRate        int   `json:"dial_rate" share:"keep"`
+	DurationS       int   `json:"duration_s" share:"keep"`
+	IdleTimeoutS    int   `json:"idle_timeout_s" share:"keep"`
+	StampRate       int   `json:"stamp_rate,omitempty" share:"keep"`
+	LoadBytes       int64 `json:"load_bytes,omitempty" share:"keep"`
+	LoadConnections int   `json:"load_connections,omitempty" share:"keep"`
+	PortRate        int   `json:"port_rate,omitempty" share:"keep"`
 }
 
 type NodeLoad struct {
-	Sessions       int   `json:"sessions"`
-	Connections    int   `json:"connections"`
-	MaxConnections int   `json:"max_connections"`
-	UptimeS        int64 `json:"uptime_s"`
+	Sessions       int   `json:"sessions" share:"keep"`
+	Connections    int   `json:"connections" share:"keep"`
+	MaxConnections int   `json:"max_connections" share:"keep"`
+	UptimeS        int64 `json:"uptime_s" share:"keep"`
 }
 
 type Path struct {
-	Node     string `json:"node"`
-	Family   string `json:"family,omitempty"`
-	Protocol string `json:"protocol"`
+	Node     string `json:"node" share:"node"`
+	Family   string `json:"family,omitempty" share:"keep"`
+	Protocol string `json:"protocol" share:"keep"`
 }
 
 // Metric is one observed value. An Insufficient metric has too few samples for its
@@ -202,22 +209,22 @@ type Path struct {
 // when present, bound a 95% interval around Value. AtLeast marks Value as a lower
 // bound: the run stopped before it could show the true value is not higher.
 type Metric struct {
-	ID           string   `json:"id"`
-	Unit         string   `json:"unit"`
-	Value        *float64 `json:"value,omitempty"`
-	Low          *float64 `json:"low,omitempty"`
-	High         *float64 `json:"high,omitempty"`
-	Samples      uint64   `json:"samples,omitempty"`
-	Insufficient bool     `json:"insufficient,omitempty"`
-	AtLeast      bool     `json:"at_least,omitempty"`
+	ID           string   `json:"id" share:"keep"`
+	Unit         string   `json:"unit" share:"keep"`
+	Value        *float64 `json:"value,omitempty" share:"keep"`
+	Low          *float64 `json:"low,omitempty" share:"keep"`
+	High         *float64 `json:"high,omitempty" share:"keep"`
+	Samples      uint64   `json:"samples,omitempty" share:"keep"`
+	Insufficient bool     `json:"insufficient,omitempty" share:"keep"`
+	AtLeast      bool     `json:"at_least,omitempty" share:"keep"`
 }
 
 // Message is a statement for the reader as a catalog key plus parameters; Basis
 // lists the metric IDs that support it.
 type Message struct {
-	Key    string         `json:"key"`
-	Params map[string]any `json:"params,omitempty"`
-	Basis  []string       `json:"basis,omitempty"`
+	Key    string         `json:"key" share:"keep"`
+	Params map[string]any `json:"params,omitempty" share:"params"`
+	Basis  []string       `json:"basis,omitempty" share:"keep"`
 }
 
 // Count returns an exact count metric.

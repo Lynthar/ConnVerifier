@@ -171,11 +171,15 @@ TCP 长连接容量：注意（WARN）
 `connverifier report` 把最近一份重新打印出来，`report 文件` 打印另一份，可以是摘要、`-detail` 或
 `-format json`；`report -list` 列出存着的各份。
 
+`connverifier share` 把一份存下的结果（最近一份，或指定的文件）打印成可以交给别人的样子：节点的地址和名字换成
+`node-1`，节点看到的本机地址去掉，报错文字里的地址、网卡硬件地址和主目录路径里的用户名都拿掉。默认打印摘要，
+`-format json` 与 `-o 文件` 得到一份文件。时间和各项测得的值都保留。
+
 全部走旗标。`check`：`-node`、`-only`（全部）、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
 `-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-detail`、`-no-save`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
 `-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
-`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`serve`：
+`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、

@@ -26,6 +26,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/runner"
+	"github.com/Lynthar/ConnVerifier/internal/share"
 	"github.com/Lynthar/ConnVerifier/internal/store"
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
 	"golang.org/x/term"
@@ -42,6 +43,8 @@ commands:
   ports      probe every TCP and UDP port of a node and report which a probe
              reaches and comes back from
   report     print a saved result again: the latest, or the file named
+  share      print a saved result without addresses and names, to give to
+             someone else
   serve      run a node that clients measure against
   invite     create, list or revoke the invites a node accepts
   version    print the build version
@@ -149,20 +152,35 @@ func main() {
 			listSaved(out.cat, dir)
 			return
 		}
-		file := ""
-		if len(files) > 0 {
-			file = files[0]
-		} else if file, err = store.Latest(dir); errors.Is(err, store.ErrNone) {
-			fmt.Fprintln(os.Stderr, out.cat.Text("report.none", map[string]any{"dir": dir}))
-			os.Exit(1)
-		} else if err != nil {
+		if err := out.write(os.Stdout, loadSaved(out.cat, dir, files)); err != nil {
 			log.Fatal(err)
 		}
-		run, err := store.Load(file)
+	case "share":
+		var out output
+		var to string
+		files := parseArgs(cmd, args, 1, func(fs *flag.FlagSet) {
+			out.register(fs)
+			fs.StringVar(&to, "o", "", "write the copy to this file instead of stdout")
+		})
+		invalidIf(out.resolve())
+		dir, err := store.Dir()
 		if err != nil {
-			log.Fatalf("%s: %v", file, err)
+			log.Fatal(err)
 		}
-		if err := out.write(os.Stdout, run); err != nil {
+		shared, err := share.Redact(loadSaved(out.cat, dir, files))
+		if err != nil {
+			log.Fatal(err)
+		}
+		w := os.Stdout
+		if to != "" {
+			if w, err = os.Create(to); err != nil {
+				log.Fatal(err)
+			}
+		}
+		if err := out.write(w, shared); err != nil {
+			log.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
 			log.Fatal(err)
 		}
 	case "serve":
@@ -206,6 +224,28 @@ func parseArgs(name string, args []string, max int, register func(*flag.FlagSet)
 		os.Exit(2)
 	}
 	return fs.Args()
+}
+
+// loadSaved reads the result the user named, or the latest one saved in dir. With
+// none saved it says so and exits 1.
+func loadSaved(cat *i18n.Catalog, dir string, files []string) result.Run {
+	var file string
+	if len(files) > 0 {
+		file = files[0]
+	} else {
+		var err error
+		if file, err = store.Latest(dir); errors.Is(err, store.ErrNone) {
+			fmt.Fprintln(os.Stderr, cat.Text("report.none", map[string]any{"dir": dir}))
+			os.Exit(1)
+		} else if err != nil {
+			log.Fatal(err)
+		}
+	}
+	run, err := store.Load(file)
+	if err != nil {
+		log.Fatalf("%s: %v", file, err)
+	}
+	return run
 }
 
 // listSaved prints the saved results in dir, newest first: file, when the run

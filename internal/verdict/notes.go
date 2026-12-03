@@ -50,7 +50,7 @@ func Notes(checks []result.Check, uses []result.Use) []result.Message {
 func loadsApart(tcp *result.Check, checks []result.Check) (result.Message, bool) {
 	for i := range checks {
 		q := &checks[i]
-		if q.ID != load.QUICID || !measured(q) || q.Path.Node != tcp.Path.Node || q.Path.Family != tcp.Path.Family {
+		if q.ID != load.QUICID || !measured(q) || hostOf(q.Path.Node) != hostOf(tcp.Path.Node) || q.Path.Family != tcp.Path.Family {
 			continue
 		}
 		differ := false

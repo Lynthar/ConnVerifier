@@ -470,7 +470,7 @@
   "note.gateway.delay": "{family}: the hop to the default gateway alone adds {excess_ms} of delay (p95); the answers above include it.",
   "note.gateway.both": "{family}: the hop to the default gateway alone loses {loss_pct} and adds {excess_ms} of delay (p95); the answers above include it.",
   "note.this_node": "The uses hold for the path to this node only: the round trip changes with the node's distance, and a peer elsewhere has another; whether loss and excess delay arise at home, at the provider or on the way to the node, this run cannot tell.",
-  "saved.path": "The full result is in {path} (every metric: connverifier report -detail)",
+  "saved.path": "The full result is in {path} (every metric: connverifier report -detail; to give it to someone: connverifier share)",
   "saved.failed": "The result could not be saved on this host: {error}",
   "report.none": "No result has been saved yet (they go to {dir}).",
   "report.list.line": "{file} · {time} · {statuses}",

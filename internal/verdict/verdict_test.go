@@ -255,10 +255,7 @@ func TestBasisMetricsExist(t *testing.T) {
 		if err := json.Unmarshal(data, &r); err != nil {
 			t.Fatal(err)
 		}
-		for _, c := range r.Checks {
-			c.Path.Node, c.Path.Family = node, "ipv4"
-			checks = append(checks, c)
-		}
+		checks = append(checks, r.Checks...) // the QUIC load is on another port of the node
 	}
 	by := map[string]*result.Check{}
 	for i := range checks {

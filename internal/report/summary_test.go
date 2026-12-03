@@ -44,12 +44,7 @@ func envelope(checks []result.Check) result.Run {
 func summaryRuns(t *testing.T) map[string]result.Run {
 	var all []result.Check
 	for _, pkg := range []string{"gateway", "dns", "baseline", "load"} {
-		for _, c := range goldenChecks(t, pkg) {
-			if c.Path.Node != "" { // one node path, as the checks of one run share
-				c.Path.Node, c.Path.Family = "192.0.2.10:7443", "ipv4"
-			}
-			all = append(all, c)
-		}
+		all = append(all, goldenChecks(t, pkg)...)
 	}
 	check := envelope(all)
 	check.Host = &result.Host{Interfaces: []result.Interface{{Family: "ipv4", Route: result.RouteNode, Kind: "wifi"}}}

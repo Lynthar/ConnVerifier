@@ -5,6 +5,7 @@ package verdict
 
 import (
 	"math"
+	"net"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
@@ -55,10 +56,19 @@ var (
 var loadChecks = []string{load.TCPID, load.QUICID}
 var loadPhases = []string{"download", "upload", "bidirectional"}
 
-// path is one node and address family, and the checks of a run on it by ID.
+// path is one node and address family, and the checks of a run on it by ID. node
+// is the address of the first of them; host is what they have in common.
 type path struct {
-	node, family string
-	checks       map[string]*result.Check
+	node, host, family string
+	checks             map[string]*result.Check
+}
+
+// hostOf is an address without its port: a node's checks reach it on several.
+func hostOf(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
 }
 
 // Uses judges every node path of checks, in the order the paths first appear:
@@ -72,12 +82,12 @@ func Uses(checks []result.Check) []result.Use {
 		}
 		var p *path
 		for _, q := range paths {
-			if q.node == c.Path.Node && q.family == c.Path.Family {
+			if q.host == hostOf(c.Path.Node) && q.family == c.Path.Family {
 				p = q
 			}
 		}
 		if p == nil {
-			p = &path{node: c.Path.Node, family: c.Path.Family, checks: map[string]*result.Check{}}
+			p = &path{node: c.Path.Node, host: hostOf(c.Path.Node), family: c.Path.Family, checks: map[string]*result.Check{}}
 			paths = append(paths, p)
 		}
 		p.checks[c.ID] = c
