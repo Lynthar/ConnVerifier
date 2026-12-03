@@ -469,5 +469,12 @@
   "note.gateway.loss": "{family}：到默认网关这一段自己就丢了 {loss_pct}，上面的结论里含着它。",
   "note.gateway.delay": "{family}：到默认网关这一段的时延自己就多出 {excess_ms}（p95），上面的结论里含着它。",
   "note.gateway.both": "{family}：到默认网关这一段自己就丢了 {loss_pct}、时延多出 {excess_ms}（p95），上面的结论里含着它。",
-  "note.this_node": "用途结论只对到这个节点的路径成立：往返时延随节点的远近变，对方在别处时要另算；丢包与多出的时延出在家里、运营商还是去节点的路上，这次分不出。"
+  "note.this_node": "用途结论只对到这个节点的路径成立：往返时延随节点的远近变，对方在别处时要另算；丢包与多出的时延出在家里、运营商还是去节点的路上，这次分不出。",
+  "saved.path": "完整结果存在 {path}（看全部指标：connverifier report -detail）",
+  "saved.failed": "结果没能存到本地：{error}",
+  "report.none": "还没有存下的结果（存放位置 {dir}）。",
+  "report.list.line": "{file} · {time} · {statuses}",
+  "report.list.line.node": "{file} · {time} · 节点 {node} · {statuses}",
+  "report.list.status": "{status} {count}",
+  "report.list.unreadable": "{file}：读不了（{error}）"
 }

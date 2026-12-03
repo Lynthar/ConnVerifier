@@ -26,6 +26,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/runner"
+	"github.com/Lynthar/ConnVerifier/internal/store"
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
 	"golang.org/x/term"
 )
@@ -40,6 +41,7 @@ commands:
   capacity   hold N long-lived TCP connections against a node and report drops
   ports      probe every TCP and UDP port of a node and report which a probe
              reaches and comes back from
+  report     print a saved result again: the latest, or the file named
   serve      run a node that clients measure against
   invite     create, list or revoke the invites a node accepts
   version    print the build version
@@ -69,6 +71,7 @@ func main() {
 		parse(cmd, args, func(fs *flag.FlagSet) {
 			cfg.RegisterFlags(fs)
 			out.register(fs)
+			out.registerSave(fs)
 			fs.BoolVar(&yes, "yes", false, "start the load checks without the confirmation prompt (required when stdin is not a terminal)")
 		})
 		invalidIf(cfg.Validate())
@@ -83,13 +86,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		run := newRun(started, time.Now(), plan.Families(), checks...)
-		run.Interrupted = ctx.Err() != nil
-		if err := out.write(os.Stdout, run); err != nil {
-			log.Fatal(err)
-		}
-		stop()
-		os.Exit(run.ExitCode())
+		out.deliver(ctx, stop, started, plan.Families(), checks...)
 	case "capacity":
 		var cfg capacity.Config
 		var out output
@@ -97,6 +94,7 @@ func main() {
 		parse(cmd, args, func(fs *flag.FlagSet) {
 			cfg.RegisterFlags(fs)
 			out.register(fs)
+			out.registerSave(fs)
 			fs.BoolVar(&yes, "yes", false, "start without the confirmation prompt (required when stdin is not a terminal)")
 		})
 		invalidIf(cfg.Validate())
@@ -111,13 +109,7 @@ func main() {
 		if f := check.Path.Family; f != "" {
 			families = []string{f}
 		}
-		run := newRun(started, time.Now(), families, check)
-		run.Interrupted = ctx.Err() != nil
-		if err := out.write(os.Stdout, run); err != nil {
-			log.Fatal(err)
-		}
-		stop()
-		os.Exit(run.ExitCode())
+		out.deliver(ctx, stop, started, families, check)
 	case "ports":
 		var cfg runner.PortsConfig
 		var out output
@@ -125,6 +117,7 @@ func main() {
 		parse(cmd, args, func(fs *flag.FlagSet) {
 			cfg.RegisterFlags(fs)
 			out.register(fs)
+			out.registerSave(fs)
 			fs.BoolVar(&yes, "yes", false, "start without the confirmation prompt (required when stdin is not a terminal)")
 		})
 		invalidIf(cfg.Validate())
@@ -139,13 +132,39 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		run := newRun(started, time.Now(), plan.Families(), checks...)
-		run.Interrupted = ctx.Err() != nil
+		out.deliver(ctx, stop, started, plan.Families(), checks...)
+	case "report":
+		var out output
+		var list bool
+		files := parseArgs(cmd, args, 1, func(fs *flag.FlagSet) {
+			out.register(fs)
+			fs.BoolVar(&list, "list", false, "list the saved results, newest first, instead of printing one")
+		})
+		invalidIf(out.resolve())
+		dir, err := store.Dir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if list {
+			listSaved(out.cat, dir)
+			return
+		}
+		file := ""
+		if len(files) > 0 {
+			file = files[0]
+		} else if file, err = store.Latest(dir); errors.Is(err, store.ErrNone) {
+			fmt.Fprintln(os.Stderr, out.cat.Text("report.none", map[string]any{"dir": dir}))
+			os.Exit(1)
+		} else if err != nil {
+			log.Fatal(err)
+		}
+		run, err := store.Load(file)
+		if err != nil {
+			log.Fatalf("%s: %v", file, err)
+		}
 		if err := out.write(os.Stdout, run); err != nil {
 			log.Fatal(err)
 		}
-		stop()
-		os.Exit(run.ExitCode())
 	case "serve":
 		var cfg node.Config
 		parse(cmd, args, cfg.RegisterFlags)
@@ -172,13 +191,41 @@ func main() {
 
 // parse parses one command's flags; flag errors and stray arguments exit with status 2.
 func parse(name string, args []string, register func(*flag.FlagSet)) {
+	parseArgs(name, args, 0, register)
+}
+
+// parseArgs is parse for a command that also takes up to max arguments after its
+// flags, which it returns.
+func parseArgs(name string, args []string, max int, register func(*flag.FlagSet)) []string {
 	fs := flag.NewFlagSet("connverifier "+name, flag.ExitOnError)
 	register(fs)
 	fs.Parse(args)
-	if fs.NArg() > 0 {
-		fmt.Fprintf(os.Stderr, "unexpected argument %q\n", fs.Arg(0))
+	if fs.NArg() > max {
+		fmt.Fprintf(os.Stderr, "unexpected argument %q\n", fs.Arg(max))
 		fs.Usage()
 		os.Exit(2)
+	}
+	return fs.Args()
+}
+
+// listSaved prints the saved results in dir, newest first: file, when the run
+// started, its node, and how many checks ended in each status.
+func listSaved(cat *i18n.Catalog, dir string) {
+	saved, err := store.List(dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(saved) == 0 {
+		fmt.Fprintln(os.Stderr, cat.Text("report.none", map[string]any{"dir": dir}))
+		return
+	}
+	for _, path := range saved {
+		run, err := store.Load(path)
+		if err != nil {
+			fmt.Println(cat.Text("report.list.unreadable", map[string]any{"file": path, "error": err}))
+			continue
+		}
+		fmt.Println(report.ListLine(cat, path, run))
 	}
 }
 
@@ -226,12 +273,49 @@ func invalidIf(err error) {
 	}
 }
 
-// output holds the flags that choose how a result is written.
+// output holds the flags that choose how a result is written and whether it is kept.
 type output struct {
 	format string
 	lang   string
 	detail bool
+	noSave bool
 	cat    *i18n.Catalog
+}
+
+// registerSave adds the flag of the commands that produce a result.
+func (o *output) registerSave(fs *flag.FlagSet) {
+	fs.BoolVar(&o.noSave, "no-save", false, "do not keep the result among this host's saved results")
+}
+
+// deliver wraps checks into a run, writes it to stdout, keeps it unless told not
+// to, and exits with the run's status. stop must be the cancel of ctx's signals.
+func (o *output) deliver(ctx context.Context, stop context.CancelFunc, started time.Time, families []string, checks ...result.Check) {
+	run := newRun(started, time.Now(), families, checks...)
+	run.Interrupted = ctx.Err() != nil
+	if err := o.write(os.Stdout, run); err != nil {
+		log.Fatal(err)
+	}
+	o.keep(run)
+	stop()
+	os.Exit(run.ExitCode())
+}
+
+// keep saves run among this host's results and says on stderr where. Failing to
+// is said too, and changes nothing else: the result is already on stdout.
+func (o *output) keep(run result.Run) {
+	if o.noSave {
+		return
+	}
+	dir, err := store.Dir()
+	var path string
+	if err == nil {
+		path, err = store.Save(dir, run)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, o.cat.Text("saved.failed", map[string]any{"error": err}))
+		return
+	}
+	fmt.Fprintln(os.Stderr, o.cat.Text("saved.path", map[string]any{"path": path}))
 }
 
 func (o *output) register(fs *flag.FlagSet) {

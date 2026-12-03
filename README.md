@@ -203,14 +203,24 @@ What each status and number means, and when not to trust it, is in
 [docs/methods](docs/methods/README.md); the node protocol is in
 [docs/protocol.md](docs/protocol.md).
 
+Each `check`, `capacity` and `ports` run also keeps its full result — the same JSON —
+in a file only its owner can read: under `~/.local/state/connverifier/results` on
+Linux (`$XDG_STATE_HOME` when set), `~/Library/Application Support/connverifier/results`
+on macOS, `%LocalAppData%\connverifier\results` on Windows. The newest 200 stay;
+`-no-save` keeps none. A result holds the node's address and the public address the
+node saw this host at. `connverifier report` prints the latest again and
+`report FILE` any other, as the summary, with `-detail` or as `-format json`;
+`report -list` lists what is kept.
+
 Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
-`-format`, `-detail`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
+`-format`, `-detail`, `-no-save`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
 `-heartbeat` (30s), `-dial-timeout` (5s), `-io-timeout` (5s), `-min-backoff`
 (500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
-`-format` (text), `-detail`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
+`-format` (text), `-detail`, `-no-save`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
 `-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
-`-detail`, `-lang`, `-yes`. `serve`: `-listen` (:7443), `-listen-udp` (the
+`-detail`, `-no-save`, `-lang`, `-yes`. `report`: `-list`, `-detail`, `-format`, `-lang`.
+`serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
 `-max-load-sessions` (1), `-log-connections`, `-listen-ports` (off), `-ports-exclude`

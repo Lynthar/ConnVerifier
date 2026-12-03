@@ -164,11 +164,18 @@ TCP 长连接容量：注意（WARN）
 其余一律用中文；`-lang en` 或 `-lang zh-CN` 可以覆盖。每个状态和数字是什么意思、什么时候不该信，见
 [docs/methods](docs/methods/README.md)（英文）；节点协议见 [docs/protocol.md](docs/protocol.md)。
 
+`check`、`capacity`、`ports` 每跑一次，还把完整结果（同一份 JSON）存成一个只有本人能读的文件：Linux 在
+`~/.local/state/connverifier/results`（设了 `$XDG_STATE_HOME` 就在它下面），macOS 在
+`~/Library/Application Support/connverifier/results`，Windows 在 `%LocalAppData%\connverifier\results`。
+只留最近 200 份；加 `-no-save` 就不存。结果里有节点的地址和节点看到的本机公网地址。
+`connverifier report` 把最近一份重新打印出来，`report 文件` 打印另一份，可以是摘要、`-detail` 或
+`-format json`；`report -list` 列出存着的各份。
+
 全部走旗标。`check`：`-node`、`-only`（全部）、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
-`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-detail`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
+`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-detail`、`-no-save`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
-`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
-`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-lang`、`-yes`。`serve`：
+`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
+`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、

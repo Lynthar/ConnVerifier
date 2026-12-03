@@ -13,9 +13,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/privfile"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -103,67 +103,16 @@ func tokenHash(token []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ensureStateDir creates dir owner-only, or refuses one that others can read:
-// it holds the node key and the invite hashes.
-func ensureStateDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	return checkPrivate(dir)
-}
-
-// checkPrivate refuses a file or directory with group or other permission bits.
-// Windows has no such bits, so the check does not apply there.
-func checkPrivate(path string) error {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
-	fi, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return fmt.Errorf("%s is accessible to other users (mode %v); restrict it to the owner", path, fi.Mode().Perm())
-	}
-	return nil
-}
-
-// writePrivate replaces path atomically with an owner-only file, so a reader
-// never sees it half written.
-func writePrivate(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-"+filepath.Base(path))
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0o600); err != nil && runtime.GOOS != "windows" {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
-}
-
 // LoadIdentity returns the node's key and certificate, creating them on first use.
 func LoadIdentity(dir string) (tls.Certificate, error) {
-	if err := ensureStateDir(dir); err != nil {
+	if err := privfile.EnsureDir(dir); err != nil {
 		return tls.Certificate{}, err
 	}
 	keyPath, certPath := filepath.Join(dir, keyFile), filepath.Join(dir, certFile)
 	if _, err := os.Stat(keyPath); errors.Is(err, fs.ErrNotExist) {
 		return newIdentity(keyPath, certPath)
 	}
-	if err := checkPrivate(keyPath); err != nil {
+	if err := privfile.Check(keyPath); err != nil {
 		return tls.Certificate{}, err
 	}
 	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
@@ -187,11 +136,11 @@ func newIdentity(keyPath, certPath string) (tls.Certificate, error) {
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	if err := writePrivate(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})); err != nil {
+	if err := privfile.Write(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})); err != nil {
 		return tls.Certificate{}, err
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]})
-	if err := writePrivate(certPath, certPEM); err != nil {
+	if err := privfile.Write(certPath, certPEM); err != nil {
 		return tls.Certificate{}, err
 	}
 	return cert, nil
@@ -207,7 +156,7 @@ func loadInvites(dir string) ([]InviteRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPrivate(path); err != nil {
+	if err := privfile.Check(path); err != nil {
 		return nil, err
 	}
 	var doc invitesDoc
@@ -222,7 +171,7 @@ func saveInvites(dir string, invites []InviteRecord) error {
 	if err != nil {
 		return err
 	}
-	return writePrivate(filepath.Join(dir, invitesFile), append(data, '\n'))
+	return privfile.Write(filepath.Join(dir, invitesFile), append(data, '\n'))
 }
 
 // CreateInvite adds an invite under label and returns the invite string's

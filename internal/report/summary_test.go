@@ -155,3 +155,53 @@ func noRawText(t *testing.T, what, text string) {
 		}
 	}
 }
+
+// A result read back from its JSON renders as it did when it was made: the full
+// text of every probe package's golden result, from its golden JSON.
+func TestParseRendersAsBefore(t *testing.T) {
+	for _, pkg := range []string{"capacity", "baseline", "load", "gateway", "dns", "ports"} {
+		dir := filepath.Join("..", "probe", pkg, "testdata")
+		data, err := os.ReadFile(filepath.Join(dir, "run.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, err := Parse(bytes.NewReader(data))
+		if err != nil {
+			t.Fatalf("%s: %v", pkg, err)
+		}
+		var again bytes.Buffer
+		if err := JSON(&again, run); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(again.Bytes(), data) {
+			t.Errorf("%s: the JSON changes when read and written again", pkg)
+		}
+		for _, lang := range i18n.Supported {
+			cat, _ := i18n.Load(lang)
+			want, err := os.ReadFile(filepath.Join(dir, "run."+lang+".txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got bytes.Buffer
+			if err := Text(&got, run, cat); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got.Bytes(), want) {
+				t.Errorf("%s %s: the text of the result read back differs from the golden text\n%s", pkg, lang, firstDiff(got.String(), string(want)))
+			}
+		}
+	}
+	if _, err := Parse(strings.NewReader(`{"schema":"something/else"}`)); err == nil {
+		t.Error("a file that is not a result was accepted")
+	}
+}
+
+func firstDiff(got, want string) string {
+	g, w := strings.Split(got, "\n"), strings.Split(want, "\n")
+	for i := range min(len(g), len(w)) {
+		if g[i] != w[i] {
+			return "got:  " + g[i] + "\nwant: " + w[i]
+		}
+	}
+	return "lengths differ"
+}

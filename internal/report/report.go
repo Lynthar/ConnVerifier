@@ -15,6 +15,19 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
+// Parse reads a run as JSON wrote it, so that a stored result renders as it did
+// when it was made.
+func Parse(r io.Reader) (result.Run, error) {
+	var run result.Run
+	if err := json.NewDecoder(r).Decode(&run); err != nil {
+		return run, err
+	}
+	if run.Schema != result.Schema {
+		return run, fmt.Errorf("not a %s result (schema %q)", result.Schema, run.Schema)
+	}
+	return run, nil
+}
+
 // JSON writes r as indented JSON followed by a newline.
 func JSON(w io.Writer, r result.Run) error {
 	enc := json.NewEncoder(w)
@@ -180,8 +193,12 @@ func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 			out[name] = familyText(s)
 			continue
 		}
-		if rs, ok := v.([][2]int); ok && name == "ports" {
+		if rs, ok := portRanges(v); ok && name == "ports" {
 			out[name] = portRangesText(cat, rs)
+			continue
+		}
+		if f, ok := v.(float64); ok { // as a number read back from JSON is
+			out[name] = strconv.FormatFloat(f, 'f', -1, 64)
 			continue
 		}
 		if s, ok := v.(string); ok && (name == "phase" || name == "direction" || name == "why") {
@@ -264,6 +281,32 @@ func hostNotes(cat *i18n.Catalog, h *result.Host) []string {
 		}
 	}
 	return notes
+}
+
+// portRanges reads a list of port ranges as a check holds it, or as JSON gives it
+// back: pairs of numbers.
+func portRanges(v any) ([][2]int, bool) {
+	if rs, ok := v.([][2]int); ok {
+		return rs, true
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	rs := make([][2]int, 0, len(list))
+	for _, e := range list {
+		pair, ok := e.([]any)
+		if !ok || len(pair) != 2 {
+			return nil, false
+		}
+		lo, okLo := pair[0].(float64)
+		hi, okHi := pair[1].(float64)
+		if !okLo || !okHi {
+			return nil, false
+		}
+		rs = append(rs, [2]int{int(lo), int(hi)})
+	}
+	return rs, true
 }
 
 // maxRangesShown bounds a port list in text; JSON keeps every range.
