@@ -1,6 +1,6 @@
 # `tcp-ports` — which TCP ports of a node are reachable
 
-Method version **2**.
+Method version **3**.
 
 ## 1. Question
 
@@ -34,14 +34,18 @@ with it? Each address family separately.
 - **The session** (`check: "ports"`) grants a probe rate. The client asks for its
   `-rate`, 400 a second by default, plus two for the control port.
 - **One attempt** on a port: connect from one of 64 fixed local ports, on the local
-  address the session was opened from, waiting at most 3 s; send a 56-byte probe naming the port; read the node's 56-byte reply,
-  waiting 2 s or six times the control port's round-trip p95, whichever is longer;
-  then close with a reset.
+  address the session was opened from, waiting at most 3 s (longer on Windows over a
+  long path, section 6); send a 56-byte probe naming the port; read the node's
+  56-byte reply, waiting 2 s or six times the control port's round-trip p95,
+  whichever is longer; then close with a reset.
   - The fixed local ports keep a carrier-grade NAT, which maps each local port
     once, from spending an external port per probe: a NAT may keep a mapping for
     4 minutes after a reset (RFC 7857 §2.2), and a customer may get as few as 1024
     external ports. Where the platform cannot share local ports, each attempt takes
     a new one, and the result says so.
+  - Each of the 64 is the port the system gave the first connection that needed
+    one. While that connection is out, attempts leave from the ports already
+    fixed; one that fails fixes none, and the next takes another from the system.
   - The reset ends a router's state for the connection after 10 s; a normal close
     would leave it in TIME_WAIT for 2 minutes.
   - The session's local address, not one the system picks for each connection:
@@ -49,7 +53,7 @@ with it? Each address family separately.
     change the address it sends from during a scan, as when an IPv6 temporary
     address is replaced. Should that address go away, the attempts after are local.
 - **Warm-up**: ten attempts on the control port, 100 ms apart. Their round trips set
-  the reply wait; none answering is rule 0c.
+  the reply wait, and on Windows the connect wait; none answering is rule 0c.
 - **Passes**: every port once, in random order, so that what changes over time — an
   evening peak, a rate limit — spreads over all ports instead of one range of them;
   then the ports not reached again, in a new order, at least 10 s after the previous
@@ -89,7 +93,8 @@ Each attempt ends as one of these:
   captive portal.
 - **Refused**: the connection attempt was answered with a reset. The node never
   resets a probe, so something on the path did, or the node's redirect is missing.
-- **No answer**: neither a handshake nor a reset within 3 s, or an ICMP unreachable.
+- **No answer**: neither a handshake nor a reset within the connect wait, or an ICMP
+  unreachable.
 
 A port's result is its best attempt, in that order from open down. A port whose
 every attempt this host could not send — a local firewall, no resources — is
@@ -128,8 +133,14 @@ reached the node from another address than the session's, as the reply says.
   probes, and the session's local address may go away during the scan (local).
 - **Carrier-grade NAT**: its state lifetimes and per-customer limits cannot be seen;
   the fixed local ports keep its port allowance, the guard catches the rest.
-- **Windows** reports a reset only after resending the SYN for about 2 s; the 3 s
-  wait covers it.
+- **Windows** answers a reset by sending the SYN again, four times, each 0.5 s
+  after the reset before it, and reports the refusal at the fifth reset: 2 s plus
+  five round trips. Its connect wait is that plus 0.5 s when that is longer than
+  3 s, the round trip taken as half the p95 of the warm-up's attempts. One of those
+  SYNs or resets lost, and Windows waits 1, 2 or 4 s more before the next: on a path
+  that loses packets a refused port may still read as no answer. Under method
+  version 2 the wait was 3 s, and a refused port read as no answer once the round
+  trip passed 200 ms.
 
 ## 7. Statistics
 
@@ -209,3 +220,4 @@ pacing, the guard, any definition above or the status rules change.
 |---|---|
 | 1 | First version. |
 | 2 | Probes leave from the local address the session was opened from, not one the system picks for each connection. |
+| 3 | On Windows the connect wait covers the SYNs it sends again after a reset: over a long path a refused port read as no answer. The system picks one local port for each of the 64, not one more for every attempt that starts before the first has connected. |

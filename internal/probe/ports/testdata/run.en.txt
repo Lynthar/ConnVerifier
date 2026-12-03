@@ -1,6 +1,6 @@
 TCP port availability: attention (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
-Method version: 2
+Method version: 3
 Elapsed: 2.85 min
 Parameters
   Control port: 7445
@@ -43,7 +43,7 @@ Not proven
 
 UDP port availability: attention (WARN)
 Node: 192.0.2.10:7443 · IPv4 · UDP
-Method version: 2
+Method version: 3
 Elapsed: 16.9 min
 Parameters
   Control port: 7445

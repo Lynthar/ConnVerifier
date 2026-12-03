@@ -32,7 +32,7 @@ const (
 
 // MethodVersion goes up with any change to the probing, a definition, the pacing
 // or the status rules.
-const MethodVersion = 2
+const MethodVersion = 3
 
 const (
 	slots           = 64 // local ports per protocol; also how long one control 5-tuple waits to come back, in control periods
@@ -320,7 +320,7 @@ func runTCP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig,
 	if dial == nil {
 		dial = netxDial
 	}
-	t := &tcpProber{node: node, id: sess.ID, key: key, pool: newPool(local, timing.slots), dial: dial, replyWait: 2 * time.Second}
+	t := &tcpProber{node: node, id: sess.ID, key: key, pool: newPool(local, timing.slots), dial: dial, dialWait: tcpDialTimeout, replyWait: 2 * time.Second}
 	inFlight := rate * 6
 	if limit, ok := netenv.FDLimit(); ok && cfg.dial == nil {
 		avail := int(min(limit, 1<<20)) - fdReserve
@@ -346,6 +346,7 @@ func runTCP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig,
 		return
 	}
 	t.replyWait = max(2*time.Second, 6*p95(took))
+	t.dialWait = dialWait(p95(took) / 2) // an attempt is two round trips: the handshake, the probe and its reply
 	timing.rate, timing.states, timing.maxInFlight, timing.progress = rate, cfg.states, inFlight, cfg.progressFor(c.ID)
 	r := newScanner(t, control, tested, timing, cfg.budget, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))).run(ctx)
 	finish(c, r, nil, excluded, t.pool.shared(), ctx.Err() != nil)

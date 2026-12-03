@@ -17,10 +17,27 @@ import (
 )
 
 const (
-	tcpDialTimeout = 3 * time.Second // the first SYN retransmission, and Windows' wait after a reset
+	tcpDialTimeout = 3 * time.Second // the first SYN retransmission
+	resetMargin    = 500 * time.Millisecond
 	tcpStateOpen   = 10 * time.Second
 	tcpStateSYN    = 120 * time.Second
 )
+
+// dialWait is how long a connect may take, on this system, before its port counts
+// as not answering, given the round trip to the node.
+func dialWait(roundTrip time.Duration) time.Duration {
+	return dialWaitFor(roundTrip, resetResends, resetGap)
+}
+
+// dialWaitFor is dialWait on a system that answers a reset to its SYN by sending
+// the SYN again, resends times, each gap after the reset before it. It reports the
+// refusal at the last reset; cut short, a refused port reads as one not answering.
+func dialWaitFor(roundTrip time.Duration, resends int, gap time.Duration) time.Duration {
+	if resends == 0 {
+		return tcpDialTimeout
+	}
+	return max(tcpDialTimeout, time.Duration(resends)*(gap+roundTrip)+roundTrip+resetMargin)
+}
 
 // dialFunc dials remote over TCP from local; a zero local port lets the system
 // pick one.
@@ -31,36 +48,54 @@ func netxDial(ctx context.Context, local netip.AddrPort, remote string, timeout 
 }
 
 // pool is the fixed local ports probes leave from, so that a NAT that maps each
-// local port once keeps few external ports for this host. A slot's port is
-// learned from its first dial and forgotten when another socket takes it.
+// local port once keeps few external ports for this host. A slot's port is the one
+// the system gave its first connection, forgotten when another socket takes it.
 type pool struct {
-	mu    sync.Mutex
-	addr  netip.Addr // the local address every probe leaves from
-	ports []uint16
-	off   bool // ports cannot be shared here: every dial takes a fresh port
+	mu      sync.Mutex
+	addr    netip.Addr // the local address every probe leaves from
+	ports   []uint16
+	finding []bool // the connection that gives the slot its port is out
+	next    int    // the slot the search for a known port last stopped at
+	off     bool   // ports cannot be shared here: every dial takes a fresh port
 }
 
 func newPool(addr netip.Addr, slots int) *pool {
-	return &pool{addr: addr, ports: make([]uint16, slots)}
+	return &pool{addr: addr, ports: make([]uint16, slots), finding: make([]bool, slots)}
 }
 
-func (p *pool) local(slot int) netip.AddrPort {
+// local is where a probe on slot leaves from and the slot whose port that is; port
+// zero lets the system pick, and found takes the outcome. While that connection is
+// out another slot's port serves: a second one would cost a NAT an external port.
+func (p *pool) local(slot int) (netip.AddrPort, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.off {
-		return netip.AddrPortFrom(p.addr, 0)
+	switch {
+	case p.off:
+		return netip.AddrPortFrom(p.addr, 0), slot
+	case p.ports[slot] != 0:
+		return netip.AddrPortFrom(p.addr, p.ports[slot]), slot
+	case p.finding[slot]:
+		for range p.ports {
+			p.next = (p.next + 1) % len(p.ports)
+			if p.ports[p.next] != 0 {
+				return netip.AddrPortFrom(p.addr, p.ports[p.next]), p.next
+			}
+		}
 	}
-	return netip.AddrPortFrom(p.addr, p.ports[slot])
+	p.finding[slot] = true
+	return netip.AddrPortFrom(p.addr, 0), slot
 }
 
-func (p *pool) learn(slot int, local net.Addr) {
-	ap, err := netip.ParseAddrPort(local.String())
-	if err != nil {
+// found ends a connection sent from port zero on slot: local is the address it
+// got, nil when it failed and the slot's next connection finds the port.
+func (p *pool) found(slot int, local net.Addr) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.finding[slot] = false
+	if local == nil || p.ports[slot] != 0 {
 		return
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.ports[slot] == 0 {
+	if ap, err := netip.ParseAddrPort(local.String()); err == nil {
 		p.ports[slot] = ap.Port()
 	}
 }
@@ -90,6 +125,7 @@ type tcpProber struct {
 	key       []byte
 	pool      *pool
 	dial      dialFunc
+	dialWait  time.Duration
 	replyWait time.Duration
 }
 
@@ -110,8 +146,15 @@ func (t *tcpProber) lateOpen() []uint16         { return nil }
 // connection so neither end nor a NAT keeps it longer than a reset allows.
 func (t *tcpProber) try(ctx context.Context, port uint16, slot int) attempt {
 	remote := net.JoinHostPort(t.node.String(), strconv.Itoa(int(port)))
-	local := t.pool.local(slot)
-	conn, err := t.dial(ctx, local, remote, tcpDialTimeout)
+	local, slot := t.pool.local(slot)
+	conn, err := t.dial(ctx, local, remote, t.dialWait)
+	if local.Port() == 0 {
+		var got net.Addr
+		if err == nil {
+			got = conn.LocalAddr()
+		}
+		t.pool.found(slot, got)
+	}
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
@@ -126,9 +169,6 @@ func (t *tcpProber) try(ctx context.Context, port uint16, slot int) attempt {
 		return dialFailed(err)
 	}
 	defer closeReset(conn)
-	if local.Port() == 0 {
-		t.pool.learn(slot, conn.LocalAddr())
-	}
 	var nonce [16]byte
 	rand.Read(nonce[:])
 	p := protocol.PortProbe{Port: port, SessionID: t.id, Nonce: nonce}.Marshal(t.key)

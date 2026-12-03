@@ -1,6 +1,6 @@
 # `udp-ports` — which UDP ports of a node are reachable
 
-Method version **2**.
+Method version **3**.
 
 ## 1. Question
 
@@ -122,3 +122,4 @@ pacing, the guard, any definition above or the status rules change.
 |---|---|
 | 1 | First version. |
 | 2 | Probes leave from the local address the session was opened from, not one the system picks for each socket. |
+| 3 | No change here; the number is shared with [tcp-ports](tcp-ports.md#method-version-changes). |
