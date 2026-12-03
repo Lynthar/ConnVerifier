@@ -3,9 +3,11 @@ package verdict
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
+	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -278,6 +280,54 @@ func TestBasisMetricsExist(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func keys(ms []result.Message) []string {
+	var ks []string
+	for _, m := range ms {
+		ks = append(ks, m.Key)
+	}
+	return ks
+}
+
+func TestNotes(t *testing.T) {
+	gw := func(family string, loss, pdv float64) result.Check {
+		c := check(gateway.ID, result.Pass, family, map[string]float64{"loss": loss, "pdv.p95": pdv})
+		c.Path.Node = ""
+		return c
+	}
+	for _, tc := range []struct {
+		name   string
+		checks func() []result.Check
+		want   []string
+	}{
+		{"a clean run says only that it is about this node", func() []result.Check {
+			return append(build("ipv4", good("ipv4")), gw("ipv4", 5, 90))
+		}, []string{"note.this_node"}},
+		{"no check against a node", func() []result.Check { return []result.Check{gw("ipv4", 0, 1)} }, []string{"note.no_node"}},
+		{"the gateway hop alone past a line the family did not meet", func() []result.Check {
+			ms := good("ipv4")
+			ms[baseline.UDPID]["loss"] = 2
+			return append(build("ipv4", ms), gw("ipv4", 1.5, 3), gw("ipv6", 9, 900))
+		}, []string{"note.gateway.loss", "note.this_node"}},
+		{"QUIC at under half of TCP, the node's congestion control known", func() []result.Check {
+			ms := good("ipv4")
+			ms[load.QUICID]["download.goodput"] = 100
+			cs := build("ipv4", ms)
+			cs[1].Node = &result.NodeReport{TCPCongestion: "bbr"}
+			return cs
+		}, []string{"note.loads_apart.cc", "note.this_node"}},
+		{"a goodput that is a lower bound", func() []result.Check {
+			cs := build("ipv4", good("ipv4"))
+			cs[1].Metrics = append(cs[1].Metrics, result.Metric{ID: "bidirectional.goodput.download", Unit: result.UnitMbps, Value: new(float64), AtLeast: true})
+			return cs
+		}, []string{"note.lower_bound", "note.this_node"}},
+	} {
+		cs := tc.checks()
+		if got := keys(Notes(cs, Uses(cs))); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

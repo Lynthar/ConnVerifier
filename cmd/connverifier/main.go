@@ -84,6 +84,7 @@ func main() {
 			log.Fatal(err)
 		}
 		run := newRun(started, time.Now(), plan.Families(), checks...)
+		run.Interrupted = ctx.Err() != nil
 		if err := out.write(os.Stdout, run); err != nil {
 			log.Fatal(err)
 		}
@@ -111,6 +112,7 @@ func main() {
 			families = []string{f}
 		}
 		run := newRun(started, time.Now(), families, check)
+		run.Interrupted = ctx.Err() != nil
 		if err := out.write(os.Stdout, run); err != nil {
 			log.Fatal(err)
 		}
@@ -138,6 +140,7 @@ func main() {
 			log.Fatal(err)
 		}
 		run := newRun(started, time.Now(), plan.Families(), checks...)
+		run.Interrupted = ctx.Err() != nil
 		if err := out.write(os.Stdout, run); err != nil {
 			log.Fatal(err)
 		}
@@ -227,11 +230,13 @@ func invalidIf(err error) {
 type output struct {
 	format string
 	lang   string
+	detail bool
 	cat    *i18n.Catalog
 }
 
 func (o *output) register(fs *flag.FlagSet) {
 	fs.StringVar(&o.format, "format", "text", "result format: text or json")
+	fs.BoolVar(&o.detail, "detail", false, "with -format text, every metric of every check instead of the summary")
 	fs.StringVar(&o.lang, "lang", "", "report language: "+strings.Join(i18n.Supported, " or ")+" (default: from LC_ALL, LC_MESSAGES or LANG, else the macOS or Windows setting, else "+i18n.Default+")")
 }
 
@@ -239,6 +244,9 @@ func (o *output) register(fs *flag.FlagSet) {
 func (o *output) resolve() error {
 	if o.format != "text" && o.format != "json" {
 		return fmt.Errorf("format must be text or json, got %q", o.format)
+	}
+	if o.detail && o.format != "text" {
+		return errors.New("-detail applies to -format text: json always holds every metric")
 	}
 	lang, ok := i18n.Normalize(o.lang)
 	if o.lang == "" {
@@ -255,15 +263,19 @@ func (o *output) resolve() error {
 }
 
 func (o *output) write(w io.Writer, run result.Run) error {
-	if o.format == "json" {
+	switch {
+	case o.format == "json":
 		return report.JSON(w, run)
+	case o.detail:
+		return report.Text(w, run, o.cat)
 	}
-	return report.Text(w, run, o.cat)
+	return report.Summary(w, run, o.cat)
 }
 
 // newRun wraps checks in the run envelope; families are those they ran on. The run
 // ID is random per run, so nothing ties two runs together.
 func newRun(started, ended time.Time, families []string, checks ...result.Check) result.Run {
+	uses := verdict.Uses(checks)
 	return result.Run{
 		Schema: result.Schema,
 		Tool: result.Tool{
@@ -279,7 +291,8 @@ func newRun(started, ended time.Time, families []string, checks ...result.Check)
 		ElapsedMs: ended.Sub(started).Milliseconds(),
 		Host:      netenv.Host(checks, families),
 		Checks:    checks,
-		Uses:      verdict.Uses(checks),
+		Uses:      uses,
+		Notes:     verdict.Notes(checks, uses),
 	}
 }
 

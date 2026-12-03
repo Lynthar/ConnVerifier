@@ -1,0 +1,4 @@
+ConnVerifier · 2026-01-02 03:04 · 用时 4.2 min · 节点 tokyo-test
+
+各项
+  TCP 长连接（IPv4）：注意，建成 73 条，掉线 31 条

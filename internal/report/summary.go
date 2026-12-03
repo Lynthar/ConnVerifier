@@ -1,0 +1,225 @@
+package report
+
+import (
+	"io"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
+	"github.com/Lynthar/ConnVerifier/internal/result"
+)
+
+// zone is the time zone a summary shows a run's start in.
+var zone = time.Local
+
+// Summary writes r in plain words: what each use can expect, a line for each
+// check, and what to keep in mind. It computes nothing: every number is one of r's.
+func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
+	var b strings.Builder
+	head := cat.Text("summary.header", map[string]any{
+		"time": r.Started.In(zone).Format("2006-01-02 15:04"), "elapsed": formatMs(float64(r.ElapsedMs)),
+	})
+	if label := nodeLabel(r.Checks, ""); label != "" {
+		head += cat.Text("summary.header.node", map[string]any{"label": label})
+	}
+	b.WriteString(head + "\n")
+	if r.Interrupted {
+		b.WriteString(cat.Text("summary.interrupted", nil) + "\n")
+	}
+
+	var node, family string
+	for i, u := range r.Uses {
+		if i == 0 || u.Node != node || u.Family != family {
+			node, family = u.Node, u.Family
+			b.WriteString("\n" + pathHeading(cat, r.Checks, u) + "\n")
+		}
+		b.WriteString(useLine(cat, u) + "\n")
+	}
+
+	b.WriteString("\n" + cat.Text("summary.checks", nil) + "\n")
+	said := map[string]bool{}
+	for _, c := range r.Checks {
+		b.WriteString(checkLine(cat, c, said) + "\n")
+	}
+
+	if notes := summaryNotes(cat, r); len(notes) > 0 {
+		b.WriteString("\n" + cat.Text("summary.notes", nil) + "\n")
+		for _, n := range notes {
+			b.WriteString("  - " + n + "\n")
+		}
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// nodeLabel is the name the node at addr gave itself, or that of the run's first
+// node when addr is empty.
+func nodeLabel(checks []result.Check, addr string) string {
+	for _, c := range checks {
+		if c.Node != nil && c.Node.Label != "" && (addr == "" || c.Path.Node == addr) {
+			return c.Node.Label
+		}
+	}
+	return ""
+}
+
+func pathHeading(cat *i18n.Catalog, checks []result.Check, u result.Use) string {
+	label := nodeLabel(checks, u.Node)
+	if label == "" {
+		label = u.Node
+	}
+	if u.Family == "" {
+		return cat.Text("summary.path.nofamily", map[string]any{"label": label})
+	}
+	return cat.Text("summary.path", map[string]any{"family": familyText(u.Family), "label": label})
+}
+
+// useLine is a use's answer under its first condition, then under each further
+// one, named.
+func useLine(cat *i18n.Catalog, u result.Use) string {
+	var text string
+	for i, c := range u.Conditions {
+		if i == 0 {
+			text = verdictText(cat, c)
+			continue
+		}
+		text = cat.Text("summary.use.also", map[string]any{
+			"so_far": text, "condition": cat.Text("condition."+c.ID, nil), "verdict": verdictText(cat, c),
+		})
+	}
+	return cat.Text("summary.use", map[string]any{"use": cat.Text("use."+u.ID, nil), "verdict": text})
+}
+
+// verdictText is a condition's status and the quantities that decided it: the
+// failing ones, the ones between the lines, or the ones that could not be told.
+func verdictText(cat *i18n.Catalog, c result.Condition) string {
+	status := cat.Text("use.status."+string(c.Status), nil)
+	var why []string
+	for _, x := range c.Components {
+		decides := x.Status == c.Status
+		switch c.Status {
+		case result.Invalid:
+			decides = x.Status == result.Invalid || x.Status == result.Skip
+		case result.Pass:
+			decides = len(c.Components) == 1 // a single quantity is the answer: show it
+		case result.Skip:
+			decides = false
+		}
+		if decides {
+			why = append(why, componentText(cat, x))
+		}
+	}
+	if len(why) == 0 {
+		return status
+	}
+	text := strings.Join(why, cat.Text("summary.join", nil))
+	if c.Check != "" {
+		text = cat.Text("summary.loaded.source", map[string]any{
+			"check": cat.Text("check."+c.Check+".short", nil), "phase": cat.Text("phase."+c.Phase, nil), "why": text,
+		})
+	}
+	return cat.Text("summary.verdict", map[string]any{"status": status, "why": text})
+}
+
+func componentText(cat *i18n.Catalog, x result.Component) string {
+	if x.Value == nil {
+		return cat.Text("component.unknown", map[string]any{"what": cat.Text("component."+x.ID+".what", nil)})
+	}
+	text := cat.Text("component."+x.ID, map[string]any{"value": componentValue(cat, x)})
+	if x.Status == result.Invalid {
+		return cat.Text("component.short_of", map[string]any{"text": text})
+	}
+	return text
+}
+
+func componentValue(cat *i18n.Catalog, x result.Component) string {
+	return shortValue(cat, result.Metric{Unit: x.Unit, Value: x.Value, AtLeast: x.AtLeast})
+}
+
+// shortValue renders a metric without its interval and sample count.
+func shortValue(cat *i18n.Catalog, m result.Metric) string {
+	if m.Insufficient || m.Value == nil {
+		return cat.Text("summary.na", nil)
+	}
+	var v string
+	switch m.Unit {
+	case result.UnitMbps:
+		v = sig3(*m.Value) + " Mbit/s"
+	case result.UnitMs:
+		v = formatMs(*m.Value)
+	case result.UnitPercent:
+		v = sig3(*m.Value) + "%"
+	case result.UnitBytes:
+		v = formatBytes(*m.Value)
+	default:
+		v = strconv.FormatFloat(*m.Value, 'f', -1, 64)
+	}
+	if m.AtLeast {
+		v = cat.Text("value.at_least", map[string]any{"value": v})
+	}
+	return v
+}
+
+var placeholder = regexp.MustCompile(`\{[a-z0-9_.]+\}`)
+
+// checkLine is one check in a line: its name, its status and, when it measured,
+// the catalog's headline for it, whose placeholders are the check's metric IDs.
+// A check without a measurement gives its reason instead, once per reason.
+func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool) string {
+	params := map[string]any{}
+	for name, v := range c.Params {
+		params[name] = paramText(cat, name, v)
+	}
+	name := cat.Text("check."+c.ID+".short", params)
+	if f := familyText(c.Path.Family); f != "" {
+		name = cat.Text("summary.check.family", map[string]any{"name": name, "family": f})
+	}
+	p := map[string]any{"name": name, "status": cat.Text("status."+string(c.Status), nil)}
+	var detail string
+	switch {
+	case c.Status == result.Pass || c.Status == result.Warn:
+		for _, m := range c.Metrics {
+			params[m.ID] = shortValue(cat, m)
+		}
+		detail = placeholder.ReplaceAllString(cat.Text("summary.headline."+c.ID, params), cat.Text("summary.na", nil))
+	case c.Error != nil:
+		detail = Message(cat, *c.Error)
+	case len(c.Warnings) > 0:
+		detail = Message(cat, c.Warnings[0])
+	}
+	if detail == "" || said[detail] {
+		return cat.Text("summary.check.bare", p)
+	}
+	if c.Status != result.Pass && c.Status != result.Warn {
+		said[detail] = true
+	}
+	p["detail"] = detail
+	return cat.Text("summary.check", p)
+}
+
+// summaryNotes are what a reader must know to read the lines above rightly: how
+// this host is connected, the run's notes, and the measured checks' warnings.
+func summaryNotes(cat *i18n.Catalog, r result.Run) []string {
+	var notes []string
+	if r.Host != nil {
+		for _, key := range hostNotes(cat, r.Host) {
+			notes = append(notes, cat.Text(key, nil))
+		}
+	}
+	for _, c := range r.Checks {
+		if c.Status != result.Pass && c.Status != result.Warn {
+			continue // its line above already gives the reason
+		}
+		for _, m := range c.Warnings {
+			notes = append(notes, cat.Text("summary.note.warning", map[string]any{
+				"name": cat.Text("check."+c.ID+".short", nil), "message": Message(cat, m),
+			}))
+		}
+	}
+	for _, m := range r.Notes {
+		notes = append(notes, Message(cat, m))
+	}
+	return notes
+}

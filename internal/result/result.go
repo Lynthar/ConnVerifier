@@ -56,6 +56,11 @@ type Run struct {
 	Host      *Host     `json:"host,omitempty"`
 	Checks    []Check   `json:"checks"`
 	Uses      []Use     `json:"uses,omitempty"`
+	// Notes are statements about the run as a whole, drawn from its checks and uses.
+	Notes []Message `json:"notes,omitempty"`
+	// Interrupted marks a run a signal ended: its checks hold what was measured
+	// until then.
+	Interrupted bool `json:"interrupted,omitempty"`
 }
 
 // Use is what one kind of application can expect over one path, judged from the

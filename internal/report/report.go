@@ -27,17 +27,62 @@ func JSON(w io.Writer, r result.Run) error {
 // columns: mixed-width CJK text would misalign them in many terminals.
 func Text(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 	var b strings.Builder
+	if r.Interrupted {
+		b.WriteString(cat.Text("summary.interrupted", nil) + "\n\n")
+	}
 	if r.Host != nil {
 		writeHost(&b, r.Host, cat)
 	}
+	if len(r.Uses) > 0 {
+		if r.Host != nil {
+			b.WriteString("\n")
+		}
+		writeUses(&b, r, cat)
+	}
 	for i, c := range r.Checks {
-		if i > 0 || r.Host != nil {
+		if i > 0 || r.Host != nil || len(r.Uses) > 0 {
 			b.WriteString("\n")
 		}
 		writeCheck(&b, c, cat)
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeUses renders every use with each quantity, its value, both lines and the
+// metrics it was read from, then the run's notes.
+func writeUses(b *strings.Builder, r result.Run, cat *i18n.Catalog) {
+	b.WriteString(cat.Text("section.uses", nil) + "\n")
+	for _, u := range r.Uses {
+		for _, c := range u.Conditions {
+			cond := cat.Text("condition."+c.ID, nil)
+			if c.Check != "" {
+				cond = cat.Text("detail.condition.source", map[string]any{
+					"condition": cond, "check": cat.Text("check."+c.Check+".short", nil), "phase": cat.Text("phase."+c.Phase, nil),
+				})
+			}
+			b.WriteString("  " + cat.Text("detail.use", map[string]any{
+				"use": cat.Text("use."+u.ID, nil), "path": pathText(result.Path{Node: u.Node, Family: u.Family}), "condition": cond,
+				"status": cat.Text("use.status."+string(c.Status), nil), "code": string(c.Status), "version": u.MethodVersion,
+			}) + "\n")
+			for _, x := range c.Components {
+				var basis []string
+				for _, ref := range x.Basis {
+					basis = append(basis, ref.Check+" "+ref.Metric)
+				}
+				line := result.Metric{Unit: x.Unit}
+				good, bad := x.Good, x.Bad
+				line.Value = &good
+				p := map[string]any{"what": cat.Text("component."+x.ID+".what", nil), "value": componentValue(cat, x), "good": shortValue(cat, line)}
+				line.Value = &bad
+				p["bad"], p["basis"] = shortValue(cat, line), strings.Join(basis, ", ")
+				b.WriteString("    " + cat.Text("detail.component", p) + "\n")
+			}
+		}
+	}
+	for _, m := range r.Notes {
+		b.WriteString("  - " + Message(cat, m) + "\n")
+	}
 }
 
 func writeCheck(b *strings.Builder, c result.Check, cat *i18n.Catalog) {
@@ -117,14 +162,18 @@ func Message(cat *i18n.Catalog, m result.Message) string {
 	return cat.Text(m.Key, messageParams(cat, m.Params))
 }
 
-// messageParams formats numeric "_ms" parameters as durations, the same way
-// parameters and metrics are shown, so messages do not print raw milliseconds.
+// messageParams formats numeric "_ms" parameters as durations and "_pct" ones as
+// percentages, the way metrics are shown, so messages do not print raw numbers.
 // A "phase", "direction", "why" or "family" parameter holds an identifier, shown as a reader would.
 func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 	out := make(map[string]any, len(params))
 	for name, v := range params {
 		if f, ok := number(v); ok && strings.HasSuffix(name, "_ms") {
 			out[name] = formatMs(f)
+			continue
+		}
+		if f, ok := number(v); ok && strings.HasSuffix(name, "_pct") {
+			out[name] = sig3(f) + "%"
 			continue
 		}
 		if s, ok := v.(string); ok && name == "family" {
@@ -196,17 +245,25 @@ func writeNode(b *strings.Builder, field func(indent, label, value string), n *r
 // checks, so a Wi-Fi hop or a tunnel is known before any number is read.
 func writeHost(b *strings.Builder, h *result.Host, cat *i18n.Catalog) {
 	b.WriteString(cat.Text("section.host", nil) + "\n")
-	var notes []string
 	for _, ifc := range h.Interfaces {
 		label := cat.Text("host.interface."+ifc.Route, map[string]any{"family": familyText(ifc.Family)})
 		b.WriteString("  " + cat.Text("line.field", map[string]any{"label": label, "value": cat.Text("host.kind."+ifc.Kind, nil)}) + "\n")
+	}
+	for _, key := range hostNotes(cat, h) {
+		b.WriteString("  - " + cat.Text(key, nil) + "\n")
+	}
+}
+
+// hostNotes are the catalog keys of what h's interface kinds mean for a result,
+// each once.
+func hostNotes(cat *i18n.Catalog, h *result.Host) []string {
+	var notes []string
+	for _, ifc := range h.Interfaces {
 		if key := "host.note." + ifc.Kind; cat.Has(key) && !slices.Contains(notes, key) {
 			notes = append(notes, key)
 		}
 	}
-	for _, key := range notes {
-		b.WriteString("  - " + cat.Text(key, nil) + "\n")
-	}
+	return notes
 }
 
 // maxRangesShown bounds a port list in text; JSON keeps every range.

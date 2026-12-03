@@ -140,8 +140,36 @@ sudo nft -f ports.nft        # remove: sudo nft delete table inet connverifier_p
 ./bin/connverifier ports -node @alice.invite
 ```
 
-While `capacity` runs, a progress line goes to stderr once a second. When it stops, the
-result goes to stdout — as text, or as JSON with `-format json`. Shortened:
+While `capacity` runs, a progress line goes to stderr once a second. When a command
+stops, the result goes to stdout: a summary in plain words, every metric with
+`-detail`, or JSON with `-format json`. The summary of a `check`:
+
+```
+ConnVerifier · 2026-01-02 03:04 · took 4.2 min · node example
+
+IPv4, to node example
+  Video call: marginal (loss 2.1%); with the line loaded: marginal (download phase of the TCP load, round trip p95 190 ms, delay 160 ms above the minimum)
+  Online game: does not work (loss 2.1%); with the line loaded: does not work (download phase of the TCP load, round trip p95 190 ms, delay 160 ms above the minimum)
+  Large download: marginal (down 93.5 Mbit/s)
+
+Checks
+  Default gateway (IPv4): attention, round trip 1.61 ms, loss 4%
+  UDP round trip and loss (IPv4): attention, round trip 34 ms, loss 2.1%
+  TCP load (IPv4): attention, down 93.5 Mbit/s, up ≥ 19.9 Mbit/s
+  ...
+
+To keep in mind
+  - Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.
+  - The uses hold for the path to this node only: ...
+```
+
+For each address family a `check` against a node says whether a video call, an online
+game and a large download would work over the path to that node — the first two with
+the line idle and with it loaded — and which quantity decided. The round trip to the
+node is one of the quantities, so a distant node fails it by its distance alone
+([the lines and where they come from](docs/methods/uses.md)).
+
+`capacity -detail`, shortened:
 
 ```
 TCP long-lived connections: attention (WARN)
@@ -163,9 +191,9 @@ Inferred
     evidence of network drops.
 ```
 
-Before the checks, the result names the kind of interface the route to the node
-leaves by — Wi-Fi, wired, a tunnel, PPP or other — with a note when Wi-Fi or a tunnel
-is part of what is measured ([how it is found](docs/methods/README.md#this-host)).
+The result names the kind of interface the route to the node leaves by — Wi-Fi,
+wired, a tunnel, PPP or other — with a note when Wi-Fi or a tunnel is part of what is
+measured ([how it is found](docs/methods/README.md#this-host)).
 
 The text is in Chinese or English, following `LC_ALL`, `LC_MESSAGES` or `LANG`, or,
 when none is set, the preferred language in the macOS or Windows settings;
@@ -177,12 +205,12 @@ What each status and number means, and when not to trust it, is in
 
 Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
-`-format`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
+`-format`, `-detail`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
 `-heartbeat` (30s), `-dial-timeout` (5s), `-io-timeout` (5s), `-min-backoff`
 (500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
-`-format` (text), `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
+`-format` (text), `-detail`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
 `-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
-`-lang`, `-yes`. `serve`: `-listen` (:7443), `-listen-udp` (the
+`-detail`, `-lang`, `-yes`. `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
 `-max-load-sessions` (1), `-log-connections`, `-listen-ports` (off), `-ports-exclude`

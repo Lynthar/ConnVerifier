@@ -1,0 +1,5 @@
+ConnVerifier · 2026-01-02 03:04 · took 4.2 min · node tokyo-test
+
+Checks
+  TCP ports (IPv4): attention, ports probed: 65531, open: 65522
+  UDP ports (IPv4): attention, ports probed: 65531, open: 65527

@@ -1,0 +1,157 @@
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
+	"github.com/Lynthar/ConnVerifier/internal/result"
+	"github.com/Lynthar/ConnVerifier/internal/verdict"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+// goldenChecks reads the checks of a probe package's golden result: the names and
+// shapes that package really emits.
+func goldenChecks(t *testing.T, pkg string) []result.Check {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "probe", pkg, "testdata", "run.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r result.Run
+	if err := json.Unmarshal(data, &r); err != nil {
+		t.Fatal(err)
+	}
+	return r.Checks
+}
+
+func envelope(checks []result.Check) result.Run {
+	uses := verdict.Uses(checks)
+	return result.Run{
+		Started: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), ElapsedMs: 252_000,
+		Checks: checks, Uses: uses, Notes: verdict.Notes(checks, uses),
+	}
+}
+
+// summaryRuns are synthetic runs of each command, built from the golden checks.
+func summaryRuns(t *testing.T) map[string]result.Run {
+	var all []result.Check
+	for _, pkg := range []string{"gateway", "dns", "baseline", "load"} {
+		for _, c := range goldenChecks(t, pkg) {
+			if c.Path.Node != "" { // one node path, as the checks of one run share
+				c.Path.Node, c.Path.Family = "192.0.2.10:7443", "ipv4"
+			}
+			all = append(all, c)
+		}
+	}
+	check := envelope(all)
+	check.Host = &result.Host{Interfaces: []result.Interface{{Family: "ipv4", Route: result.RouteNode, Kind: "wifi"}}}
+
+	bare := goldenChecks(t, "gateway")
+	for _, id := range []string{"udp-baseline", "tcp-baseline", "tcp-load", "quic-load"} {
+		bare = append(bare, result.Check{ID: id, Status: result.Skip, Warnings: []result.Message{{Key: "check.no_invite"}}})
+	}
+	noNode := envelope(bare)
+	noNode.Interrupted = true
+
+	return map[string]result.Run{
+		"check":    check,
+		"no-node":  noNode,
+		"capacity": envelope(goldenChecks(t, "capacity")),
+		"ports":    envelope(goldenChecks(t, "ports")),
+	}
+}
+
+func TestSummaryGolden(t *testing.T) {
+	zone = time.UTC
+	for name, run := range summaryRuns(t) {
+		for _, lang := range i18n.Supported {
+			cat, err := i18n.Load(lang)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got bytes.Buffer
+			if err := Summary(&got, run, cat); err != nil {
+				t.Fatal(err)
+			}
+			compare(t, "summary-"+name+"."+lang+".txt", got.Bytes())
+			noRawText(t, name+" "+lang, got.String())
+		}
+	}
+}
+
+// The full text shows every use with its quantities, lines and sources.
+func TestUsesGolden(t *testing.T) {
+	run := summaryRuns(t)["check"]
+	for _, lang := range i18n.Supported {
+		cat, err := i18n.Load(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		writeUses(&b, run, cat)
+		compare(t, "uses."+lang+".txt", []byte(b.String()))
+		noRawText(t, "uses "+lang, b.String())
+		var full bytes.Buffer
+		if err := Text(&full, run, cat); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(full.String(), b.String()) {
+			t.Errorf("%s: the full text does not hold the uses section", lang)
+		}
+	}
+}
+
+// Every check that measured has a headline whose every placeholder is one of its
+// metrics.
+func TestHeadlinesNameRealMetrics(t *testing.T) {
+	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "capacity", "ports"} {
+		for _, c := range goldenChecks(t, pkg) {
+			for _, lang := range i18n.Supported {
+				cat, _ := i18n.Load(lang)
+				line := checkLine(cat, c, map[string]bool{})
+				if strings.Contains(line, cat.Text("summary.na", nil)) || strings.Contains(line, "summary.") {
+					t.Errorf("%s %s: %q", c.ID, lang, line)
+				}
+			}
+		}
+	}
+}
+
+func compare(t *testing.T, name string, got []byte) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("%s differs from golden; run with -update after checking the change\n--- got ---\n%s", name, got)
+	}
+}
+
+// noRawText fails on a catalog key or a placeholder left in rendered text.
+func noRawText(t *testing.T, what, text string) {
+	t.Helper()
+	for _, raw := range []string{"summary.", "use.", "component.", "condition.", "phase.", "note.", "detail.", "section.", ".short", "{", "}"} {
+		if strings.Contains(text, raw) {
+			t.Errorf("%s: %q left in\n%s", what, raw, text)
+		}
+	}
+}

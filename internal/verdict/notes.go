@@ -1,0 +1,121 @@
+package verdict
+
+import (
+	"slices"
+
+	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
+	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/result"
+)
+
+// apart is how far the TCP and the QUIC load's goodput must differ, as a factor
+// either way, to be worth a reader's attention.
+const apart = 2
+
+// Notes are what a reader must know about the run as a whole to read its uses
+// rightly: statements no single check holds, each naming the metrics behind it.
+func Notes(checks []result.Check, uses []result.Use) []result.Message {
+	var notes []result.Message
+	if !slices.ContainsFunc(checks, func(c result.Check) bool { return c.Path.Node != "" }) {
+		notes = append(notes, result.Message{Key: "note.no_node"})
+	}
+	for i := range checks {
+		switch c := &checks[i]; {
+		case !measured(c):
+		case c.ID == load.TCPID:
+			if m, ok := loadsApart(c, checks); ok {
+				notes = append(notes, m)
+			}
+		case c.ID == gateway.ID:
+			if m, ok := gatewayAlready(c, uses); ok {
+				notes = append(notes, m)
+			}
+		}
+	}
+	lowerBound := slices.ContainsFunc(checks, func(c result.Check) bool {
+		return measured(&c) && slices.ContainsFunc(c.Metrics, func(m result.Metric) bool { return m.AtLeast && m.Unit == result.UnitMbps })
+	})
+	if lowerBound {
+		notes = append(notes, result.Message{Key: "note.lower_bound"})
+	}
+	if len(uses) > 0 {
+		notes = append(notes, result.Message{Key: "note.this_node"})
+	}
+	return notes
+}
+
+// loadsApart notes a QUIC load on tcp's path whose goodput differs from tcp's by
+// more than apart in a direction. The two use different congestion control, so the
+// difference alone does not show UDP treated otherwise than TCP.
+func loadsApart(tcp *result.Check, checks []result.Check) (result.Message, bool) {
+	for i := range checks {
+		q := &checks[i]
+		if q.ID != load.QUICID || !measured(q) || q.Path.Node != tcp.Path.Node || q.Path.Family != tcp.Path.Family {
+			continue
+		}
+		differ := false
+		for _, id := range []string{"download.goodput", "upload.goodput"} {
+			t, u := find(tcp, id), find(q, id)
+			if t == nil || u == nil || t.Value == nil || u.Value == nil {
+				return result.Message{}, false
+			}
+			differ = differ || *u.Value*apart < *t.Value || *u.Value > *t.Value*apart
+		}
+		if !differ {
+			return result.Message{}, false
+		}
+		m := result.Message{Key: "note.loads_apart", Params: map[string]any{"family": tcp.Path.Family},
+			Basis: []string{"download.goodput", "upload.goodput"}}
+		if tcp.Node != nil && tcp.Node.TCPCongestion != "" {
+			m.Key, m.Params["cc"] = "note.loads_apart.cc", tcp.Node.TCPCongestion
+		}
+		return m, true
+	}
+	return result.Message{}, false
+}
+
+// gatewayAlready notes what the hop to the gateway alone shows past the good
+// lines of its family's uses that an idle line did not meet.
+func gatewayAlready(g *result.Check, uses []result.Use) (result.Message, bool) {
+	loss, lossOver := past(g, "loss", uses, Loss)
+	delay, delayOver := past(g, "pdv.p95", uses, ExcessDelay)
+	m := result.Message{Params: map[string]any{"family": g.Path.Family}}
+	switch {
+	case lossOver && delayOver:
+		m.Key, m.Basis = "note.gateway.both", []string{"loss", "pdv.p95"}
+		m.Params["loss_pct"], m.Params["excess_ms"] = loss, delay
+	case lossOver:
+		m.Key, m.Basis = "note.gateway.loss", []string{"loss"}
+		m.Params["loss_pct"] = loss
+	case delayOver:
+		m.Key, m.Basis = "note.gateway.delay", []string{"pdv.p95"}
+		m.Params["excess_ms"] = delay
+	default:
+		return m, false
+	}
+	return m, true
+}
+
+// past reports g's metric and whether it is worse than the strictest good line of
+// component among the idle conditions, on g's family, that did not pass.
+func past(g *result.Check, metric string, uses []result.Use, component string) (float64, bool) {
+	m := find(g, metric)
+	if m == nil || m.Insufficient || m.Value == nil {
+		return 0, false
+	}
+	over := false
+	for _, u := range uses {
+		if u.Family != g.Path.Family {
+			continue
+		}
+		for _, c := range u.Conditions {
+			if c.ID != Idle || c.Status == result.Pass {
+				continue
+			}
+			for _, x := range c.Components {
+				over = over || (x.ID == component && *m.Value > x.Good)
+			}
+		}
+	}
+	return *m.Value, over
+}

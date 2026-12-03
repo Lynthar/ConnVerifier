@@ -1,0 +1,22 @@
+ConnVerifier · 2026-01-02 03:04 · took 4.2 min · node example
+
+IPv4, to node example
+  Video call: marginal (loss 2.1%); with the line loaded: marginal (download phase of the TCP load, round trip p95 190 ms, delay 160 ms above the minimum)
+  Online game: does not work (loss 2.1%); with the line loaded: does not work (download phase of the TCP load, round trip p95 190 ms, delay 160 ms above the minimum)
+  Large download: marginal (down 93.5 Mbit/s)
+
+Checks
+  Default gateway (IPv4): attention, round trip 1.61 ms, loss 4%
+  Default gateway (IPv6): pass, round trip 1.91 ms, loss 0%
+  DNS resolver 1 (IPv4): pass, round trip 3.62 ms, answered: 20 of 20
+  DNS resolver 2 (IPv6): attention, round trip 4.62 ms, answered: 18 of 20
+  UDP round trip and loss (IPv4): attention, round trip 34 ms, loss 2.1%
+  TCP round trip (IPv4): attention, round trip 34 ms, stalls: 21
+  TCP load (IPv4): attention, down 93.5 Mbit/s, up ≥ 19.9 Mbit/s
+  QUIC load (IPv4): attention, down ≥ 93.5 Mbit/s, up ≥ 19.9 Mbit/s
+
+To keep in mind
+  - Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.
+  - IPv4: the hop to the default gateway alone loses 4%; the answers above include it.
+  - A bandwidth shown with ≥ is a lower bound: the load stopped before it found the limit, and the true value is no lower.
+  - The uses hold for the path to this node only: the round trip changes with the node's distance, and a peer elsewhere has another; whether loss and excess delay arise at home, at the provider or on the way to the node, this run cannot tell.

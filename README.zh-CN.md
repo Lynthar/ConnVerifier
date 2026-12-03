@@ -110,8 +110,33 @@ sudo nft -f ports.nft        # 撤掉：sudo nft delete table inet connverifier_
 ./bin/connverifier ports -node @alice.invite
 ```
 
-`capacity` 运行中每秒往 stderr 打一行进度。结束时结果写到 stdout，默认是文本，`-format json` 则输出
-JSON。节选：
+`capacity` 运行中每秒往 stderr 打一行进度。各命令结束时结果写到 stdout：默认是一份白话摘要，
+加 `-detail` 是全部指标，`-format json` 则输出 JSON。`check` 的摘要：
+
+```
+ConnVerifier · 2026-01-02 03:04 · 用时 4.2 min · 节点 example
+
+IPv4，到节点 example
+  视频会议：勉强（丢包 2.1%）；线路被占满时：勉强（TCP 跑满的下载阶段，往返 p95 190 ms，时延多出 160 ms）
+  联机游戏：不行（丢包 2.1%）；线路被占满时：不行（TCP 跑满的下载阶段，往返 p95 190 ms，时延多出 160 ms）
+  大文件下载：勉强（下行 93.5 Mbit/s）
+
+各项
+  默认网关（IPv4）：注意，往返 1.61 ms，丢包 4%
+  UDP 往返与丢包（IPv4）：注意，往返 34 ms，丢包 2.1%
+  TCP 跑满（IPv4）：注意，下行 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s
+  ……
+
+要知道的
+  - 走 Wi-Fi 出去的流量：无线这一段的时延与丢包都算在结果里。
+  - 用途结论只对到这个节点的路径成立：……
+```
+
+对着节点的 `check` 按地址族各说一遍：到这个节点的路上，视频会议、联机游戏、大文件下载行不行，
+由哪个量决定；前两样分线路空闲时与被占满时。到节点的往返时延是其中一个量，节点离得远，光这一项就过不了线
+（[各条线与出处](docs/methods/uses.md)，英文）。
+
+`capacity -detail` 的节选：
 
 ```
 TCP 长连接容量：注意（WARN）
@@ -131,7 +156,7 @@ TCP 长连接容量：注意（WARN）
   - 25 条连接由节点说明原因后关闭（idle_timeout=25），不算网络掉线的证据。
 ```
 
-结果在各项检查之前先写出到节点的路由走哪类接口：Wi-Fi、有线、隧道、PPP 或其他，走 Wi-Fi
+结果里写出到节点的路由走哪类接口：Wi-Fi、有线、隧道、PPP 或其他，走 Wi-Fi
 或隧道时加一条注记（[怎么判断的](docs/methods/README.md#this-host)，英文）。
 
 文本语言跟随 `LC_ALL`、`LC_MESSAGES` 或 `LANG`，三个都没设时跟随 macOS 或 Windows 设置里的首选语言，
@@ -140,10 +165,10 @@ TCP 长连接容量：注意（WARN）
 [docs/methods](docs/methods/README.md)（英文）；节点协议见 [docs/protocol.md](docs/protocol.md)。
 
 全部走旗标。`check`：`-node`、`-only`（全部）、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
-`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
+`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-detail`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
-`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
-`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-lang`、`-yes`。`serve`：
+`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
+`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-lang`、`-yes`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
