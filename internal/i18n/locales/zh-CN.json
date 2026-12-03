@@ -476,5 +476,14 @@
   "report.list.line": "{file} · {time} · {statuses}",
   "report.list.line.node": "{file} · {time} · 节点 {node} · {statuses}",
   "report.list.status": "{status} {count}",
-  "report.list.unreadable": "{file}：读不了（{error}）"
+  "report.list.unreadable": "{file}：读不了（{error}）",
+  "invite.ask": "还没有节点的邀请串。带宽、时延与用途结论要对着一个节点测。\n现在粘贴邀请串再回车；直接回车就只测到默认网关与 DNS：",
+  "invite.invalid": "这不是一段邀请串。再粘贴一次，或直接回车跳过：",
+  "invite.none": "这次不对着节点测。",
+  "invite.remember": "记住这个邀请串，下次不用再贴吗？[Y/n] ",
+  "invite.saved": "记住了，存在 {path}（只有你能读）。不想留了就运行 connverifier forget。",
+  "invite.not_saved": "没能存下邀请串：{error}",
+  "forget.done": "已经删掉记住的邀请串。",
+  "forget.none": "没有记住的邀请串。",
+  "pause.enter": "按回车键关闭窗口。"
 }

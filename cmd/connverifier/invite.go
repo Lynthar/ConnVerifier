@@ -30,7 +30,7 @@ func (a *addrList) Set(s string) error { *a = append(*a, s); return nil }
 func runInvite(args []string) {
 	if len(args) < 1 {
 		fmt.Fprint(os.Stderr, inviteUsage)
-		os.Exit(2)
+		exit(2)
 	}
 	sub, args := args[0], args[1:]
 	var (
@@ -66,7 +66,7 @@ func runInvite(args []string) {
 	case "create", "list", "revoke":
 	default:
 		fmt.Fprintf(os.Stderr, "unknown invite command %q\n\n%s", sub, inviteUsage)
-		os.Exit(2)
+		exit(2)
 	}
 	parse("invite "+sub, args, register)
 	cat := loadCatalog(lang)
@@ -78,7 +78,7 @@ func runInvite(args []string) {
 		}
 		if len(addrs) == 0 {
 			fmt.Fprintln(os.Stderr, cat.Text("invite.need_addr", map[string]any{"addrs": publicAddrs()}))
-			os.Exit(2)
+			exit(2)
 		}
 		lim.MaxDurationS = int(maxDuration / time.Second)
 		lim.MaxIdleTimeoutS = int(maxIdle / time.Second)

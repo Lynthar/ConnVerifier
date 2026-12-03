@@ -100,7 +100,16 @@ runs.
 
 ```bash
 ./bin/connverifier check -node @alice.invite
+./bin/connverifier                 # in a terminal: the same check
 ```
+
+Without a command, in a terminal, `connverifier` runs `check`. When it knows no
+invite — none in `CONNVERIFIER_NODE`, none remembered — it asks you to paste one and
+offers to remember it, in a file only you can read; `connverifier forget` removes
+that file. `-node` and the variable come before a remembered invite, for every
+command.
+
+`check -detail`, shortened:
 
 ```
 UDP round trip and loss: attention (WARN)
@@ -221,12 +230,12 @@ measured value stay.
 
 Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
-`-format`, `-detail`, `-no-save`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
+`-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
 `-heartbeat` (30s), `-dial-timeout` (5s), `-io-timeout` (5s), `-min-backoff`
 (500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
-`-format` (text), `-detail`, `-no-save`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
+`-format` (text), `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
 `-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
-`-detail`, `-no-save`, `-lang`, `-yes`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`.
+`-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`.
 `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
@@ -260,11 +269,12 @@ mapping and quietly turn every result into "the NAT is fine".
   that reads content may treat a real application differently from the probe.
 - **The JSON schema is `v0`.** It can still change between builds; pin a build
   if you parse it, and don't parse the text.
-- **The exit code doesn't judge your network.** `0` means the run completed,
-  whatever the statuses. `1` means a check obtained no valid measurement (status
-  `ERROR` — for example, the node was unreachable) or the tool failed. `2` means
-  nothing ran: invalid flags, or the confirmation was declined or missing. To
-  gate on network quality, read the JSON.
+- **The exit code doesn't judge your network** unless you ask. `0` means the run
+  completed, whatever the statuses. `1` means a check obtained no valid measurement
+  (status `ERROR` — for example, the node was unreachable) or the tool failed. `2`
+  means nothing ran: invalid flags, or the confirmation was declined or missing.
+  `-fail-on WARN,FAIL,INVALID`, any of the three, makes a completed run exit `3`
+  when a check or a use ended in a status named.
 - **Silent drops are found on the heartbeat.** Closes and resets are seen the
   moment they arrive, but a connection a NAT forgets silently is only noticed when
   a heartbeat goes unanswered, so those lifetimes are upper bounds.

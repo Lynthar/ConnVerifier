@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/node"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -32,7 +34,10 @@ import (
 	"golang.org/x/term"
 )
 
-const usage = `usage: connverifier <command> [flags]
+const usage = `usage: connverifier [<command> [flags]]
+
+With no command, in a terminal, it runs check: against the node whose invite
+it remembers, or after asking for one.
 
 commands:
   check      measure round trip and loss to the default gateway and the DNS
@@ -45,6 +50,7 @@ commands:
   report     print a saved result again: the latest, or the file named
   share      print a saved result without addresses and names, to give to
              someone else
+  forget     forget the invite that was remembered
   serve      run a node that clients measure against
   invite     create, list or revoke the invites a node accepts
   version    print the build version
@@ -53,15 +59,43 @@ Run "connverifier <command> -h" for the flags of a command.
 
 Exit status: 0 when the run completed, 1 when a check obtained no valid
 measurement or the tool failed, 2 when nothing ran: invalid flags, or a
-stress check that was not confirmed.
+stress check that was not confirmed. With -fail-on, 3 when the run completed
+and a check or a use ended in one of the statuses it names.
 `
 
+// atExit runs before the process ends: on Windows it keeps a console window that
+// is this process's own open until the user has read it.
+var atExit = func() {}
+
+func exit(code int) {
+	atExit()
+	os.Exit(code)
+}
+
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+	stdin := bufio.NewReader(os.Stdin)
+	if ownConsole() {
+		atExit = func() {
+			if cat, err := i18n.Load(i18n.Detect(os.Getenv, i18n.SystemLanguage)); err == nil {
+				fmt.Fprint(os.Stderr, cat.Text("pause.enter", nil))
+			}
+			stdin.ReadString('\n')
+		}
 	}
-	cmd, args := os.Args[1], os.Args[2:]
+	defer func() { atExit() }()
+
+	// No command, in a terminal: the default check, asking for an invite if none
+	// is known. Anywhere else nobody could answer, so it is a usage error.
+	bare := len(os.Args) < 2
+	if bare && !(term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))) {
+		fmt.Fprint(os.Stderr, usage)
+		exit(2)
+	}
+	cmd, args := "check", []string(nil)
+	if !bare {
+		cmd, args = os.Args[1], os.Args[2:]
+	}
+	useSavedInvite()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -79,10 +113,16 @@ func main() {
 		})
 		invalidIf(cfg.Validate())
 		invalidIf(out.resolve())
+		if bare && os.Getenv(nodeclient.InviteEnv) == "" {
+			if invite := askInvite(stdin, os.Stderr, out.cat); invite != "" {
+				os.Setenv(nodeclient.InviteEnv, invite)
+				rememberInvite(stdin, os.Stderr, out.cat, invite)
+			}
+		}
 		plan, err := cfg.Plan(ctx)
 		invalidIf(err)
 		if plan.Loads() > 0 {
-			confirm(out.cat, plan.Notice(), yes)
+			confirm(stdin, out.cat, plan.Notice(), yes)
 		}
 		started := time.Now()
 		checks, err := runner.Check(ctx, plan, buildVersion())
@@ -102,7 +142,7 @@ func main() {
 		})
 		invalidIf(cfg.Validate())
 		invalidIf(out.resolve())
-		confirm(out.cat, cfg.Notice(), yes)
+		confirm(stdin, out.cat, cfg.Notice(), yes)
 		started := time.Now()
 		check, err := capacity.Run(ctx, cfg, buildVersion())
 		if err != nil {
@@ -128,7 +168,7 @@ func main() {
 		plan, err := cfg.Plan(ctx)
 		invalidIf(err)
 		if plan.Runs() > 0 {
-			confirm(out.cat, plan.Notice(), yes)
+			confirm(stdin, out.cat, plan.Notice(), yes)
 		}
 		started := time.Now()
 		checks, err := runner.Ports(ctx, plan, buildVersion(), portsProgress(out.cat))
@@ -183,6 +223,26 @@ func main() {
 		if err := w.Close(); err != nil {
 			log.Fatal(err)
 		}
+	case "forget":
+		var out output
+		parse(cmd, args, func(fs *flag.FlagSet) {
+			fs.StringVar(&out.lang, "lang", "", "message language: "+strings.Join(i18n.Supported, " or "))
+		})
+		out.format = "text"
+		invalidIf(out.resolve())
+		path, err := nodeclient.SavedInvitePath()
+		if err != nil {
+			log.Fatal(err)
+		}
+		had, err := nodeclient.ForgetInvite(path)
+		if err != nil {
+			log.Fatal(err)
+		}
+		key := "forget.none"
+		if had {
+			key = "forget.done"
+		}
+		fmt.Fprintln(os.Stderr, out.cat.Text(key, nil))
 	case "serve":
 		var cfg node.Config
 		parse(cmd, args, cfg.RegisterFlags)
@@ -203,7 +263,7 @@ func main() {
 		fmt.Fprint(os.Stdout, usage)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", cmd, usage)
-		os.Exit(2)
+		exit(2)
 	}
 }
 
@@ -221,7 +281,7 @@ func parseArgs(name string, args []string, max int, register func(*flag.FlagSet)
 	if fs.NArg() > max {
 		fmt.Fprintf(os.Stderr, "unexpected argument %q\n", fs.Arg(max))
 		fs.Usage()
-		os.Exit(2)
+		exit(2)
 	}
 	return fs.Args()
 }
@@ -236,7 +296,7 @@ func loadSaved(cat *i18n.Catalog, dir string, files []string) result.Run {
 		var err error
 		if file, err = store.Latest(dir); errors.Is(err, store.ErrNone) {
 			fmt.Fprintln(os.Stderr, cat.Text("report.none", map[string]any{"dir": dir}))
-			os.Exit(1)
+			exit(1)
 		} else if err != nil {
 			log.Fatal(err)
 		}
@@ -271,9 +331,9 @@ func listSaved(cat *i18n.Catalog, dir string) {
 
 // confirm runs the stress-check prompt on stderr, keeping stdout for the result,
 // and exits 2 unless the user agrees.
-func confirm(cat *i18n.Catalog, notice result.Message, yes bool) {
+func confirm(stdin *bufio.Reader, cat *i18n.Catalog, notice result.Message, yes bool) {
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
-	err := runner.Confirm(os.Stdin, os.Stderr, interactive, yes, report.Message(cat, notice), cat.Text("confirm.prompt", nil))
+	err := runner.Confirm(stdin, os.Stderr, interactive, yes, report.Message(cat, notice), cat.Text("confirm.prompt", nil))
 	switch {
 	case err == nil:
 		return
@@ -282,7 +342,7 @@ func confirm(cat *i18n.Catalog, notice result.Message, yes bool) {
 	default:
 		fmt.Fprintln(os.Stderr, cat.Text("confirm.declined", nil))
 	}
-	os.Exit(2)
+	exit(2)
 }
 
 // portsProgress writes a line to stderr every 10 seconds of each scan.
@@ -309,7 +369,7 @@ func portsProgress(cat *i18n.Catalog) func(string, ports.Progress) {
 func invalidIf(err error) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "invalid configuration: %v\n", err)
-		os.Exit(2)
+		exit(2)
 	}
 }
 
@@ -319,12 +379,52 @@ type output struct {
 	lang   string
 	detail bool
 	noSave bool
+	failOn string
+	fail   map[result.Status]bool
 	cat    *i18n.Catalog
 }
 
-// registerSave adds the flag of the commands that produce a result.
+// registerSave adds the flags of the commands that produce a result.
 func (o *output) registerSave(fs *flag.FlagSet) {
 	fs.BoolVar(&o.noSave, "no-save", false, "do not keep the result among this host's saved results")
+	fs.StringVar(&o.failOn, "fail-on", "", "exit with status 3 when a check or a use ends in one of these statuses, comma-separated: WARN, FAIL, INVALID")
+}
+
+// failStatuses reads a -fail-on value. Only statuses that judge a completed
+// measurement may be named: ERROR already has an exit status of its own.
+func failStatuses(s string) (map[result.Status]bool, error) {
+	set := map[result.Status]bool{}
+	for _, name := range strings.Split(s, ",") {
+		switch st := result.Status(strings.ToUpper(strings.TrimSpace(name))); st {
+		case "":
+		case result.Warn, result.Fail, result.Invalid:
+			set[st] = true
+		default:
+			return nil, fmt.Errorf("-fail-on takes WARN, FAIL and INVALID, got %q", name)
+		}
+	}
+	return set, nil
+}
+
+// exitCode is run's own status, or 3 when it completed and a check or a use
+// under some condition ended in a status of fail.
+func exitCode(run result.Run, fail map[result.Status]bool) int {
+	if code := run.ExitCode(); code != 0 {
+		return code
+	}
+	for _, c := range run.Checks {
+		if fail[c.Status] {
+			return 3
+		}
+	}
+	for _, u := range run.Uses {
+		for _, c := range u.Conditions {
+			if fail[c.Status] {
+				return 3
+			}
+		}
+	}
+	return 0
 }
 
 // deliver wraps checks into a run, writes it to stdout, keeps it unless told not
@@ -337,7 +437,7 @@ func (o *output) deliver(ctx context.Context, stop context.CancelFunc, started t
 	}
 	o.keep(run)
 	stop()
-	os.Exit(run.ExitCode())
+	exit(exitCode(run, o.fail))
 }
 
 // keep saves run among this host's results and says on stderr where. Failing to
@@ -372,15 +472,19 @@ func (o *output) resolve() error {
 	if o.detail && o.format != "text" {
 		return errors.New("-detail applies to -format text: json always holds every metric")
 	}
+	var err error
+	if o.fail, err = failStatuses(o.failOn); err != nil {
+		return err
+	}
 	lang, ok := i18n.Normalize(o.lang)
 	if o.lang == "" {
 		lang = i18n.Detect(os.Getenv, i18n.SystemLanguage)
 	} else if !ok {
 		return fmt.Errorf("lang must be %s, got %q", strings.Join(i18n.Supported, " or "), o.lang)
 	}
-	cat, err := i18n.Load(lang)
-	if err != nil {
-		return err
+	cat, lerr := i18n.Load(lang)
+	if lerr != nil {
+		return lerr
 	}
 	o.cat = cat
 	return nil

@@ -77,7 +77,14 @@ ulimit -n 20480
 
 ```bash
 ./bin/connverifier check -node @alice.invite
+./bin/connverifier                 # 在终端里：同一个检查
 ```
+
+在终端里不带任何命令，`connverifier` 就跑 `check`。手头没有邀请串时（`CONNVERIFIER_NODE` 没设、也没有记住的），
+它请你粘贴一段，并问要不要记住——记在一个只有你能读的文件里，`connverifier forget` 删掉它。各个命令都一样：
+`-node` 与环境变量排在记住的邀请串之前。
+
+`check -detail` 的节选：
 
 ```
 UDP 往返时延与丢包：注意（WARN）
@@ -176,10 +183,10 @@ TCP 长连接容量：注意（WARN）
 `-format json` 与 `-o 文件` 得到一份文件。时间和各项测得的值都保留。
 
 全部走旗标。`check`：`-node`、`-only`（全部）、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
-`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-detail`、`-no-save`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
+`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
-`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
-`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
+`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
+`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
@@ -201,9 +208,10 @@ TCP 长连接容量：注意（WARN）
 - **端口检查只说通不通。** 端口要么到得了要么到不了，各端口的时延、丢包和限速都不测。被节点那一侧拦掉的端口（没放行的云防火墙）
   和被路上拦掉的看起来一样；按内容过滤的设备对真实应用的处理也可能和对探测不同。
 - **JSON 的 schema 还是 `v0`。** 不同构建之间仍可能变；要解析就固定一个构建，别解析文本。
-- **退出码不评判网络质量。** 0 表示跑完了，不管各项状态如何；1 表示有检查没拿到有效
+- **退出码默认不评判网络质量。** 0 表示跑完了，不管各项状态如何；1 表示有检查没拿到有效
   测量（状态 `ERROR`，比如节点连不上），或工具自己出错；2 表示什么都没跑：参数不对，或
-  没有确认。要按网络质量设门禁，读 JSON。
+  没有确认。加 `-fail-on WARN,FAIL,INVALID`（三个里任选），跑完的运行里只要有一项检查或一条用途结论
+  落在点到的状态上，就退出 3。
 - **悄悄的掉线要靠心跳发现。** 关闭和重置一到就能看见，但被 NAT 悄悄遗忘的连接要等心跳
   没有回应才发现，这类掉线的存活时长是上界。
 - **本机上限会框住结果。** 一条连接占一个文件描述符；单个源地址对同一个目标只有约 28000 个

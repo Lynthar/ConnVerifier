@@ -476,5 +476,14 @@
   "report.list.line": "{file} · {time} · {statuses}",
   "report.list.line.node": "{file} · {time} · node {node} · {statuses}",
   "report.list.status": "{status}: {count}",
-  "report.list.unreadable": "{file}: cannot be read ({error})"
+  "report.list.unreadable": "{file}: cannot be read ({error})",
+  "invite.ask": "There is no invite to a node yet. Bandwidth, delay and the uses need a node.\nPaste an invite and press Enter; press Enter alone to check only the default gateway and DNS: ",
+  "invite.invalid": "That is not an invite. Paste it again, or press Enter to go on without: ",
+  "invite.none": "Going on without a node.",
+  "invite.remember": "Remember this invite for next time? [Y/n] ",
+  "invite.saved": "Remembered, in {path} (only you can read it). To drop it, run connverifier forget.",
+  "invite.not_saved": "The invite could not be saved: {error}",
+  "forget.done": "The remembered invite is gone.",
+  "forget.none": "No invite was remembered.",
+  "pause.enter": "Press Enter to close this window."
 }
