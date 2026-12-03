@@ -141,7 +141,7 @@ while True:
 // checks by ID and family, and the exit status.
 func (l *portsLab) scan(args ...string) (map[string]result.Check, int) {
 	l.t.Helper()
-	cmd := exec.Command("ip", append([]string{"netns", "exec", pClientNS, bin, "ports", "-format", "json", "-yes"}, args...)...)
+	cmd := exec.Command("ip", append([]string{"netns", "exec", pClientNS, bin, "ports", "-format", "json", "-yes", "-no-save"}, args...)...)
 	cmd.Env = append(os.Environ(), "CONNVERIFIER_NODE="+l.invite)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

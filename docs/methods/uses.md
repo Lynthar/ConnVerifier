@@ -122,7 +122,23 @@ use and condition, every quantity with its value, both lines and the metrics rea
 ## 9. Verification
 
 The lines and the status rules are each a table test, row for row with the tables
-here. No run on a controlled link yet.
+here. On a controlled path between network namespaces, as for
+[udp-baseline](udp-baseline.md#9-verification):
+
+| Case | Injected | Expected |
+|---|---|---|
+| U1 | 200 Mbit/s each way, 20 ms of round trip, a short flow-queued queue | Every use `PASS` idle; a call and a game not `FAIL` loaded |
+| U2 | U1 with 0.75% loss each way, over 100 s of probes | A call and a game `WARN` |
+| U3 | U1 with 3% loss each way | A call and a game `FAIL` |
+| U4 | An uplink of 20 Mbit/s with half a second of queue | A call and a game `PASS` idle, `FAIL` loaded, read from the TCP load's upload phase |
+| U5 | A downlink of 50 Mbit/s, then of 5 | A large download `WARN`, then `FAIL` |
+| U6 | No invite | No uses, and the note that nothing was measured against a node |
+| U7 | 50 ms of delay each way, then 125 | A call and a game `WARN` on the round trip alone, then `FAIL` |
+
+Last run 2026-12-04 (Linux 6.8, arm64), all passed. U1 read 190 Mbit/s and a
+round trip p95 of 27 ms; U2 a loss of 1.54% and U3 of 5.9%; U4 a loaded round trip
+p95 of 528 ms, 508 ms above the idle minimum; U5 47.2 and 4.56 Mbit/s; U7 round
+trips of 108 and 258 ms, every other quantity within its good line.
 
 ## Status rules
 

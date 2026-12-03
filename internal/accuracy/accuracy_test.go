@@ -201,7 +201,7 @@ var nodeChecks = []string{baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICI
 func (l *lab) run(args []string, prefix ...string) (result.Run, int) {
 	l.t.Helper()
 	args = append(append(append(append(prefix, "ip", "netns", "exec", clientNS), l.clientAs...),
-		bin, "check", "-format", "json", "-yes", "-only", strings.Join(nodeChecks, ",")), args...)
+		bin, "check", "-format", "json", "-yes", "-no-save", "-only", strings.Join(nodeChecks, ",")), args...)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = append(os.Environ(), "CONNVERIFIER_NODE="+l.invite)
 	var stdout, stderr bytes.Buffer
