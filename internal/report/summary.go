@@ -19,7 +19,7 @@ var zone = time.Local
 func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 	var b strings.Builder
 	head := cat.Text("summary.header", map[string]any{
-		"time": r.Started.In(zone).Format("2006-01-02 15:04"), "elapsed": formatMs(float64(r.ElapsedMs)),
+		"time": r.Started.In(zone).Format("2006-01-02 15:04"), "elapsed": took(cat, r.ElapsedMs),
 	})
 	if label := nodeLabel(r.Checks, ""); label != "" {
 		head += cat.Text("summary.header.node", map[string]any{"label": label})
@@ -76,24 +76,35 @@ func pathHeading(cat *i18n.Catalog, checks []result.Check, u result.Use) string 
 	return cat.Text("summary.path", map[string]any{"family": familyText(u.Family), "label": label})
 }
 
-// useLine is a use's answer under its first condition, then under each further
-// one, named.
+// useLine is a use's answer on an idle line, then a line of its own for each
+// further condition, named by what fills the line.
 func useLine(cat *i18n.Catalog, u result.Use) string {
-	var text string
+	var lines []string
 	for i, c := range u.Conditions {
 		if i == 0 {
-			text = verdictText(cat, c)
+			lines = append(lines, cat.Text("summary.use", map[string]any{"use": cat.Text("use."+u.ID, nil), "verdict": verdictText(cat, c)}))
 			continue
 		}
-		text = cat.Text("summary.use.also", map[string]any{
-			"so_far": text, "condition": cat.Text("condition."+c.ID, nil), "verdict": verdictText(cat, c),
-		})
+		lines = append(lines, cat.Text("summary.use.also", map[string]any{"condition": scenario(cat, c), "verdict": verdictText(cat, c)}))
 	}
-	return cat.Text("summary.use", map[string]any{"use": cat.Text("use."+u.ID, nil), "verdict": text})
+	return strings.Join(lines, "\n")
+}
+
+// scenario names a condition as what happens on the line. A loaded one is named
+// by the phase that decided it; when every phase was good, by any load.
+func scenario(cat *i18n.Catalog, c result.Condition) string {
+	if c.ID != "loaded" {
+		return cat.Text("condition."+c.ID, nil)
+	}
+	if key := "summary.scenario." + c.Phase; c.Status != result.Pass && cat.Has(key) {
+		return cat.Text(key, nil)
+	}
+	return cat.Text("summary.scenario.any", nil)
 }
 
 // verdictText is a condition's status and the quantities that decided it: the
 // failing ones, the ones between the lines, or the ones that could not be told.
+// A good answer shows its loss and round trip, or its only quantity.
 func verdictText(cat *i18n.Catalog, c result.Condition) string {
 	status := cat.Text("use.status."+string(c.Status), nil)
 	var why []string
@@ -103,7 +114,7 @@ func verdictText(cat *i18n.Catalog, c result.Condition) string {
 		case result.Invalid:
 			decides = x.Status == result.Invalid || x.Status == result.Skip
 		case result.Pass:
-			decides = len(c.Components) == 1 // a single quantity is the answer: show it
+			decides = len(c.Components) == 1 || x.ID == "loss" || x.ID == "round_trip"
 		case result.Skip:
 			decides = false
 		}
@@ -114,13 +125,7 @@ func verdictText(cat *i18n.Catalog, c result.Condition) string {
 	if len(why) == 0 {
 		return status
 	}
-	text := strings.Join(why, cat.Text("summary.join", nil))
-	if c.Check != "" {
-		text = cat.Text("summary.loaded.source", map[string]any{
-			"check": cat.Text("check."+c.Check+".short", nil), "phase": cat.Text("phase."+c.Phase, nil), "why": text,
-		})
-	}
-	return cat.Text("summary.verdict", map[string]any{"status": status, "why": text})
+	return cat.Text("summary.verdict", map[string]any{"status": status, "why": strings.Join(why, cat.Text("summary.join", nil))})
 }
 
 func componentText(cat *i18n.Catalog, x result.Component) string {
@@ -168,11 +173,8 @@ var placeholder = regexp.MustCompile(`\{[a-z0-9_.]+\}`)
 // the catalog's headline for it, whose placeholders are the check's metric IDs.
 // A check without a measurement gives its reason instead, once per reason.
 func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool) string {
-	params := map[string]any{}
-	for name, v := range c.Params {
-		params[name] = paramText(cat, name, v)
-	}
-	name := cat.Text("check."+c.ID+".short", params)
+	params := checkParams(cat, c)
+	name := checkName(cat, c.ID, params)
 	if f := familyText(c.Path.Family); f != "" {
 		name = cat.Text("summary.check.family", map[string]any{"name": name, "family": f})
 	}
@@ -184,6 +186,9 @@ func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool) string {
 			params[m.ID] = shortValue(cat, m)
 		}
 		detail = placeholder.ReplaceAllString(cat.Text("summary.headline."+c.ID, params), cat.Text("summary.na", nil))
+		if why := firstWhy(cat, c); why != "" {
+			detail = cat.Text("summary.check.why", map[string]any{"detail": detail, "why": why})
+		}
 	case c.Error != nil:
 		detail = Message(cat, *c.Error)
 	case len(c.Warnings) > 0:
@@ -192,11 +197,56 @@ func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool) string {
 	if detail == "" || said[detail] {
 		return cat.Text("summary.check.bare", p)
 	}
-	if c.Status != result.Pass && c.Status != result.Warn {
-		said[detail] = true
-	}
 	p["detail"] = detail
-	return cat.Text("summary.check", p)
+	if c.Status == result.Pass || c.Status == result.Warn {
+		return cat.Text("summary.check", p)
+	}
+	said[detail] = true
+	return cat.Text("summary.check.reason", p) // a reason is a sentence of its own
+}
+
+// took is how long a run took as people say it: whole seconds, and minutes from one.
+func took(cat *i18n.Catalog, ms int64) string {
+	s := (ms + 500) / 1000
+	if s < 60 {
+		return cat.Text("summary.took.s", map[string]any{"s": s})
+	}
+	return cat.Text("summary.took.min", map[string]any{"min": s / 60, "s": s % 60})
+}
+
+// firstWhy is, for a check that warned, its first inference the catalog has a
+// plain short form of; a phase it names is said as when it happened.
+func firstWhy(cat *i18n.Catalog, c result.Check) string {
+	if c.Status != result.Warn {
+		return ""
+	}
+	for _, m := range c.Inferences {
+		key := "summary.why." + m.Key
+		if !cat.Has(key) {
+			continue
+		}
+		p := map[string]any{}
+		if phase, ok := m.Params["phase"].(string); ok {
+			p["while"] = cat.Text("summary.while."+phase, nil)
+		}
+		return cat.Text(key, p)
+	}
+	return ""
+}
+
+// checkParams are a check's parameters as text, for its name and headline.
+func checkParams(cat *i18n.Catalog, c result.Check) map[string]any {
+	params := map[string]any{}
+	for name, v := range c.Params {
+		params[name] = paramText(cat, name, v)
+	}
+	return params
+}
+
+// checkName is a check's short name. A parameter it names but the check lacks is
+// left out: a skipped DNS check has no resolver, and reads "DNS resolver".
+func checkName(cat *i18n.Catalog, id string, params map[string]any) string {
+	return strings.TrimSpace(placeholder.ReplaceAllString(cat.Text("check."+id+".short", params), ""))
 }
 
 // summaryNotes are what a reader must know to read the lines above rightly: how
@@ -214,7 +264,7 @@ func summaryNotes(cat *i18n.Catalog, r result.Run) []string {
 		}
 		for _, m := range c.Warnings {
 			notes = append(notes, cat.Text("summary.note.warning", map[string]any{
-				"name": cat.Text("check."+c.ID+".short", nil), "message": Message(cat, m),
+				"name": checkName(cat, c.ID, checkParams(cat, c)), "message": Message(cat, m),
 			}))
 		}
 	}

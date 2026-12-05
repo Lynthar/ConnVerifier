@@ -49,7 +49,9 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	check := envelope(all)
 	check.Host = &result.Host{Interfaces: []result.Interface{{Family: "ipv4", Route: result.RouteNode, Kind: "wifi"}}}
 
-	bare := goldenChecks(t, "gateway")
+	bare := append(goldenChecks(t, "gateway"), goldenChecks(t, "dns")...)
+	bare = append(bare, result.Check{ID: "dns", Status: result.Skip, Path: result.Path{Family: "ipv6"},
+		Warnings: []result.Message{{Key: "dns.skip.no_resolver", Params: map[string]any{"family": "ipv6"}}}})
 	for _, id := range []string{"udp-baseline", "tcp-baseline", "tcp-load", "quic-load"} {
 		bare = append(bare, result.Check{ID: id, Status: result.Skip, Warnings: []result.Message{{Key: "check.no_invite"}}})
 	}
@@ -78,6 +80,42 @@ func TestSummaryGolden(t *testing.T) {
 			}
 			compare(t, "summary-"+name+"."+lang+".txt", got.Bytes())
 			noRawText(t, name+" "+lang, got.String())
+		}
+	}
+}
+
+// A good answer shows its loss and round trip; a loaded one is named by the phase
+// that decided it, or by any load when every phase was good.
+func TestUseLine(t *testing.T) {
+	cat, err := i18n.Load("zh-CN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	part := func(id string, st result.Status, unit string, v float64) result.Component {
+		return result.Component{ID: id, Status: st, Unit: unit, Value: &v}
+	}
+	idle := result.Condition{ID: "idle", Status: result.Pass, Components: []result.Component{
+		part("loss", result.Pass, result.UnitPercent, 0), part("round_trip", result.Pass, result.UnitMs, 20),
+		part("excess_delay", result.Pass, result.UnitMs, 3), part("bandwidth.download", result.Pass, result.UnitMbps, 300),
+	}}
+	loaded := func(st result.Status, rtt float64) result.Condition {
+		return result.Condition{ID: "loaded", Status: st, Check: "tcp-load", Phase: "upload", Components: []result.Component{
+			part("loss", result.Pass, result.UnitPercent, 0), part("round_trip", st, result.UnitMs, rtt),
+		}}
+	}
+	for _, tc := range []struct {
+		name   string
+		loaded result.Condition
+		want   string
+	}{
+		{"loaded fails in the upload phase", loaded(result.Fail, 300),
+			"  视频会议：行（丢包 0%，往返 p95 20 ms）\n    有人同时上传时：不行（往返 p95 300 ms）"},
+		{"loaded good in every phase", loaded(result.Pass, 25),
+			"  视频会议：行（丢包 0%，往返 p95 20 ms）\n    有人同时上传或下载时：行（丢包 0%，往返 p95 25 ms）"},
+	} {
+		u := result.Use{ID: "video_call", Conditions: []result.Condition{idle, tc.loaded}}
+		if got := useLine(cat, u); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
 		}
 	}
 }

@@ -59,7 +59,8 @@ func loadsApart(tcp *result.Check, checks []result.Check) (result.Message, bool)
 			if t == nil || u == nil || t.Value == nil || u.Value == nil {
 				return result.Message{}, false
 			}
-			differ = differ || *u.Value*apart < *t.Value || *u.Value > *t.Value*apart
+			// The smaller side must be exact: a lower bound may be a load cut short.
+			differ = differ || (*u.Value*apart < *t.Value && !u.AtLeast) || (*u.Value > *t.Value*apart && !t.AtLeast)
 		}
 		if !differ {
 			return result.Message{}, false

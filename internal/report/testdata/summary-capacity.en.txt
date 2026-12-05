@@ -1,4 +1,4 @@
-ConnVerifier · 2026-01-02 03:04 · took 4.2 min · node tokyo-test
+ConnVerifier · 2026-01-02 03:04 · took 4 min 12 s · node tokyo-test
 
 Checks
   TCP long-lived connections (IPv4): attention, established: 73, dropped: 31

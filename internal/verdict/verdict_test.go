@@ -316,6 +316,17 @@ func TestNotes(t *testing.T) {
 			cs[1].Node = &result.NodeReport{TCPCongestion: "bbr"}
 			return cs
 		}, []string{"note.loads_apart.cc", "note.this_node"}},
+		{"QUIC under half of TCP but only a lower bound: no gap shown", func() []result.Check {
+			ms := good("ipv4")
+			ms[load.QUICID]["upload.goodput"] = 40
+			cs := build("ipv4", ms)
+			for i := range cs[2].Metrics {
+				if cs[2].Metrics[i].ID == "upload.goodput" {
+					cs[2].Metrics[i].AtLeast, cs[2].Metrics[i].Unit = true, result.UnitMbps
+				}
+			}
+			return cs
+		}, []string{"note.lower_bound", "note.this_node"}},
 		{"a goodput that is a lower bound", func() []result.Check {
 			cs := build("ipv4", good("ipv4"))
 			cs[1].Metrics = append(cs[1].Metrics, result.Metric{ID: "bidirectional.goodput.download", Unit: result.UnitMbps, Value: new(float64), AtLeast: true})

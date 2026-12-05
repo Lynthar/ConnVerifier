@@ -154,27 +154,30 @@ stops, the result goes to stdout: a summary in plain words, every metric with
 `-detail`, or JSON with `-format json`. The summary of a `check`:
 
 ```
-ConnVerifier · 2026-01-02 03:04 · took 4.2 min · node example
+ConnVerifier · 2026-01-02 03:04 · took 4 min 12 s · node example
 
 IPv4, to node example
-  Video call: marginal (loss 2.1%); with the line loaded: marginal (download phase of the TCP load, round trip p95 190 ms, delay 160 ms above the minimum)
-  Online game: does not work (loss 2.1%); with the line loaded: does not work (download phase of the TCP load, round trip p95 190 ms, delay 160 ms above the minimum)
+  Video call: marginal (loss 2.1%)
+    While someone downloads: marginal (round trip p95 190 ms, delay 160 ms above the minimum)
+  Online game: does not work (loss 2.1%)
+    While someone downloads: does not work (round trip p95 190 ms, delay 160 ms above the minimum)
   Large download: marginal (down 93.5 Mbit/s)
 
 Checks
   Default gateway (IPv4): attention, round trip 1.61 ms, loss 4%
   UDP round trip and loss (IPv4): attention, round trip 34 ms, loss 2.1%
-  TCP load (IPv4): attention, down 93.5 Mbit/s, up ≥ 19.9 Mbit/s
+  TCP load (IPv4): attention, down 93.5 Mbit/s, up ≥ 19.9 Mbit/s; other traffic on this computer while uploading
   ...
 
 To keep in mind
   - Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.
-  - The uses hold for the path to this node only: ...
+  - These answers hold for the path to this node only: ...
 ```
 
 For each address family a `check` against a node says whether a video call, an online
 game and a large download would work over the path to that node — the first two with
-the line idle and with it loaded — and which quantity decided. The round trip to the
+the line idle and with it loaded — and which quantities decided: a good answer shows its loss and round trip, and an answer
+under load names the phase that decided it as what someone else on the line was doing. The round trip to the
 node is one of the quantities, so a distant node fails it by its distance alone
 ([the lines and where they come from](docs/methods/uses.md)).
 

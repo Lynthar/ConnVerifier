@@ -115,8 +115,7 @@ func (cfg Config) Validate() error {
 func (cfg Config) Notice(checks int) result.Message {
 	n := int64(checks * directions())
 	gbit := min(cfg.dirMB, int64(125*cfg.phaseTime.Seconds())) // 1 Gbit/s is 125 MB/s
-	return result.Message{Key: "load.notice", Params: map[string]any{"mb": n * cfg.dirMB, "direction_mb": cfg.dirMB,
-		"directions": n, "time_s": cfg.phaseTime.Seconds(), "gbit_mb": n * gbit}}
+	return result.Message{Key: "load.notice", Params: map[string]any{"mb": n * cfg.dirMB, "gbit_mb": n * gbit}}
 }
 
 // directions counts the directions of all phases: both at once is two.

@@ -1,13 +1,16 @@
-ConnVerifier · 2026-01-02 03:04 · took 4.2 min
+ConnVerifier · 2026-01-02 03:04 · took 4 min 12 s
 This run was interrupted; what follows was measured before that.
 
 Checks
   Default gateway (IPv4): attention, round trip 1.61 ms, loss 4%
   Default gateway (IPv6): pass, round trip 1.91 ms, loss 0%
-  UDP round trip and loss: skipped, Not run: no invite was given (-node, -node @FILE or CONNVERIFIER_NODE), and this check needs a node.
+  DNS resolver 1 (IPv4): pass, round trip 3.62 ms, answered: 20 of 20
+  DNS resolver 2 (IPv6): attention, round trip 4.62 ms, answered: 18 of 20
+  DNS resolver (IPv6): skipped. This host has no IPv6 resolver configured.
+  UDP round trip and loss: skipped. Not run: this check needs a node, and no invite was given.
   TCP round trip: skipped
   TCP load: skipped
   QUIC load: skipped
 
 To keep in mind
-  - Nothing in this run was measured against a node: only the hop to the default gateway and the DNS resolvers. Bandwidth, delay and the uses need a node: give its invite with -node.
+  - Nothing in this run was measured against a node: only the hop to the default gateway and the DNS resolvers. Bandwidth, delay, and how calls, games and downloads will fare need a node: run again and paste its invite, or give it with -node.
