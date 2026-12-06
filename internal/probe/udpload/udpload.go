@@ -36,6 +36,7 @@ const (
 
 const (
 	setupWait     = 3 * time.Second // from the Setup Request to the Activation Response
+	retryWait     = 3 * time.Second // after no answer, before asking again: the node holds a test this long
 	quiet         = 3 * time.Second // nothing from the node for this long ends a test
 	feedbackWait  = time.Second     // a sender without feedback for this long sends nothing
 	defaultPause  = 2 * time.Second // between the two directions
@@ -53,6 +54,7 @@ type Config struct {
 	p         udpstp.Params
 	pause     time.Duration
 	setupWait time.Duration
+	retryWait time.Duration
 	quiet     time.Duration
 	slipLimit time.Duration
 	cpuMax    float64
@@ -60,6 +62,7 @@ type Config struct {
 	dialUDP   func(ctx context.Context, local netip.AddrPort, address string) (net.Conn, error)
 	link      func(ctx context.Context, addr string) traffic.Reader
 	drops     func() (uint64, bool)
+	sendErrs  func() (uint64, bool)
 }
 
 // Use takes the settings the check command's checks share: the most traffic one
@@ -102,7 +105,7 @@ func (cfg Config) want() protocol.Limits {
 	if pause <= 0 {
 		pause = defaultPause
 	}
-	stage := 2*(setupWait+p.Duration+p.SubInt/2+quiet) + pause
+	stage := 2*(2*setupWait+retryWait+p.Duration+p.SubInt/2+quiet) + pause
 	return protocol.Limits{
 		Connections: 1, DialRate: 1, IdleTimeoutS: 60, LoadConnections: 1,
 		DurationS: int((stage + sessionMargin + time.Second - 1) / time.Second),
@@ -150,11 +153,17 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, e
 	if cfg.setupWait <= 0 {
 		cfg.setupWait = setupWait
 	}
+	if cfg.retryWait <= 0 {
+		cfg.retryWait = retryWait
+	}
 	if cfg.quiet <= 0 {
 		cfg.quiet = quiet
 	}
 	if cfg.drops == nil {
 		cfg.drops = netenv.UDPDrops
+	}
+	if cfg.sendErrs == nil {
+		cfg.sendErrs = netenv.UDPSendErrors
 	}
 	real := cfg.dial == nil
 	dial := cfg.dial
@@ -172,7 +181,7 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, e
 			if err != nil {
 				return nil, err
 			}
-			c.SetReadBuffer(recvBuffer)
+			netx.SetReadBuffer(c, recvBuffer)
 			return c, nil
 		}
 	}
@@ -262,7 +271,9 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, e
 	c.Node.LoadEnd = nodeclient.EndLoad(end)
 	if end != nil && end.Load != nil {
 		c.Node.Traffic = &result.Traffic{SentBytes: end.Load.Sent, ReceivedBytes: end.Load.Received, LagTicks: end.Load.LagTicks, LagOver: end.Load.LagOver}
-		for i := range end.Load.UDP { // a test the node never activated left no record
+		// A test the node never activated left no record; one whose activation answer
+		// was lost left one before the retry's, so a direction's last is its own.
+		for i := len(end.Load.UDP) - 1; i >= 0; i-- {
 			t := &end.Load.UDP[i]
 			for j := range sides {
 				if sides[j].upstream == t.Upstream && sides[j].node == nil && sides[j].fail == "" && !sides[j].notRun {
@@ -329,6 +340,7 @@ type side struct {
 	rttMin      uint32
 	statusLost  uint32
 	sender      udpstp.SenderStats // an upstream test's
+	retried     bool               // the first setup or activation got no answer
 	ended       string
 	recvBuf     int
 	recvBufOK   bool
@@ -367,9 +379,26 @@ func (r *run) auth() protocol.UDPSTPAuth {
 	return protocol.UDPSTPAuth{Mode: protocol.UDPSTPAuthStatus, UnixTime: r.unix(), KeyID: r.keyID}
 }
 
-// test runs one direction: setup, activation, the test, and what this host did
-// meanwhile.
-func (r *run) test(ctx context.Context, upstream bool) (s side) {
+// test runs one direction, asking once more, from a new socket, when the setup or
+// the activation got no answer: a lost control packet says nothing about the path.
+// The second try waits until the node has let the first one go.
+func (r *run) test(ctx context.Context, upstream bool) side {
+	s := r.attempt(ctx, upstream)
+	if s.fail != failSetup && s.fail != failActivation {
+		return s
+	}
+	pause(ctx, r.cfg.retryWait)
+	if ctx.Err() != nil {
+		return s
+	}
+	s = r.attempt(ctx, upstream)
+	s.retried = true
+	return s
+}
+
+// attempt runs one direction once: setup, activation, the test, and what this host
+// did meanwhile.
+func (r *run) attempt(ctx context.Context, upstream bool) (s side) {
 	s = side{upstream: upstream, p: r.cfg.params(), rttMin: protocol.UDPSTPNoDelay}
 	conn, err := r.dialUDP(ctx, netip.AddrPortFrom(r.local, 0), r.addr)
 	if err != nil {
@@ -453,6 +482,7 @@ func (r *run) test(ctx context.Context, upstream bool) (s side) {
 	lag := netenv.StartLag(lagPeriod, r.cfg.slipLimit)
 	cpu0, cpuOK := netenv.ProcessCPU()
 	drops0, dropsOK := r.cfg.drops()
+	sendErrs0, sendOK := r.cfg.sendErrs()
 	before := traffic.Take(r.link, r.own)
 	began := time.Now()
 	if upstream {
@@ -464,6 +494,9 @@ func (r *run) test(ctx context.Context, upstream bool) (s side) {
 	s.other, s.own, _, s.trafficOK = traffic.Window(before, after, 0)
 	if drops1, ok := r.cfg.drops(); ok && dropsOK && drops1 >= drops0 && !upstream {
 		s.drops, s.dropsOK = drops1-drops0, true
+	}
+	if n, ok := r.cfg.sendErrs(); ok && sendOK && n >= sendErrs0 && upstream {
+		s.sender.Refused = max(s.sender.Refused, n-sendErrs0) // a refusal the sender saw is in the count too
 	}
 	if cpu1, ok := netenv.ProcessCPU(); ok && cpuOK {
 		if wall := time.Since(began).Seconds() * float64(runtime.GOMAXPROCS(0)); wall > 0 {

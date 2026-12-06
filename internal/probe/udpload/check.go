@@ -36,6 +36,9 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 	for _, s := range sides {
 		dir := s.name()
 		lagOver += s.lagOver
+		if s.retried {
+			c.Warnings = append(c.Warnings, result.Message{Key: "udp_load.note.retried", Params: map[string]any{"phase": dir}})
+		}
 		fail := func(key string, params map[string]any) {
 			params["phase"] = dir
 			m := result.Message{Key: key, Params: params}

@@ -110,8 +110,10 @@ type speedTest struct {
 	stopped  time.Time // when it began to stop
 	spent    bool
 	received uint64
-	drops    uint64
+	drops    uint64 // the host's receive drops when an upstream test began
 	dropsOK  bool
+	sendErrs uint64 // the host's UDP send errors when a downstream test began
+	sendOK   bool
 	ended    string
 }
 
@@ -292,6 +294,7 @@ func (t *speedTest) activate(b []byte, at time.Time) {
 			load.sent.Add(uint64(g))
 			return g
 		})
+		t.sendErrs, t.sendOK = netenv.UDPSendErrors()
 	}
 	t.active, t.start, t.heard = true, at, at
 	out := reply.Marshal(t.keys.Server)
@@ -497,6 +500,9 @@ func (t *speedTest) close() {
 	default:
 		s := t.sender.Stats()
 		r.Offered, r.Sent, r.Refused, r.Late = s.Offered, s.Sent, s.Refused, s.Late
+		if after, ok := netenv.UDPSendErrors(); ok && t.sendOK && after >= t.sendErrs {
+			r.Refused = max(r.Refused, after-t.sendErrs) // a refusal the sender saw is in the count too
+		}
 		if s.Spent && r.Ended == "" {
 			r.Ended = protocol.UDPEndedBudget
 		}

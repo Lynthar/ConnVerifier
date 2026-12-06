@@ -263,8 +263,8 @@ mapping and quietly turn every result into "the NAT is fine".
 - **UDP capacity is one flow to one node.** `udp-load` sends a single flow of
   packets of at most 1250 bytes; above about 1 Gbit/s either end may be what
   gives out, and the value is then a lower bound. Its values have been checked
-  on controlled paths up to 1 Gbit/s, beside the reference implementation, not
-  yet on real ones. `quic-load`'s goodput is QUIC's own congestion
+  on controlled paths up to 1 Gbit/s, beside the reference implementation, and
+  on one real path below 500 Mbit/s. `quic-load`'s goodput is QUIC's own congestion
   control at work, and its gap to TCP is not proof that the network limits UDP.
   No STUN, no DNS; delay is round trip only, never one way. Capacity and goodput
   are to one node: whether the limit is your connection or the node's own uplink
@@ -273,6 +273,14 @@ mapping and quietly turn every result into "the NAT is fine".
   sends UDP at up to the line's rate for ten seconds; some providers filter or
   flag a burst like that leaving a server. `serve -listen-udpstp off` turns the
   tests off, and `udp-load` then reports `UNSUPPORTED`.
+- **A small node may be what `udp-load` measures.** A virtual server's network
+  card may send only some tens of thousands of packets a second — one 2-vCPU
+  server measured sent about 48,000, some 460 Mbit/s of the test's packets — and
+  the download then reads as a lower bound. Upstream, the node asks for a 7 MiB
+  receive buffer: run as root (or with `CAP_NET_ADMIN`) it gets it, otherwise Linux
+  caps it at `net.core.rmem_max`, often 208 KiB, and an upload above about
+  200 Mbit/s may read as a lower bound. `sysctl -w net.core.rmem_max=8388608`
+  lifts the cap.
 - **On macOS, QUIC tops out on the Mac itself.** macOS hands received UDP to the
   sockets one packet at a time, and with a socket per QUIC connection the kernel
   caps `quic-load` and queues the rest: near 1.4 Gbit/s on the Mac measured,

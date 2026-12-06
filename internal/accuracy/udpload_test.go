@@ -84,8 +84,9 @@ func within(t *testing.T, c result.Check, dir string, want, tol float64) {
 }
 
 // referenceMax runs the reference implementation over the lab's path in one
-// direction and returns the maximum IP-layer capacity it reports, in Mbit/s.
-func (l *lab) referenceMax(downstream bool) float64 {
+// direction and returns the maximum IP-layer capacity it reports, in Mbit/s; ok is
+// false when a step of the wall clock spoiled the run.
+func (l *lab) referenceMax(downstream bool) (v float64, ok bool) {
 	l.t.Helper()
 	if _, err := os.Stat(udpst); err != nil {
 		l.t.Skipf("no reference implementation at %s", udpst)
@@ -105,9 +106,18 @@ func (l *lab) referenceMax(downstream bool) float64 {
 	if err != nil || m == nil {
 		l.t.Fatalf("udpst: %v\n%s", err, out)
 	}
-	v, _ := strconv.ParseFloat(string(m[1]), 64)
-	return v
+	v, _ = strconv.ParseFloat(string(m[1]), 64)
+	if stepped.Match(out) {
+		l.t.Logf("a reference run with a clock step, left out:\n%s", out)
+		return v, false
+	}
+	return v, true
 }
+
+// stepped matches what the wall clock stepping back during a reference run leaves
+// in its output, which also times sub-intervals by that clock: a negative least
+// one-way delay, or a round-trip variation wrapped below zero.
+var stepped = regexp.MustCompile(`One-Way Delay\(ms\): -|4294[0-9]{6}`)
 
 // symmetric shapes both directions to rate Mbit/s with 10 ms of delay each way
 // and a queue of queue.
@@ -121,6 +131,7 @@ func (l *lab) symmetric(rate int, queue string) {
 func TestC1Capacity100(t *testing.T) {
 	l := newLab(t)
 	l.symmetric(100, "50ms")
+	var cs []result.Check
 	for run := range 3 {
 		c, _ := l.udpLoad()
 		logUDP(t, c)
@@ -129,17 +140,37 @@ func TestC1Capacity100(t *testing.T) {
 		}
 		within(t, c, "download", 100*ipShare, 0.05)
 		within(t, c, "upload", 100*ipShare, 0.05)
+		cs = append(cs, c)
 	}
-	c, _ := l.udpLoad()
+	l.matchesReference(cs, 0)
+}
+
+// matchesReference fails unless the median capacity of cs each way is within 5%
+// of the median of three runs of the reference implementation over the same path,
+// each after the path rested idle (a token bucket refilling). A reference run a
+// clock step spoiled is run again, six runs at most.
+func (l *lab) matchesReference(cs []result.Check, rest time.Duration) {
+	l.t.Helper()
+	median := func(v []float64) float64 { return slices.Sorted(slices.Values(v))[len(v)/2] }
 	for _, dir := range []string{"download", "upload"} {
-		// The median of three: the reference stamps with the wall clock, and a step
-		// of it during a test inflates that test's best sub-interval.
-		refs := []float64{l.referenceMax(dir == "download"), l.referenceMax(dir == "download"), l.referenceMax(dir == "download")}
-		slices.Sort(refs)
-		v, _ := value(c, dir+".capacity")
-		t.Logf("%s: %.2f Mbit/s, the reference implementation %v", dir, v, refs)
-		if ref := refs[1]; v < ref*0.95 || v > ref*1.05 {
-			t.Errorf("%s capacity %.2f Mbit/s, the reference implementation's %.2f", dir, v, ref)
+		var ours, refs []float64
+		for _, c := range cs {
+			v, _ := value(c, dir+".capacity")
+			ours = append(ours, v)
+		}
+		for try := 0; len(refs) < 3 && try < 6; try++ {
+			time.Sleep(rest)
+			if v, ok := l.referenceMax(dir == "download"); ok {
+				refs = append(refs, v)
+			}
+		}
+		l.t.Logf("%s: %v Mbit/s, the reference implementation %v", dir, ours, refs)
+		if len(refs) < 3 {
+			l.t.Errorf("%s: only %d of 6 reference runs without a clock step: stop the guest's time sync", dir, len(refs))
+			continue
+		}
+		if v, ref := median(ours), median(refs); v < ref*0.95 || v > ref*1.05 {
+			l.t.Errorf("%s capacity %.2f Mbit/s, the reference implementation's %.2f", dir, v, ref)
 		}
 	}
 }
@@ -170,12 +201,15 @@ func TestC2Asymmetric(t *testing.T) {
 	l := newLab(t)
 	l.shape(true, "10ms", "5mbit", "50ms", false)
 	l.shape(false, "10ms", "20mbit", "50ms", false)
+	var cs []result.Check
 	for range 3 {
 		c, _ := l.udpLoad()
 		logUDP(t, c)
 		within(t, c, "download", 20*ipShare, 0.06)
 		within(t, c, "upload", 5*ipShare, 0.06)
+		cs = append(cs, c)
 	}
+	l.matchesReference(cs, 0)
 }
 
 // C4: nothing limits the path but the two hosts. The capacities are lower bounds.
@@ -268,27 +302,37 @@ func TestC5RandomLoss(t *testing.T) {
 }
 
 // C6: a burst allowance. The path passes 300 Mbit/s until 75 MB have gone, then
-// 100: the best second is near 300, what held near 100, and the check says so.
+// 100: the best second is the first, what held the second, and the check says so.
+// The peak bucket holds 16 packets: with one packet's worth the qdisc's timer, not
+// the path, sets the peak, and it differs by how a sender spaces its packets.
 func TestC6BurstAllowance(t *testing.T) {
 	l := newLab(t)
 	for _, x := range []struct{ ns, ifc string }{{clientNS, clientIf}, {nodeNS, nodeIf}} {
 		exec.Command("tc", "-n", x.ns, "qdisc", "del", "dev", x.ifc, "root").Run()
 		sh(t, "tc", "-n", x.ns, "qdisc", "add", "dev", x.ifc, "root", "handle", "1:", "netem", "limit", "100000", "delay", "10ms")
 		sh(t, "tc", "-n", x.ns, "qdisc", "add", "dev", x.ifc, "parent", "1:1", "handle", "10:", "tbf",
-			"rate", "100mbit", "burst", "75mb", "peakrate", "300mbit", "mtu", "1600", "latency", "50ms")
+			"rate", "100mbit", "burst", "75mb", "peakrate", "300mbit", "mtu", "20000", "latency", "50ms")
 	}
-	c, _ := l.udpLoad()
-	logUDP(t, c)
-	for _, dir := range []string{"download", "upload"} {
-		peak, _ := value(c, dir+".capacity")
-		held, _ := value(c, dir+".capacity.held")
-		if peak < 250 || peak > 310 || held < 90 || held > 110 {
-			t.Errorf("%s: best second %.1f Mbit/s, held %.1f; want about 297 and 99", dir, peak, held)
+	const refill = 8 * time.Second // 75 MB at 100 Mbit/s refills in 6 s
+	var cs []result.Check
+	for run := range 3 {
+		if run > 0 {
+			time.Sleep(refill)
 		}
+		c, _ := l.udpLoad()
+		logUDP(t, c)
+		for _, dir := range []string{"download", "upload"} {
+			within(t, c, dir, 300*ipShare, 0.05)
+			if held, _ := value(c, dir+".capacity.held"); held < 100*ipShare*0.95 || held > 100*ipShare*1.05 {
+				t.Errorf("%s: held %.1f Mbit/s, want %.1f", dir, held, 100*ipShare)
+			}
+		}
+		if !noted(c, "udp_load.inference.not_held") && !strings.Contains(strings.Join(inferred(c), " "), "not_held") {
+			t.Errorf("no inference that the best second did not hold: %v", inferred(c))
+		}
+		cs = append(cs, c)
 	}
-	if !noted(c, "udp_load.inference.not_held") && !strings.Contains(strings.Join(inferred(c), " "), "not_held") {
-		t.Errorf("no inference that the best second did not hold: %v", inferred(c))
-	}
+	l.matchesReference(cs, refill)
 }
 
 // C7: 100 Mbit/s with 300 ms of round trip. Feedback is six intervals old when it

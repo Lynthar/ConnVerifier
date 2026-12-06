@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"syscall"
 	"time"
 )
 
@@ -31,15 +32,16 @@ func Listen(ctx context.Context, address string, keepAlive time.Duration) (net.L
 }
 
 // ListenPacket opens a UDP socket on address: the node answers STAMP and QUIC on
-// one each, and each QUIC connection of a client sends from its own (":0").
+// one each, and each QUIC connection of a client sends from its own (":0"). UDP
+// sockets from this package send IPv4 with DF.
 func ListenPacket(ctx context.Context, address string) (net.PacketConn, error) {
-	var lc net.ListenConfig
+	lc := net.ListenConfig{Control: dontFragment}
 	return lc.ListenPacket(ctx, "udp", address)
 }
 
 // DialUDP opens a UDP socket connected to address, so only its replies arrive.
 func DialUDP(ctx context.Context, address string) (*net.UDPConn, error) {
-	var d net.Dialer
+	d := net.Dialer{Control: dontFragment}
 	c, err := d.DialContext(ctx, "udp", address)
 	if err != nil {
 		return nil, err
@@ -51,7 +53,7 @@ func DialUDP(ctx context.Context, address string) (*net.UDPConn, error) {
 // from, and a port to take again after a socket on it closed. The zero value leaves
 // both to the system.
 func DialUDPFrom(ctx context.Context, local netip.AddrPort, address string) (*net.UDPConn, error) {
-	var d net.Dialer
+	d := net.Dialer{Control: dontFragment}
 	if local.IsValid() {
 		d.LocalAddr = net.UDPAddrFromAddrPort(local)
 	}
@@ -75,6 +77,17 @@ func keepAlivePeriod(d time.Duration) time.Duration {
 // reports them (Linux doubles what was asked for); ok is false where they cannot
 // be read.
 func UDPBuffers(pc net.PacketConn) (recv, send int, ok bool) { return udpBuffers(pc) }
+
+// SetReadBuffer asks for a receive buffer of n bytes on c. Linux grants at most
+// net.core.rmem_max; a process allowed past it (CAP_NET_ADMIN, as root is) gets n
+// regardless. UDPBuffers reads what it got.
+func SetReadBuffer(c interface {
+	SetReadBuffer(int) error
+	syscall.Conn
+}, n int) {
+	c.SetReadBuffer(n)
+	forceReadBuffer(c, n)
+}
 
 // SetNotSentLowat caps the data the kernel holds unsent for c at n bytes, so a
 // sender's own buffer does not add to the round trips it measures

@@ -237,8 +237,8 @@ func Serve(ctx context.Context, cfg Config, version string) error {
 			return fail(err)
 		}
 		// A fast upstream test outruns the default buffer between two reads.
-		if b, ok := sk.Speed.(interface{ SetReadBuffer(int) error }); ok {
-			b.SetReadBuffer(speedBuffer)
+		if b, ok := sk.Speed.(*net.UDPConn); ok {
+			netx.SetReadBuffer(b, speedBuffer)
 		}
 	}
 	if cfg.listenPorts != "" {

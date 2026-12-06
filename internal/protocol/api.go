@@ -314,7 +314,8 @@ const (
 
 // UDPTest is what the node saw of one UDP speed test. Bytes are IP packets'. A
 // downstream test has the node as sender: Offered is what its rates asked for,
-// Sent what left, Refused the datagrams its system would not take, Late the bursts
+// Sent what left, Refused the datagrams its system would not take or made it wait
+// for (on Linux the host's UDP send errors meanwhile, on any socket), Late the bursts
 // that left over a millisecond late. An upstream test has it as receiver:
 // Received, and Dropped, the datagrams the node's host dropped for full receive
 // buffers meanwhile, on any socket, when DroppedKnown says it can count them.

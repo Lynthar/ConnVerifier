@@ -281,7 +281,8 @@ the following:
 Each object of a `DELETE` answer's `udp` list is one test: `"upstream": true` when
 the client sent; for a test the node sent, `offered` and `sent`, the IP bytes its
 rates asked for and those that left, `refused`, the datagrams its system would not
-take, and `late`, the bursts that left more than a millisecond late; for one it
+take or made it wait for (on Linux, the host's UDP send errors meanwhile, on any
+socket), and `late`, the bursts that left more than a millisecond late; for one it
 received, `received`, the IP bytes, and `dropped`, the UDP datagrams its host
 dropped for full receive buffers meanwhile on any socket, with `dropped_known`
 true where the host can count them. `ended` is absent for a test that ran its

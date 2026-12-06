@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,9 +81,10 @@ func memRun(n memNode, up memnet.Filter) Config {
 	p.Duration, p.SubInt, p.TrialInt = 2*time.Second, 250*time.Millisecond, 25*time.Millisecond
 	return Config{
 		p: p, pause: 50 * time.Millisecond, dialTimeout: time.Second, slipLimit: time.Second, cpuMax: 2,
-		setupWait: 500 * time.Millisecond, quiet: time.Second,
-		dial:  n.ln.Dial,
-		drops: func() (uint64, bool) { return 0, true },
+		setupWait: 500 * time.Millisecond, retryWait: 100 * time.Millisecond, quiet: time.Second,
+		dial:     n.ln.Dial,
+		drops:    func() (uint64, bool) { return 0, true },
+		sendErrs: func() (uint64, bool) { return 0, true },
 		dialUDP: func(context.Context, netip.AddrPort, string) (net.Conn, error) {
 			c := n.speed.Dial()
 			c.Out = up
@@ -249,5 +251,87 @@ func TestRunPathFails(t *testing.T) {
 	}
 	if !has(c.Warnings, "udp_load.warning.too_short") || !has(c.Warnings, "udp_load.warning.no_answer.setup") {
 		t.Errorf("warnings %v", keys(c.Warnings))
+	}
+}
+
+// dropFirst passes everything but the first datagram of length n.
+func dropFirst(n int) memnet.Filter {
+	var done atomic.Bool
+	return func(b []byte) [][]byte {
+		if len(b) == n && done.CompareAndSwap(false, true) {
+			return nil
+		}
+		return [][]byte{b}
+	}
+}
+
+// The first Setup Request is lost: the download asks again from a new socket and is
+// measured, and the result says it was asked twice.
+func TestRunRetriesALostSetup(t *testing.T) {
+	n := startNode(t, true, 0)
+	n.speed.Out = policer(30)
+	c := check(t, n, memRun(n, dropFirst(protocol.UDPSTPSetupLen)))
+	if c.Status != result.Pass && c.Status != result.Warn {
+		t.Fatalf("status %s, error %+v, warnings %v", c.Status, c.Error, keys(c.Warnings))
+	}
+	metric(t, c, "download.capacity")
+	metric(t, c, "upload.capacity")
+	var notes []string
+	for _, w := range c.Warnings {
+		if w.Key == "udp_load.note.retried" {
+			notes = append(notes, w.Params["phase"].(string))
+		}
+	}
+	if len(notes) != 1 || notes[0] != "download" {
+		t.Errorf("retried in %v, warnings %v", notes, keys(c.Warnings))
+	}
+}
+
+// The node's answer to the first activation is lost: it runs a test nobody hears
+// until it gives up, then the retry is measured with its own counts, not that one's.
+func TestRunRetriesALostActivationAnswer(t *testing.T) {
+	n := startNode(t, true, 0)
+	policed := policer(30)
+	lost := dropFirst(protocol.UDPSTPActivationLen)
+	n.speed.Out = func(b []byte) [][]byte {
+		if len(lost(b)) == 0 {
+			return nil
+		}
+		return policed(b)
+	}
+	cfg := memRun(n, policer(30))
+	cfg.retryWait = 3500 * time.Millisecond // the node's own wait for a silent client
+	c := check(t, n, cfg)
+	if c.Status != result.Pass && c.Status != result.Warn {
+		t.Fatalf("status %s, error %+v, warnings %v", c.Status, c.Error, keys(c.Warnings))
+	}
+	if !has(c.Warnings, "udp_load.note.retried") {
+		t.Errorf("warnings %v", keys(c.Warnings))
+	}
+	if offered := *metric(t, c, "download.load.offered").Value; offered < 2e6 {
+		t.Errorf("download offered %v bytes: the counts of the test nobody heard", offered)
+	}
+}
+
+// The host's UDP send errors rise during the upstream test: its system held the
+// sender back, so the upload is a lower bound whatever the sender itself saw.
+func TestRunCountsTheHostsSendErrors(t *testing.T) {
+	n := startNode(t, true, 0)
+	n.speed.Out = policer(30)
+	cfg := memRun(n, policer(30))
+	var errs atomic.Uint64
+	cfg.sendErrs = func() (uint64, bool) { return errs.Add(2500), true }
+	c := check(t, n, cfg)
+	var refused any
+	for _, i := range c.Inferences {
+		if i.Key == "udp_load.inference.sender_limited.host" {
+			refused = i.Params["refused"]
+		}
+	}
+	if refused != uint64(2500) || !metric(t, c, "upload.capacity").AtLeast {
+		t.Errorf("refused %v, inferences %v", refused, keys(c.Inferences))
+	}
+	if metric(t, c, "download.capacity").AtLeast {
+		t.Errorf("download a lower bound: inferences %v", keys(c.Inferences))
 	}
 }

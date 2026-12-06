@@ -65,8 +65,10 @@ Each test, on a UDP socket of its own from the address the session was opened fr
    feedback, completes — by marking its PDUs; this end confirms with one PDU
    marked the same.
 
-Setup and activation share 3 s; a request or answer lost is not sent again, and
-that direction is not measured. A sender that receives no valid feedback for 1 s
+Setup and activation share 3 s. A request or answer lost is not sent again: after
+3 s more, long enough for the node to let the first test go, the direction starts
+over once from a new socket and the result notes it (`udp_load.note.retried`). A
+second loss leaves that direction not measured. A sender that receives no valid feedback for 1 s
 sends nothing; either end that hears nothing for 3 s ends the test, and this end
 ends one the node has not stopped 3 s after its time.
 
@@ -142,7 +144,7 @@ as a **lower bound** (`at_least`) and the status is `WARN`, with an inference ea
 | Condition | Rule |
 |---|---|
 | The search never found the limit | Congestion was never confirmed: the test ended still climbing, or at the table's top. A maximum without a sign of congestion is likely an underestimate (RFC 9097, section 6.5) |
-| The sender fell behind | Over the test it sent under 95% of what the rates asked for, or its system refused more than 1% of its datagrams. The sender is the node downstream and this host upstream |
+| The sender fell behind | Over the test it sent under 95% of what the rates asked for, or its system refused or delayed more than 1% of its datagrams. On Linux that is the host's count of UDP sends that met a full send buffer or interface queue, on any socket: Linux makes the first wait and drops the second without telling the sender, so a sender held back by its own host would otherwise read as loss on the path. The sender is the node downstream and this host upstream |
 | The receiving host dropped datagrams itself | Its count of UDP datagrams dropped for full receive buffers, on any socket, rose during the test by more than 0.1% of the datagrams received. Read on Linux and macOS; elsewhere not known and not judged. macOS counts only part of what it drops |
 | This host could not keep up | Its 10 ms timer woke more than 10 ms late over a twentieth of the time, or its processors were within half a core of full |
 | Other traffic on this host | In the test's direction, above 10% of the test's own, by the interface's counters as in [`tcp-load`](tcp-load.md) |
@@ -158,8 +160,10 @@ The value stands and the status is `WARN` when:
   after it, so whether the capacity holds could not be judged.
 - **The node changed the settings asked for.**
 
-A receive buffer smaller than the 7 MiB asked for is noted without changing the
-status. A direction that ends with fewer than three complete sub-intervals has no
+Both ends ask for a 7 MiB receive buffer; on Linux a process allowed past
+`net.core.rmem_max` (`CAP_NET_ADMIN`, as root is) takes it regardless, others get
+at most that cap, often 208 KiB. A receive buffer smaller than asked for is noted
+without changing the status. A direction that ends with fewer than three complete sub-intervals has no
 value. When the session's load budget ran out before it could have them, it counts
 as not measured; otherwise, unless the user interrupted it, the result is `INVALID`.
 
@@ -222,28 +226,53 @@ parameters used, and what the node reported about its own sending and receiving.
   link with a netem delay of 10 ms each way and a token bucket, the check run in
   one against a node in the other (Linux 6.8, four processors; last run
   2026-12-06). A token bucket meters Ethernet frames, so a path of R Mbit/s
-  carries R × 1250 / 1264 of IP packets when they are full.
+  carries R × 1250 / 1264 of IP packets when they are full. The reference
+  implementation times sub-intervals by the wall clock: its runs are made with the
+  guest's clock synchronisation stopped, and three that no step of it touched count.
 
   | Path, the same each way unless said | Runs | Capacity, down and up (Mbit/s) | Expected |
   |---|---|---|---|
-  | 100 Mbit/s | 4 | 98.87–98.89, held 98.87–98.88 | 98.89 |
-  | the same path, the reference implementation, 3 runs a direction | | 98.88–98.89 down, 98.89–98.96 up | |
-  | 20 Mbit/s down, 5 up | 3 | 19.76 down, 4.91 up | 19.78, 4.94 |
-  | 1 Gbit/s | 3 | 997.1–998.7, held 988.9 | 988.9; the bucket's 10 ms burst adds up to 1% to one second |
+  | 100 Mbit/s | 22 | 98.87–98.89, held 98.87–98.88 | 98.89 |
+  | the same path, the reference implementation | 9 a direction | 98.89–98.96 down, 98.90–98.99 up | |
+  | 20 Mbit/s down, 5 up | 21 | 19.76–19.78 down, 4.90–4.91 up | 19.78, 4.94 |
+  | the same path, the reference implementation | 9 a direction | 19.76–19.79 down, 4.91 up | |
+  | 1 Gbit/s | 6 | 997.1–998.7, held 988.8–988.9 | 988.9; the bucket's 10 ms burst adds up to 1% to one second |
   | 100 Mbit/s, 1% of packets lost at random | 3 | 98.88–98.90 | 98.89 |
   | 100 Mbit/s, 300 ms of round trip | 3 | 98.88–99.33 | 98.89 |
   | 100 Mbit/s behind a queue of 2 s, and of 2 ms | 1 each | 98.86, 98.83 | 98.89 |
-  | 300 Mbit/s until 75 MB have passed, then 100 | 1 | best 285.2, held 98.89, reported as not held | 296.7, then 98.89 |
+  | 300 Mbit/s until 75 MB have passed, then 100 (a peak bucket of 16 packets) | 9 | best 296.64–296.68, held 98.89, reported as not held | 296.7, then 98.89 |
+  | the same path, the reference implementation | 6 a direction | best 296.66–296.70 | |
   | No limit but the two hosts | 1 | ≥ 5183 down, ≥ 5760 up | lower bounds: the sender short of its rates, the node's host dropping |
   | 1 Gbit/s, this end held to a tenth of a processor | 1 | ≥ 376 down, ≥ 102 up | lower bounds that name this host |
   | 100 Mbit/s, the path cut 6 s into the downstream test | 1 | ≥ 98.89 down, cut short; upstream not started | the node sent nothing afterwards |
   | The speed test port dropped while STAMP passes | 1 | `ERROR`, the port named | |
   | A budget for about half of one test | 1 | ≥ 98.88 down, upstream not measured | |
 
-  In one of the three gigabit runs the upstream value was a lower bound: the
-  node's host had dropped datagrams.
+  In one of the six gigabit runs the upstream value was a lower bound: the node's
+  host had dropped datagrams, its receive buffer then held to the system's cap.
+- **On a real path** (2026-12-06): a node on a two-processor virtual server in a
+  data centre, checked from a home broadband line over half an hour, its round
+  trip 240 ms over IPv4 and 100 ms over IPv6. Values in Mbit/s, the best second
+  and what held:
+
+  | | IPv4 | IPv6 |
+  |---|---|---|
+  | `udp-load` download | 79–208, held 66–192 | ≥ 483–533 |
+  | `udp-load` upload | 202–254, held 154–197 | 271–286, held 186 |
+  | `tcp-load` goodput, down and up | ≥ 513–708, ≥ 17–23 | 1412–1592, 177–179 |
+
+  The node's virtual network card sent at most about 48,000 packets a second, an
+  iperf3 UDP test the same, so every IPv6 download was a lower bound naming the
+  node. With its send buffer raised to 4 MiB its queue dropped 25,892 datagrams in
+  one test; the node counted them as refused, and the download stayed a lower
+  bound. The upload's first second over IPv6 was the line's burst allowance, then
+  its rate held. Over IPv4 the path lost a fifth of ping and STAMP packets and
+  1–3% of each test's datagrams, and limited UDP well below TCP, which the run's
+  note on a factor of two between them reported; captures at both ends showed
+  setup and activation packets lost on the way.
 - **Not shown yet:** the two implementations exchanging tests with each other
-  (their packets were compared instead), and any real path.
+  (their packets were compared instead), a real path faster than about
+  500 Mbit/s, and Windows on a real path.
 
 ## Status rules
 
@@ -258,7 +287,7 @@ status:
 
 | # | Condition | Status |
 |---|---|---|
-| 1 | Neither direction started: no answer to the setup or the activation, the node refused, or this host gave no socket | `ERROR`. With no answer and the family's [`udp-baseline`](udp-baseline.md) answered, the result adds the inference that something may block the speed test port, or the node's firewall does not let it in |
+| 1 | Neither direction started: no answer to the setup or the activation at either try, the node refused, or this host gave no socket | `ERROR`. With no answer and the family's [`udp-baseline`](udp-baseline.md) answered, the result adds the inference that something may block the speed test port, or the node's firewall does not let it in |
 | 2 | A direction ended with fewer than three complete sub-intervals, other than by interruption or for want of budget; or the budget left neither direction three | `INVALID` |
 | 3 | One direction did not start, or had no budget left, and the other measured; a lower bound of section 5; a best sub-interval that did not hold; congestion confirmed late; settings the node changed | `WARN`, an inference each |
 | 4 | otherwise | `PASS` |
