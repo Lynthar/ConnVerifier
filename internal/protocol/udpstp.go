@@ -73,12 +73,16 @@ const (
 	UDPSTPRandomSize = 0x80000000
 )
 
+// PDU IDs, the first two bytes of every PDU.
 const (
-	udpstpSetupID      = 0xACE1
-	udpstpActivationID = 0xACE2
-	udpstpNullID       = 0xDEAD
-	udpstpLoadID       = 0xBEEF
-	udpstpStatusID     = 0xFEED
+	UDPSTPSetupID      = 0xACE1
+	UDPSTPActivationID = 0xACE2
+	UDPSTPNullID       = 0xDEAD
+	UDPSTPLoadID       = 0xBEEF
+	UDPSTPStatusID     = 0xFEED
+)
+
+const (
 	// The authentication fields end every PDU but the Load PDU: mode (1), time (4),
 	// digest (32), key ID (1), reserved (1), checksum (2).
 	udpstpAuthLen = 41
@@ -159,7 +163,7 @@ type UDPSTPSetup struct {
 func (p UDPSTPSetup) Marshal(key []byte) [UDPSTPSetupLen]byte {
 	var b [UDPSTPSetupLen]byte
 	be := binary.BigEndian
-	be.PutUint16(b[0:], udpstpSetupID)
+	be.PutUint16(b[0:], UDPSTPSetupID)
 	be.PutUint16(b[2:], p.Version)
 	b[4], b[5] = p.McIndex, p.McCount
 	be.PutUint16(b[6:], p.McIdent)
@@ -181,7 +185,7 @@ func (p UDPSTPSetup) Marshal(key []byte) [UDPSTPSetupLen]byte {
 // UDPSTPSetupAuth returns the authentication header of a Setup-shaped PDU before
 // any verification, so the receiver can find the key and derive the connection's.
 func UDPSTPSetupAuth(b []byte) (UDPSTPAuth, bool) {
-	if !udpstpShape(b, UDPSTPSetupLen, udpstpSetupID) {
+	if !udpstpShape(b, UDPSTPSetupLen, UDPSTPSetupID) {
 		return UDPSTPAuth{}, false
 	}
 	return udpstpAuth(b), true
@@ -190,7 +194,7 @@ func UDPSTPSetupAuth(b []byte) (UDPSTPAuth, bool) {
 // ParseUDPSTPSetup verifies b under key and decodes it. The version is the
 // caller's to judge: a server answers a wrong one with the one it expects.
 func ParseUDPSTPSetup(b, key []byte) (UDPSTPSetup, error) {
-	if !udpstpShape(b, UDPSTPSetupLen, udpstpSetupID) || (b[8] != 1 && b[8] != 2) || !udpstpAuthentic(b, key) {
+	if !udpstpShape(b, UDPSTPSetupLen, UDPSTPSetupID) || (b[8] != 1 && b[8] != 2) || !udpstpAuthentic(b, key) {
 		return UDPSTPSetup{}, ErrUDPSTP
 	}
 	be := binary.BigEndian
@@ -210,7 +214,7 @@ type UDPSTPNull struct{ Auth UDPSTPAuth }
 // Marshal returns the PDU signed with the server's key.
 func (p UDPSTPNull) Marshal(key []byte) [UDPSTPNullLen]byte {
 	var b [UDPSTPNullLen]byte
-	binary.BigEndian.PutUint16(b[0:], udpstpNullID)
+	binary.BigEndian.PutUint16(b[0:], UDPSTPNullID)
 	binary.BigEndian.PutUint16(b[2:], UDPSTPVersion)
 	b[4] = 1
 	udpstpSeal(b[:], p.Auth, key)
@@ -219,7 +223,7 @@ func (p UDPSTPNull) Marshal(key []byte) [UDPSTPNullLen]byte {
 
 // ParseUDPSTPNull verifies b under the server's key and decodes it.
 func ParseUDPSTPNull(b, key []byte) (UDPSTPNull, error) {
-	if !udpstpShape(b, UDPSTPNullLen, udpstpNullID) || !udpstpCurrent(b) || b[4] != 1 || !udpstpAuthentic(b, key) {
+	if !udpstpShape(b, UDPSTPNullLen, UDPSTPNullID) || !udpstpCurrent(b) || b[4] != 1 || !udpstpAuthentic(b, key) {
 		return UDPSTPNull{}, ErrUDPSTP
 	}
 	return UDPSTPNull{Auth: udpstpAuth(b)}, nil
@@ -277,7 +281,7 @@ type UDPSTPActivation struct {
 func (p UDPSTPActivation) Marshal(key []byte) [UDPSTPActivationLen]byte {
 	var b [UDPSTPActivationLen]byte
 	be := binary.BigEndian
-	be.PutUint16(b[0:], udpstpActivationID)
+	be.PutUint16(b[0:], UDPSTPActivationID)
 	be.PutUint16(b[2:], UDPSTPVersion)
 	b[4], b[5] = p.Command, p.Result
 	be.PutUint16(b[6:], p.LowThresh)
@@ -298,7 +302,7 @@ func (p UDPSTPActivation) Marshal(key []byte) [UDPSTPActivationLen]byte {
 
 // ParseUDPSTPActivation verifies b under key and decodes it.
 func ParseUDPSTPActivation(b, key []byte) (UDPSTPActivation, error) {
-	if !udpstpShape(b, UDPSTPActivationLen, udpstpActivationID) || !udpstpCurrent(b) || !udpstpAuthentic(b, key) {
+	if !udpstpShape(b, UDPSTPActivationLen, UDPSTPActivationID) || !udpstpCurrent(b) || !udpstpAuthentic(b, key) {
 		return UDPSTPActivation{}, ErrUDPSTP
 	}
 	be := binary.BigEndian
@@ -329,7 +333,7 @@ type UDPSTPLoad struct {
 // Put writes the header into b, which must hold UDPSTPLoadLen bytes.
 func (p UDPSTPLoad) Put(b []byte) {
 	be := binary.BigEndian
-	be.PutUint16(b[0:], udpstpLoadID)
+	be.PutUint16(b[0:], UDPSTPLoadID)
 	b[2], b[3] = p.Action, boolByte(p.RxStopped)
 	be.PutUint32(b[4:], p.Seq)
 	be.PutUint16(b[8:], p.Size)
@@ -344,7 +348,7 @@ func (p UDPSTPLoad) Put(b []byte) {
 
 // ParseUDPSTPLoad decodes the header of a datagram at least that long.
 func ParseUDPSTPLoad(b []byte) (UDPSTPLoad, error) {
-	if len(b) < UDPSTPLoadLen || binary.BigEndian.Uint16(b) != udpstpLoadID || b[2] > UDPSTPStop2 {
+	if len(b) < UDPSTPLoadLen || binary.BigEndian.Uint16(b) != UDPSTPLoadID || b[2] > UDPSTPStop2 {
 		return UDPSTPLoad{}, ErrUDPSTP
 	}
 	be := binary.BigEndian
@@ -402,7 +406,7 @@ type UDPSTPStatus struct {
 func (p UDPSTPStatus) Marshal(key []byte) [UDPSTPStatusLen]byte {
 	var b [UDPSTPStatusLen]byte
 	be := binary.BigEndian
-	be.PutUint16(b[0:], udpstpStatusID)
+	be.PutUint16(b[0:], UDPSTPStatusID)
 	b[2], b[3] = p.Action, boolByte(p.RxStopped)
 	be.PutUint32(b[4:], p.Seq)
 	p.Rate.put(b[8:])
@@ -443,7 +447,7 @@ func (p UDPSTPStatus) Marshal(key []byte) [UDPSTPStatusLen]byte {
 // a key only Auth.Mode is read: the reference implementation keeps counters of its
 // own where the other authentication fields are.
 func ParseUDPSTPStatus(b, key []byte) (UDPSTPStatus, error) {
-	if !udpstpShape(b, UDPSTPStatusLen, udpstpStatusID) || b[2] > UDPSTPStop2 || (key != nil && !udpstpAuthentic(b, key)) {
+	if !udpstpShape(b, UDPSTPStatusLen, UDPSTPStatusID) || b[2] > UDPSTPStop2 || (key != nil && !udpstpAuthentic(b, key)) {
 		return UDPSTPStatus{}, ErrUDPSTP
 	}
 	be := binary.BigEndian
@@ -490,6 +494,14 @@ func boolByte(v bool) byte {
 		return 1
 	}
 	return 0
+}
+
+// UDPSTPID is the PDU ID b starts with, or 0 when b is too short to have one.
+func UDPSTPID(b []byte) uint16 {
+	if len(b) < 2 {
+		return 0
+	}
+	return binary.BigEndian.Uint16(b)
 }
 
 func udpstpShape(b []byte, length int, id uint16) bool {

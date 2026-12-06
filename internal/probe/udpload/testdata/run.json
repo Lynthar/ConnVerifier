@@ -1,0 +1,409 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-golden",
+    "go": "go1.27.0",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "golden",
+  "started": "2026-01-01T00:00:00Z",
+  "ended": "2026-01-01T00:00:48.79Z",
+  "elapsed_ms": 48790,
+  "checks": [
+    {
+      "id": "udp-load",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "192.0.2.10:7445",
+        "family": "ipv4",
+        "protocol": "udp"
+      },
+      "params": {
+        "congestion_after": 3,
+        "direction_mb": 25000,
+        "fast_step_rows": 10,
+        "feedback_ms": 50,
+        "flows": 1,
+        "low_delay_ms": 30,
+        "max_packet_bytes": 1250,
+        "method": "RFC 9097 with RFC 9946, algorithm B",
+        "protocol_version": 20,
+        "receive_buffer_kb": 7168,
+        "sequence_errors": 10,
+        "sub_interval_ms": 1000,
+        "test_ms": 10000,
+        "upper_delay_ms": 90
+      },
+      "elapsed_ms": 24310,
+      "metrics": [
+        {
+          "id": "download.capacity",
+          "unit": "Mbit/s",
+          "value": 99.3
+        },
+        {
+          "id": "download.capacity.at",
+          "unit": "ms",
+          "value": 3000
+        },
+        {
+          "id": "download.capacity.held",
+          "unit": "Mbit/s",
+          "value": 99
+        },
+        {
+          "id": "download.capacity.loss",
+          "unit": "%",
+          "value": 0.9871,
+          "samples": 10029
+        },
+        {
+          "id": "download.capacity.delay_range",
+          "unit": "ms",
+          "value": 34,
+          "samples": 9930
+        },
+        {
+          "id": "download.rtt.min",
+          "unit": "ms",
+          "value": 12
+        },
+        {
+          "id": "download.capacity.rtt_range",
+          "unit": "ms",
+          "value": 21
+        },
+        {
+          "id": "download.congested.at",
+          "unit": "ms",
+          "value": 1200
+        },
+        {
+          "id": "download.load.reordered",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "download.load.duplicated",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "download.subintervals",
+          "unit": "count",
+          "value": 10
+        },
+        {
+          "id": "download.load.offered",
+          "unit": "B",
+          "value": 131000000
+        },
+        {
+          "id": "download.load.sent",
+          "unit": "B",
+          "value": 130950000
+        },
+        {
+          "id": "download.load.dropped",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "upload.capacity",
+          "unit": "Mbit/s",
+          "value": 99.3
+        },
+        {
+          "id": "upload.capacity.at",
+          "unit": "ms",
+          "value": 3000
+        },
+        {
+          "id": "upload.capacity.held",
+          "unit": "Mbit/s",
+          "value": 99
+        },
+        {
+          "id": "upload.capacity.loss",
+          "unit": "%",
+          "value": 0.9871,
+          "samples": 10029
+        },
+        {
+          "id": "upload.capacity.delay_range",
+          "unit": "ms",
+          "value": 34,
+          "samples": 9930
+        },
+        {
+          "id": "upload.rtt.min",
+          "unit": "ms",
+          "value": 12
+        },
+        {
+          "id": "upload.capacity.rtt_range",
+          "unit": "ms",
+          "value": 21
+        },
+        {
+          "id": "upload.congested.at",
+          "unit": "ms",
+          "value": 1200
+        },
+        {
+          "id": "upload.load.reordered",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "upload.load.duplicated",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "upload.subintervals",
+          "unit": "count",
+          "value": 10
+        },
+        {
+          "id": "upload.load.offered",
+          "unit": "B",
+          "value": 131000000
+        },
+        {
+          "id": "upload.load.sent",
+          "unit": "B",
+          "value": 130900000
+        },
+        {
+          "id": "upload.load.dropped",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "lag.over_10ms",
+          "unit": "count",
+          "value": 0
+        }
+      ],
+      "node": {
+        "label": "example",
+        "version": "v0.0.0-golden"
+      }
+    },
+    {
+      "id": "udp-load",
+      "method_version": 1,
+      "status": "WARN",
+      "path": {
+        "node": "[2001:db8::10]:7445",
+        "family": "ipv6",
+        "protocol": "udp"
+      },
+      "params": {
+        "congestion_after": 3,
+        "direction_mb": 25000,
+        "fast_step_rows": 10,
+        "feedback_ms": 50,
+        "flows": 1,
+        "low_delay_ms": 30,
+        "max_packet_bytes": 1250,
+        "method": "RFC 9097 with RFC 9946, algorithm B",
+        "protocol_version": 20,
+        "receive_buffer_kb": 7168,
+        "sequence_errors": 10,
+        "sub_interval_ms": 1000,
+        "test_ms": 10000,
+        "upper_delay_ms": 90
+      },
+      "elapsed_ms": 24480,
+      "metrics": [
+        {
+          "id": "download.capacity",
+          "unit": "Mbit/s",
+          "value": 7457.44,
+          "at_least": true
+        },
+        {
+          "id": "download.capacity.at",
+          "unit": "ms",
+          "value": 9000
+        },
+        {
+          "id": "download.capacity.loss",
+          "unit": "%",
+          "value": 0.9901,
+          "samples": 741340
+        },
+        {
+          "id": "download.capacity.delay_range",
+          "unit": "ms",
+          "value": 34,
+          "samples": 734000
+        },
+        {
+          "id": "download.rtt.min",
+          "unit": "ms",
+          "value": 12
+        },
+        {
+          "id": "download.capacity.rtt_range",
+          "unit": "ms",
+          "value": 21
+        },
+        {
+          "id": "download.load.reordered",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "download.load.duplicated",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "download.subintervals",
+          "unit": "count",
+          "value": 10
+        },
+        {
+          "id": "download.load.offered",
+          "unit": "B",
+          "value": 3540000000
+        },
+        {
+          "id": "download.load.sent",
+          "unit": "B",
+          "value": 3100000000
+        },
+        {
+          "id": "download.load.dropped",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "upload.capacity",
+          "unit": "Mbit/s",
+          "value": 305.816
+        },
+        {
+          "id": "upload.capacity.at",
+          "unit": "ms",
+          "value": 1000
+        },
+        {
+          "id": "upload.capacity.held",
+          "unit": "Mbit/s",
+          "value": 101.6508
+        },
+        {
+          "id": "upload.capacity.loss",
+          "unit": "%",
+          "value": 0.9901,
+          "samples": 30401
+        },
+        {
+          "id": "upload.capacity.delay_range",
+          "unit": "ms",
+          "value": 34,
+          "samples": 30100
+        },
+        {
+          "id": "upload.rtt.min",
+          "unit": "ms",
+          "value": 12
+        },
+        {
+          "id": "upload.capacity.rtt_range",
+          "unit": "ms",
+          "value": 21
+        },
+        {
+          "id": "upload.congested.at",
+          "unit": "ms",
+          "value": 3200
+        },
+        {
+          "id": "upload.load.reordered",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "upload.load.duplicated",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "upload.subintervals",
+          "unit": "count",
+          "value": 10
+        },
+        {
+          "id": "upload.load.offered",
+          "unit": "B",
+          "value": 131000000
+        },
+        {
+          "id": "upload.load.sent",
+          "unit": "B",
+          "value": 130900000
+        },
+        {
+          "id": "upload.load.dropped",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "lag.over_10ms",
+          "unit": "count",
+          "value": 0
+        }
+      ],
+      "inferences": [
+        {
+          "key": "udp_load.inference.no_congestion",
+          "params": {
+            "phase": "download"
+          },
+          "basis": [
+            "download.capacity"
+          ]
+        },
+        {
+          "key": "udp_load.inference.sender_limited.node",
+          "params": {
+            "percent": 88,
+            "phase": "download",
+            "refused": 41000
+          },
+          "basis": [
+            "download.capacity",
+            "download.load.sent",
+            "download.load.offered"
+          ]
+        },
+        {
+          "key": "udp_load.inference.not_held",
+          "params": {
+            "at_ms": 1000,
+            "held_mbps": 102,
+            "peak_mbps": 306,
+            "phase": "upload"
+          },
+          "basis": [
+            "upload.capacity",
+            "upload.capacity.held",
+            "upload.capacity.at"
+          ]
+        }
+      ],
+      "node": {
+        "label": "example",
+        "version": "v0.0.0-golden"
+      }
+    }
+  ]
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
+	"github.com/Lynthar/ConnVerifier/internal/udpstp"
 )
 
 const (
@@ -40,6 +41,8 @@ type Config struct {
 	listenUDP       string // "" means the same address as listen
 	listenQUIC      string // "" means listen's host and port + 1; "off" means none
 	quicPort        int    // the port clients are told; 0 means listenQUIC's
+	listenSpeed     string // "" means listen's host and port + 2; "off" means none
+	speedPort       int    // the port clients are told; 0 means listenSpeed's
 	stateDir        string
 	maxConns        int
 	maxSessions     int
@@ -56,6 +59,8 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.listenUDP, "listen-udp", "", "UDP address for STAMP (default: the -listen address)")
 	fs.StringVar(&cfg.listenQUIC, "listen-quic", "", `UDP address for HTTP/3 load, or "off" (default: the -listen host, port + 1)`)
 	fs.IntVar(&cfg.quicPort, "quic-port", 0, "UDP port clients are told to reach HTTP/3 on, when a port mapping changes it (default: the -listen-quic port)")
+	fs.StringVar(&cfg.listenSpeed, "listen-udpstp", "", `UDP address for UDP speed tests (RFC 9946), or "off" (default: the -listen host, port + 2)`)
+	fs.IntVar(&cfg.speedPort, "udpstp-port", 0, "UDP port clients are told to reach UDP speed tests on, when a port mapping changes it (default: the -listen-udpstp port)")
 	fs.StringVar(&cfg.stateDir, "state-dir", DefaultStateDir(), "directory holding the node key and invites")
 	fs.IntVar(&cfg.maxConns, "max-conns", 20000, "live data-plane connections across all sessions")
 	fs.IntVar(&cfg.maxSessions, "max-sessions", 64, "sessions across all invites")
@@ -81,10 +86,15 @@ func (cfg Config) Validate() error {
 		return errors.New("max-load-sessions must not be negative")
 	case cfg.quicPort < 0 || cfg.quicPort > 65535:
 		return errors.New("quic-port must be 0 to 65535")
+	case cfg.speedPort < 0 || cfg.speedPort > 65535:
+		return errors.New("udpstp-port must be 0 to 65535")
 	case cfg.printPortsRules && cfg.listenPorts == "":
 		return errors.New("print-ports-rules needs listen-ports")
 	}
 	if _, err := cfg.quicAddr(); err != nil {
+		return err
+	}
+	if _, err := cfg.speedAddr(); err != nil {
 		return err
 	}
 	if cfg.listenPorts != "" {
@@ -113,8 +123,9 @@ func (cfg Config) PortsRules() string {
 		udp = cfg.listen
 	}
 	quic, _ := cfg.quicAddr()
+	speed, _ := cfg.speedAddr()
 	ex, _ := parsePortList(cfg.portsExclude)
-	exTCP, exUDP := portsExclusions(portOf(cfg.listenPorts), []int{portOf(cfg.listen)}, []int{portOf(udp), portOf(quic)}, ex)
+	exTCP, exUDP := portsExclusions(portOf(cfg.listenPorts), []int{portOf(cfg.listen)}, []int{portOf(udp), portOf(quic), portOf(speed)}, ex)
 	return portsRules(portOf(cfg.listenPorts), exTCP, exUDP)
 }
 
@@ -133,22 +144,33 @@ func portOf(address string) int {
 
 // quicAddr is the UDP address for HTTP/3, or "" when it is off.
 func (cfg Config) quicAddr() (string, error) {
-	switch cfg.listenQUIC {
+	return cfg.besideListen(cfg.listenQUIC, 1, "listen-quic")
+}
+
+// speedAddr is the UDP address for UDP speed tests, or "" when they are off.
+func (cfg Config) speedAddr() (string, error) {
+	return cfg.besideListen(cfg.listenSpeed, 2, "listen-udpstp")
+}
+
+// besideListen is a UDP service's address: the one set; none for "off"; else the
+// listen host with the listen port + offset.
+func (cfg Config) besideListen(set string, offset int, name string) (string, error) {
+	switch set {
 	case "off":
 		return "", nil
 	case "":
 	default:
-		return cfg.listenQUIC, nil
+		return set, nil
 	}
 	host, port, err := net.SplitHostPort(cfg.listen)
 	if err != nil {
 		return "", fmt.Errorf("listen: %w", err)
 	}
 	p, err := strconv.Atoi(port)
-	if err != nil || p < 1 || p > 65534 {
-		return "", errors.New("listen port must be 1 to 65534 to derive -listen-quic; set it explicitly")
+	if err != nil || p < 1 || p > 65535-offset {
+		return "", fmt.Errorf("listen port must be 1 to %d to derive -%s; set it explicitly", 65535-offset, name)
 	}
-	return net.JoinHostPort(host, strconv.Itoa(p+1)), nil
+	return net.JoinHostPort(host, strconv.Itoa(p+offset)), nil
 }
 
 type counters struct {
@@ -169,6 +191,11 @@ type server struct {
 	tcpCC     string // this host's TCP congestion control, "" if unknown
 	quic      quicConns
 	wg        sync.WaitGroup
+
+	speedPort  int // the port UDP speed test grants name; 0 when they are off
+	speedTable []protocol.UDPSTPRate
+	speedMu    sync.Mutex
+	speedTests map[netip.AddrPort]*speedTest // by the client's address and port
 
 	portsPending           *pending // port-probe connections until their probe verifies
 	portsPort              int      // where port probes are granted; 0 when port checks are off
@@ -205,6 +232,11 @@ func Serve(ctx context.Context, cfg Config, version string) error {
 			return fail(err)
 		}
 	}
+	if addr, _ := cfg.speedAddr(); addr != "" {
+		if sk.Speed, err = netx.ListenPacket(ctx, addr); err != nil {
+			return fail(err)
+		}
+	}
 	if cfg.listenPorts != "" {
 		if sk.PortsTCP, err = netx.Listen(ctx, cfg.listenPorts, 0); err != nil {
 			return fail(err)
@@ -224,6 +256,7 @@ type Sockets struct {
 	TCP       net.Listener
 	STAMP     net.PacketConn // STAMP reflector
 	QUIC      net.PacketConn // HTTP/3 load
+	Speed     net.PacketConn // UDP speed tests
 	PortsTCP  net.Listener
 	PortsUDP  net.PacketConn
 	PortsPort int // the port probes are granted at; 0 means PortsTCP's
@@ -235,7 +268,7 @@ func (sk Sockets) close() {
 			l.Close()
 		}
 	}
-	for _, c := range []net.PacketConn{sk.STAMP, sk.QUIC, sk.PortsUDP} {
+	for _, c := range []net.PacketConn{sk.STAMP, sk.QUIC, sk.Speed, sk.PortsUDP} {
 		if c != nil {
 			c.Close()
 		}
@@ -258,7 +291,7 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 		return err
 	}
 	pin := protocol.Pin(cert.Leaf)
-	udp, quicAt, quicPort, portsAt := "off", "off", 0, "off"
+	udp, quicAt, quicPort, portsAt, speedAt := "off", "off", 0, "off", "off"
 	if sk.STAMP != nil {
 		udp = sk.STAMP.LocalAddr().String()
 	}
@@ -270,6 +303,12 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 	}
 	s := newServer(cfg, version, cert, sk.STAMP != nil)
 	s.quicPort = quicPort
+	if sk.Speed != nil {
+		speedAt, s.speedPort = sk.Speed.LocalAddr().String(), cfg.speedPort
+		if s.speedPort == 0 {
+			s.speedPort = addrPort(sk.Speed.LocalAddr())
+		}
+	}
 	if sk.PortsTCP != nil {
 		portsAt = sk.PortsTCP.Addr().String()
 		s.portsPort = sk.PortsPort
@@ -277,7 +316,7 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 			s.portsPort = addrPort(sk.PortsTCP.Addr())
 		}
 		var udpPorts []int
-		for _, c := range []net.PacketConn{sk.STAMP, sk.QUIC} {
+		for _, c := range []net.PacketConn{sk.STAMP, sk.QUIC, sk.Speed} {
 			if c != nil {
 				udpPorts = append(udpPorts, addrPort(c.LocalAddr()))
 			}
@@ -286,8 +325,8 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 		s.portsExTCP, s.portsExUDP = portsExclusions(s.portsPort, []int{addrPort(sk.TCP.Addr())}, udpPorts, ex)
 		s.store.ports = true
 	}
-	log.Printf("node listening on %s udp=%s quic=%s ports=%s key=%s max_conns=%d max_sessions=%d state=%s",
-		sk.TCP.Addr(), udp, quicAt, portsAt, protocol.EncodeID(pin[:]), cfg.maxConns, cfg.maxSessions, cfg.stateDir)
+	log.Printf("node listening on %s udp=%s quic=%s udpstp=%s ports=%s key=%s max_conns=%d max_sessions=%d state=%s",
+		sk.TCP.Addr(), udp, quicAt, speedAt, portsAt, protocol.EncodeID(pin[:]), cfg.maxConns, cfg.maxSessions, cfg.stateDir)
 	s.serve(ctx, sk)
 	return nil
 }
@@ -297,6 +336,8 @@ func newServer(cfg Config, version string, cert tls.Certificate, udp bool) *serv
 	return &server{
 		tcpCC:        netenv.TCPCongestion(),
 		quic:         quicConns{live: make(map[netip.Addr]int)},
+		speedTable:   udpstp.Table(),
+		speedTests:   make(map[netip.AddrPort]*speedTest),
 		cfg:          cfg,
 		version:      version,
 		tls:          protocol.ServerTLS(cert),
@@ -344,6 +385,11 @@ func (s *server) serve(ctx context.Context, sk Sockets) {
 		s.wg.Add(1)
 		go func() { defer s.wg.Done(); s.serveQUIC(ctx, qc) }()
 		go func() { <-ctx.Done(); qc.Close() }()
+	}
+	if sk.Speed != nil {
+		s.wg.Add(1)
+		go func() { defer s.wg.Done(); s.serveSpeed(ctx, sk.Speed) }()
+		go func() { <-ctx.Done(); sk.Speed.Close() }()
 	}
 	if sk.PortsTCP != nil {
 		s.wg.Add(2)

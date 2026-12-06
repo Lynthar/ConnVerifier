@@ -139,6 +139,8 @@ func TestSenderKeepsStopping(t *testing.T) {
 	}
 }
 
+// A sender whose budget runs out starts stopping by itself; saying so costs no
+// budget. A datagram the system refused used budget but no sequence number.
 func TestSenderBudgetAndRefusals(t *testing.T) {
 	budget := 10 * 1222
 	take := func(n int) int {
@@ -146,22 +148,25 @@ func TestSenderBudgetAndRefusals(t *testing.T) {
 		budget -= g
 		return g
 	}
-	s, k := NewSender(Table()[100], false, take), &sink{fail: func(n int) bool { return n%3 == 0 }}
-	done := make(chan struct{})
-	go func() { run(s, k, 5*time.Second); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the sender kept running with its budget spent")
-	}
+	s, k := NewSender(Table()[100], false, take), &sink{fail: func(n int) bool { return n <= 10 && n%3 == 0 }}
+	run(s, k, 100*time.Millisecond)
 	st := s.Stats()
-	if !st.Spent || st.Datagrams+st.Refused != 10 || st.Refused != 3 || len(k.loads) != 7 {
-		t.Fatalf("stats %+v, %d datagrams delivered", st, len(k.loads))
+	if !st.Spent || st.Refused != 3 || budget != 0 {
+		t.Fatalf("stats %+v, %d bytes of budget left", st, budget)
 	}
-	for i, h := range k.loads { // a refused datagram used no sequence number
+	tests := 0
+	for i, h := range k.loads {
 		if h.Seq != uint32(i+1) {
 			t.Fatalf("datagram %d has sequence number %d", i, h.Seq)
 		}
+		if h.Action == protocol.UDPSTPTest {
+			tests++
+		} else if i < 7 {
+			t.Fatalf("datagram %d already says the test stops", i)
+		}
+	}
+	if tests != 7 || len(k.loads) < 10 {
+		t.Errorf("%d datagrams of the test and %d in all", tests, len(k.loads))
 	}
 }
 

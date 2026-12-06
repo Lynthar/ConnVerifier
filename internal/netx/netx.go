@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"time"
 )
@@ -39,6 +40,21 @@ func ListenPacket(ctx context.Context, address string) (net.PacketConn, error) {
 // DialUDP opens a UDP socket connected to address, so only its replies arrive.
 func DialUDP(ctx context.Context, address string) (*net.UDPConn, error) {
 	var d net.Dialer
+	c, err := d.DialContext(ctx, "udp", address)
+	if err != nil {
+		return nil, err
+	}
+	return c.(*net.UDPConn), nil
+}
+
+// DialUDPFrom is DialUDP from local: the address a session's other traffic leaves
+// from, and a port to take again after a socket on it closed. The zero value leaves
+// both to the system.
+func DialUDPFrom(ctx context.Context, local netip.AddrPort, address string) (*net.UDPConn, error) {
+	var d net.Dialer
+	if local.IsValid() {
+		d.LocalAddr = net.UDPAddrFromAddrPort(local)
+	}
 	c, err := d.DialContext(ctx, "udp", address)
 	if err != nil {
 		return nil, err

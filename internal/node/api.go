@@ -82,8 +82,14 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 	if req.Check != protocol.CheckPorts {
 		req.Want.PortRate = 0
 	}
-	quic := req.Check == protocol.CheckLoad && req.Transport == protocol.TransportQUIC && s.quicPort > 0
-	sess, reason := s.store.create(inv.TokenSHA256, inv.Limits, req.Want, requestIP(r), quic, time.Now())
+	transport := protocol.TransportTCP // what the node does not offer is granted as TCP
+	switch {
+	case req.Check != protocol.CheckLoad:
+	case req.Transport == protocol.TransportQUIC && s.quicPort > 0, req.Transport == protocol.TransportUDP && s.speedPort > 0:
+		transport = req.Transport
+	}
+	now := time.Now()
+	sess, reason := s.store.create(inv.TokenSHA256, inv.Limits, req.Want, requestIP(r), transport, now)
 	switch reason {
 	case protocol.ErrReasonQuota:
 		writeError(w, http.StatusTooManyRequests, reason, 60, "this invite already has its maximum number of sessions")
@@ -115,6 +121,9 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		g := *a
 		if sess.load.quic {
 			g.QUIC = &protocol.QUICGrant{Port: s.quicPort}
+		}
+		if sess.speed != nil {
+			g.UDP = &protocol.UDPGrant{Port: s.speedPort, KeyID: int(sess.speed.keyID), Time: now.Unix()}
 		}
 		if len(s.tcpCC) <= 64 {
 			g.TCPCongestion = s.tcpCC
@@ -157,6 +166,9 @@ func (s *server) endSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if ended.load != nil {
 		counts := ended.load.finish() // end already finished it; this reads the counts
+		if ended.speed != nil {
+			counts.UDP = ended.speed.results()
+		}
 		resp.Load = &counts
 	}
 	if ended.ports != nil {

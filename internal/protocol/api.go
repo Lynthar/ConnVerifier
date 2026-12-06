@@ -67,6 +67,7 @@ const (
 const (
 	TransportTCP  = "tcp"  // HTTP/2 over TLS on the node's TCP port
 	TransportQUIC = "quic" // HTTP/3 on the node's QUIC port
+	TransportUDP  = "udp"  // UDP speed tests (RFC 9946) on the node's port for them
 )
 
 // Error reasons in an ErrorResponse.
@@ -158,9 +159,9 @@ func (r *SessionRequest) Validate() error {
 	}
 	switch {
 	case r.Transport == "" || r.Transport == TransportTCP:
-	case r.Transport == TransportQUIC && r.Check == CheckLoad:
+	case (r.Transport == TransportQUIC || r.Transport == TransportUDP) && r.Check == CheckLoad:
 	default:
-		return errors.New("transport must be tcp, or quic for a load session")
+		return errors.New("transport must be tcp, or quic or udp for a load session")
 	}
 	return r.Want.validate(false)
 }
@@ -231,8 +232,8 @@ func (g *PortsGrant) validate() error {
 
 // LoadGrant is a session's allowance on the load endpoints: Bytes is its budget
 // in both directions together, Connections how many load connections it may hold.
-// QUIC is set when the grant is for HTTP/3; a node that ignores the asked
-// transport grants TCP and omits it. TCPCongestion names the node's TCP
+// QUIC is set when the grant is for HTTP/3 and UDP when it is for UDP speed tests;
+// a node that ignores the asked transport grants TCP and omits both. TCPCongestion names the node's TCP
 // congestion control where it can tell. A node that offers load but cannot grant
 // it now sets only Refused (ErrReasonBusy or ErrReasonQuota) and RetryAfterS; a
 // node that offers none omits the grant.
@@ -240,6 +241,7 @@ type LoadGrant struct {
 	Bytes         int64      `json:"bytes,omitempty"`
 	Connections   int        `json:"connections,omitempty"`
 	QUIC          *QUICGrant `json:"quic,omitempty"`
+	UDP           *UDPGrant  `json:"udp,omitempty"`
 	TCPCongestion string     `json:"tcp_congestion,omitempty"`
 	Refused       string     `json:"refused,omitempty"`
 	RetryAfterS   int        `json:"retry_after_s,omitempty"`
@@ -249,6 +251,16 @@ type LoadGrant struct {
 // the session was opened on.
 type QUICGrant struct {
 	Port int `json:"port"`
+}
+
+// UDPGrant is where and how the node takes a session's UDP speed tests: Port, on
+// the host of the address the session was opened on; KeyID, which its PDUs name,
+// the key being UDPSTPKey of the session's secret; and Time, the node's clock in
+// Unix seconds at the grant, for the PDUs' timestamps to follow.
+type UDPGrant struct {
+	Port  int   `json:"port"`
+	KeyID int   `json:"key_id"`
+	Time  int64 `json:"time"`
 }
 
 func (g *LoadGrant) validate() error {
@@ -263,8 +275,11 @@ func (g *LoadGrant) validate() error {
 		if g.QUIC != nil && (g.QUIC.Port < 1 || g.QUIC.Port > 65535) {
 			return errors.New("load grant: quic port out of range")
 		}
+		if u := g.UDP; u != nil && (u.Port < 1 || u.Port > 65535 || u.KeyID < 0 || u.KeyID > 255 || u.Time < 1 || u.Time > 1<<32-1) {
+			return errors.New("load grant: udp grant out of range")
+		}
 	case ErrReasonBusy, ErrReasonQuota:
-		if g.Bytes != 0 || g.Connections != 0 || g.QUIC != nil || g.RetryAfterS < 0 || g.RetryAfterS > 24*3600 {
+		if g.Bytes != 0 || g.Connections != 0 || g.QUIC != nil || g.UDP != nil || g.RetryAfterS < 0 || g.RetryAfterS > 24*3600 {
 			return errors.New("refused load grant carries a grant")
 		}
 	default:
@@ -276,13 +291,43 @@ func (g *LoadGrant) validate() error {
 // LoadCounts are what the node saw of a session's load: body bytes it sent and
 // received on the load endpoints, and how many times its 10 ms timer woke during
 // the session (LagTicks) and woke more than 10 ms late (LagOver).
-// Download holds, by phase, what the node's downloads sent as SenderCounts.
+// Download holds, by phase, what the node's downloads sent as SenderCounts; UDP,
+// in order, the session's UDP speed tests.
 type LoadCounts struct {
 	Sent     uint64                  `json:"sent"`
 	Received uint64                  `json:"received"`
 	LagTicks uint64                  `json:"lag_ticks"`
 	LagOver  uint64                  `json:"lag_over"`
 	Download map[string]SenderCounts `json:"download,omitempty"`
+	UDP      []UDPTest               `json:"udp,omitempty"`
+}
+
+// MaxUDPTests is how many UDP speed tests a session may run.
+const MaxUDPTests = 8
+
+// Why a UDP speed test ended at the node other than by its time (UDPTest.Ended).
+const (
+	UDPEndedBudget  = "budget"  // the session's load budget ran out
+	UDPEndedTimeout = "timeout" // the client went quiet
+	UDPEndedSession = "session" // the session ended first
+)
+
+// UDPTest is what the node saw of one UDP speed test. Bytes are IP packets'. A
+// downstream test has the node as sender: Offered is what its rates asked for,
+// Sent what left, Refused the datagrams its system would not take, Late the bursts
+// that left over a millisecond late. An upstream test has it as receiver:
+// Received, and Dropped, the datagrams the node's host dropped for full receive
+// buffers meanwhile, on any socket, when DroppedKnown says it can count them.
+type UDPTest struct {
+	Upstream     bool   `json:"upstream,omitempty"`
+	Offered      uint64 `json:"offered,omitempty"`
+	Sent         uint64 `json:"sent,omitempty"`
+	Refused      uint64 `json:"refused,omitempty"`
+	Late         uint64 `json:"late,omitempty"`
+	Received     uint64 `json:"received,omitempty"`
+	Dropped      uint64 `json:"dropped,omitempty"`
+	DroppedKnown bool   `json:"dropped_known,omitempty"`
+	Ended        string `json:"ended,omitempty"`
 }
 
 // SenderCounts are what one phase's download connections sent and sent again,
@@ -387,6 +432,16 @@ func (r *SessionEnd) Validate() error {
 		}
 		if len(l.Download) > MaxPhases {
 			return errors.New("load: too many download phases")
+		}
+		if len(l.UDP) > MaxUDPTests {
+			return errors.New("load: too many udp tests")
+		}
+		for _, u := range l.UDP {
+			switch u.Ended {
+			case "", UDPEndedBudget, UDPEndedTimeout, UDPEndedSession:
+			default:
+				return errors.New("load: unknown udp test ending")
+			}
 		}
 		for name, c := range l.Download {
 			switch {

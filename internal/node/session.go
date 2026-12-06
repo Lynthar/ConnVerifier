@@ -57,6 +57,7 @@ type session struct {
 	load    *loadState             // nil unless granted load
 	loadAns *protocol.LoadGrant    // what to answer about load; nil when not asked or not offered
 	ports   *portsState            // nil unless granted port probes
+	speed   *speedState            // nil unless its load is UDP speed tests
 }
 
 // store holds sessions and enforces every count: sessions per invite and in
@@ -66,6 +67,7 @@ type store struct {
 	mu              sync.Mutex
 	sessions        map[[16]byte]*session
 	bySSID          map[uint16]*session
+	byKeyID         map[uint8]*session // sessions granted UDP speed tests
 	perInvite       map[string]int
 	daily           map[string]*dayUse // load granted per invite today; lost on restart
 	liveConns       int
@@ -82,6 +84,7 @@ func newStore(maxConns, maxSessions, maxLoadSessions int, now time.Time) *store 
 	return &store{
 		sessions:        make(map[[16]byte]*session),
 		bySSID:          make(map[uint16]*session),
+		byKeyID:         make(map[uint8]*session),
 		perInvite:       make(map[string]int),
 		daily:           make(map[string]*dayUse),
 		maxConns:        maxConns,
@@ -103,10 +106,11 @@ func (s *store) load() protocol.Load {
 }
 
 // create grants want within the invite's limits; ip is where the request came
-// from, quic whether load goes over HTTP/3. It returns the API error reason when
-// the invite or the node has no room for another session. Load that cannot be
-// granted now does not refuse the session.
-func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip netip.Addr, quic bool, now time.Time) (*session, string) {
+// from, transport what its load runs over: protocol.TransportQUIC, TransportUDP,
+// or anything else for TCP. It returns the API error reason when the invite or the
+// node has no room for another session. Load that cannot be granted now does not
+// refuse the session.
+func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip netip.Addr, transport string, now time.Time) (*session, string) {
 	g := protocol.Limits{
 		Connections:  min(want.Connections, lim.MaxConnections),
 		DialRate:     min(want.DialRate, lim.MaxDialRate),
@@ -145,7 +149,11 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 		s.bySSID[sess.stamp.ssid] = sess
 	}
 	if want.LoadBytes > 0 && lim.MaxLoadBytes > 0 && s.maxLoadSessions > 0 {
-		s.grantLoad(sess, lim, want, ip, quic, now)
+		s.grantLoad(sess, lim, want, ip, transport == protocol.TransportQUIC, now)
+		if id, free := s.freeKeyID(); sess.load != nil && transport == protocol.TransportUDP && free {
+			sess.speed = newSpeedState(id, sess.secret, sess.load)
+			s.byKeyID[id] = sess
+		}
 	}
 	if g.PortRate > 0 && s.ports {
 		sess.ports = newPortsState(protocol.PortsKey(sess.secret), ip, g.PortRate, now)
@@ -279,6 +287,9 @@ func (s *store) end(pick func(*session) bool) []*dataConn {
 		s.liveConns -= len(sess.conns)
 		if sess.stamp != nil {
 			delete(s.bySSID, sess.stamp.ssid)
+		}
+		if sess.speed != nil {
+			delete(s.byKeyID, sess.speed.keyID)
 		}
 		if sess.load != nil {
 			sess.load.finish()

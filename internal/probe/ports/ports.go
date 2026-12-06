@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
@@ -133,8 +132,8 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 	if cdial == nil {
 		cdial = netx.Dialer(cfg.dialTimeout, 0).DialContext
 	}
-	var src sources
-	cdial = src.record(cdial)
+	var src nodeclient.Sources
+	cdial = src.Record(cdial)
 	start := time.Now()
 	var checks []result.Check
 	for _, id := range []string{TCPID, UDPID} {
@@ -186,7 +185,7 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 	if rate < 1 {
 		rate = 1
 	}
-	node, local := ap.Addr().Unmap(), src.of(sess.Addr)
+	node, local := ap.Addr().Unmap(), src.Of(sess.Addr)
 	set, _ := parsePorts(cfg.ports)
 	key := protocol.PortsKey(sess.Secret)
 	for i := range checks {
@@ -210,45 +209,6 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 		checks[i].Node.LoadEnd = nodeclient.EndLoad(end)
 	}
 	return done(), nil
-}
-
-// sources remembers the local address of the first connection to each address
-// dialed. Probes leave from the one the session was opened over: the node reads a
-// probe from any other address as one a proxy or a second exit sent.
-type sources struct {
-	mu sync.Mutex
-	m  map[string]netip.Addr
-}
-
-// record wraps dial; a connection whose local address is not an IP address fails,
-// as probes could not leave from it.
-func (s *sources) record(dial nodeclient.DialFunc) nodeclient.DialFunc {
-	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		c, err := dial(ctx, network, address)
-		if err != nil {
-			return nil, err
-		}
-		la, ok := c.LocalAddr().(*net.TCPAddr)
-		if !ok {
-			c.Close()
-			return nil, fmt.Errorf("local address %v is not TCP", c.LocalAddr())
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.m == nil {
-			s.m = map[string]netip.Addr{}
-		}
-		if _, seen := s.m[address]; !seen {
-			s.m[address] = la.AddrPort().Addr().Unmap()
-		}
-		return c, nil
-	}
-}
-
-func (s *sources) of(address string) netip.Addr {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.m[address]
 }
 
 // split is the ports of set to probe, and those the node does not receive on.

@@ -26,8 +26,8 @@ const (
 
 // SenderStats are what a sender did. Bytes are IP packets'.
 type SenderStats struct {
-	Offered   uint64 // what the rates it was given asked for
-	Sent      uint64
+	Offered   uint64 // what the rates it was given asked for, until it began to stop
+	Sent      uint64 // what left of that
 	Datagrams uint64
 	Refused   uint64 // datagrams the system would not take; they used no sequence number
 	Late      uint64 // bursts that left more than a millisecond late
@@ -56,7 +56,8 @@ type Sender struct {
 
 // NewSender returns a sender that starts at rate. take, when not nil, is asked
 // for each datagram's UDP payload bytes before it leaves and returns how many it
-// grants; the sender stops for good at the first datagram not granted in full.
+// grants; at the first datagram not granted in full the sender starts stopping,
+// and what it sends to say so is not asked for.
 func NewSender(rate protocol.UDPSTPRate, ipv6 bool, take func(n int) int) *Sender {
 	return &Sender{rate: rate, ipv6: ipv6, take: take}
 }
@@ -98,7 +99,7 @@ func (s *Sender) Stats() SenderStats {
 	return s.stats
 }
 
-// Run sends until ctx ends, the budget is spent, or a last stopping PDU has left.
+// Run sends until ctx ends or a last stopping PDU has left.
 // write sends one datagram. It occupies a thread: between bursts closer than a few
 // milliseconds it does not sleep.
 func (s *Sender) Run(ctx context.Context, write func([]byte) error) {
@@ -171,8 +172,9 @@ func (s *Sender) bursts(tx int, rate protocol.UDPSTPRate, due int, late bool, bu
 	var st SenderStats
 	over := false
 	send := func(n int) {
-		if s.take != nil && s.take(n) < n {
-			st.Spent, over = true, true
+		if !stopping && s.take != nil && s.take(n) < n {
+			st.Spent, stopping = true, true
+			h.Action = protocol.UDPSTPStop2
 			return
 		}
 		now := clock.Now()
@@ -188,7 +190,9 @@ func (s *Sender) bursts(tx int, rate protocol.UDPSTPRate, due int, late bool, bu
 		}
 		s.seq++
 		st.Datagrams++
-		st.Sent += uint64(IPBytes(n, s.ipv6))
+		if !stopping { // what says the test stops is not the test's traffic
+			st.Sent += uint64(IPBytes(n, s.ipv6))
+		}
 		over = stopping && last
 	}
 	for range min(due, catchUp) {
@@ -211,11 +215,15 @@ func (s *Sender) bursts(tx int, rate protocol.UDPSTPRate, due int, late bool, bu
 	}
 
 	s.mu.Lock()
-	s.stats.Offered += uint64(offered) * uint64(due)
+	if st.Spent {
+		s.stats.Spent, s.stopping = true, true
+	}
+	if !stopping || st.Spent {
+		s.stats.Offered += uint64(offered) * uint64(due)
+	}
 	s.stats.Sent += st.Sent
 	s.stats.Datagrams += st.Datagrams
 	s.stats.Refused += st.Refused
-	s.stats.Spent = s.stats.Spent || st.Spent
 	if late {
 		s.stats.Late++
 	}
