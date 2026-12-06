@@ -213,6 +213,22 @@ func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 // writeNode renders what the node reported about itself, under its own heading so
 // it is never read as something the client measured.
 func writeNode(b *strings.Builder, field func(indent, label, value string), n *result.NodeReport, cat *i18n.Catalog) {
+	if ndt := n.NDT7; ndt != nil {
+		hasID := false
+		for _, side := range []struct {
+			key string
+			dir *result.NDT7Direction
+		}{{"node.ndt7.download_uuid", ndt.Download}, {"node.ndt7.upload_uuid", ndt.Upload}} {
+			if side.dir != nil && side.dir.UUID != "" {
+				if !hasID {
+					b.WriteString(cat.Text("section.node", nil) + "\n")
+					hasID = true
+				}
+				field("  ", cat.Text(side.key, nil), side.dir.UUID)
+			}
+		}
+		return
+	}
 	b.WriteString(cat.Text("section.node", nil) + "\n")
 	field("  ", cat.Text("node.label", nil), n.Label)
 	if n.Version != "" {

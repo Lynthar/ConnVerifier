@@ -21,11 +21,6 @@ func (v *Int53) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// AppInfo reports payload bytes and elapsed microseconds at the server.
-type AppInfo struct {
-	ElapsedTime, NumBytes Int53
-}
-
 // ConnectionInfo retains only the test identifier from the server's connection record.
 type ConnectionInfo struct {
 	UUID *string
@@ -39,7 +34,6 @@ type TCPInfo struct {
 
 // Measurement contains the optional fields of one server text message.
 type Measurement struct {
-	AppInfo        *AppInfo
 	ConnectionInfo *ConnectionInfo
 	Origin, Test   *string
 	TCPInfo        *TCPInfo

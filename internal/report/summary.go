@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"io"
 	"maps"
 	"regexp"
@@ -42,7 +43,7 @@ func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 	b.WriteString("\n" + cat.Text("summary.checks", nil) + "\n")
 	said := map[string]bool{}
 	for _, c := range r.Checks {
-		b.WriteString(checkLine(cat, c, said) + "\n")
+		b.WriteString(checkLine(cat, c, said, r.Shared) + "\n")
 	}
 
 	if notes := summaryNotes(cat, r); len(notes) > 0 {
@@ -173,9 +174,18 @@ var placeholder = regexp.MustCompile(`\{[a-z0-9_.]+\}`)
 // checkLine is one check in a line: its name, its status and, when it measured,
 // the catalog's headline for it, whose placeholders are the check's metric IDs.
 // A check without a measurement gives its reason instead, once per reason.
-func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool) string {
+func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool, shared bool) string {
 	params := checkParams(cat, c)
 	name := checkName(cat, c.ID, params)
+	if c.ID == "ndt7" && params["source_class"] != nil && c.Path.Node != "" {
+		key := "summary.ndt7.server"
+		city, _ := c.Params["city"].(string)
+		country, _ := c.Params["country"].(string)
+		if place := cmp.Or(city, country); !shared && place != "" {
+			key, params["place"] = "summary.ndt7.server_location", place
+		}
+		name = cat.Text(key, params)
+	}
 	if f := familyText(c.Path.Family); f != "" {
 		name = cat.Text("summary.check.family", map[string]any{"name": name, "family": f})
 	}

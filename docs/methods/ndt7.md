@@ -1,0 +1,132 @@
+# `ndt7` — single-connection TCP goodput
+
+Method version **1**.
+
+## 1. Question
+
+How much application payload can one TCP connection deliver from this server to
+this host, and how much can a second connection deliver on the way back? Each
+address family has its own result.
+
+## 2. Out of scope
+
+This measures the path to the selected server. Aggregate capacity across
+parallel flows, the location of a bottleneck and the delay another application
+experiences under load are outside its scope.
+
+## 3. Procedure
+
+For an M-Lab test, request the nearest ndt7 servers from Locate v2 just before
+testing a family. Follow redirects. If the TCP dial fails, ask once more over
+either family. Try up to four candidates in order, using their signed download
+and upload URLs. Locate tokens last 60 s. Refresh the list before trying another
+candidate if the list is over 55 s old. A custom `ws://` or `wss://` origin
+supplies both endpoints directly.
+
+Every test connection uses the requested family. Upgrade an HTTP/1.1 connection
+to WebSocket with the ndt7 subprotocol `net.measurementlab.ndt.v7`. After the
+first successful upgrade, receive binary payload, then open one upload connection
+to the same server. The upload sends random payload starting at 8 KiB per message
+and grows the message size as data is sent, up to 16 MiB. Each transfer ends on
+server close, a local limit of 13 s from upgrade or 3 GB of payload, whichever
+comes first. The client answers pings and requests a normal close at either limit.
+
+## 4. Definitions
+
+Download goodput uses all binary payload bytes received divided by the time
+from the first payload byte to the last. Upload goodput uses
+`TCPInfo.BytesReceived` divided by `TCPInfo.ElapsedTime` (microseconds) in the
+last accepted upload measurement. The TCP byte count includes WebSocket framing
+and, on encrypted connections, TLS overhead. A message is accepted when its
+`Test` is absent or matches the direction and its `Origin` is absent or `server`.
+
+A missing counter, zero elapsed time, or a count above 101% of the locally
+written payload plus 64 KiB leaves upload goodput, byte count and duration
+unavailable. Transfer duration is measured separately from upgrade until payload
+transfer stops at a local limit, on interruption or failure, or when the client
+reads the server's close.
+
+## 5. Validity
+
+Sample the host timer, process CPU and interface traffic separately during each
+transfer. The timer wakes every 10 ms. Other traffic is the interface byte count
+less the check's own counted TCP traffic, in the loaded direction. The socket
+estimate includes headers and acknowledgements. Missing counters or a zero
+own-traffic delta leave this comparison unknown and add a note. Traffic on other
+devices sharing the link is outside these counters. CPU use within half a core
+of all the process can use adds a note.
+
+For the download, divide `RWndLimited`, `SndBufLimited` and `BusyTime` by
+`TCPInfo.ElapsedTime` from the same server message. Only the first two can
+qualify the rate. A missing field or a zero elapsed time leaves its fraction
+unknown. Compare each server minimum RTT with the local TCP handshake on that
+same connection.
+
+## 6. Influences
+
+TCP startup is part of the measured interval. On a long path one short-lived
+flow may still be accelerating when the server ends the test. The receive
+window, the server's send buffer and other transfers can all limit the rate.
+A proxy that terminates TCP can make the measurement describe the segment from
+the proxy to the server.
+
+## 7. Statistics
+
+Goodput is a whole-transfer average in decimal Mbit/s, rounded to four decimal
+places in JSON. The result includes the shortest local TCP handshake and, where
+reported, each connection's latest and minimum server RTT. The download
+retransmission share is `BytesRetrans / BytesSent`. Retransmissions cluster,
+so the share carries no confidence interval. Each direction carries its own
+`at_least` flag when a lower bound applies.
+
+## 8. Data
+
+M-Lab sees the tester's public IP address and permanently publishes it with the
+test time and measurements under CC0. A custom test contacts the supplied server
+directly. [M-Lab privacy policy](https://www.measurementlab.net/privacy/).
+
+The local result keeps the server hostname, reported city and country, and each
+connection's test UUID and reported counters. Signed URLs and the client's public
+IP address are excluded. The shared copy replaces the hostname, removes the
+location and UUIDs, and preserves the source (`mlab` or `custom`).
+
+## 9. Verification
+
+In-memory Locate and ndt7 servers exercise discovery, the WebSocket protocol,
+directional accounting, fallback, errors and cancellation. Synthetic checks
+exercise the status thresholds. Controlled-link comparisons with M-Lab's
+`ndt-server` and reference client, and measurements on real paths, are pending.
+
+## Status rules
+
+Every interruption adds a warning. Apply the `INVALID` rule first, then the
+`ERROR` rules, then the `WARN` rules. Each lower bound applies to its own
+direction. An unavailable rate is omitted.
+
+| Condition | Check status | Effect on goodput |
+|---|---|---|
+| Interrupted before download goodput is available, including during discovery | `INVALID` | Report the interruption |
+| Interrupted after download goodput is available | `WARN` | Keep the available rates and report the interruption |
+| Locate returns HTTP 204 | `ERROR` | Report unavailable capacity or an exhausted daily allowance |
+| Locate fails to connect, returns another unsuccessful response or supplies no usable list | `ERROR` | Give the discovery error |
+| Every candidate refuses the download upgrade | `ERROR` | Give the refusal, including the first error when several were tried |
+| Neither direction yields a rate | `ERROR` | Give the first transfer error if one occurred |
+| A connection fails after yielding a rate, or only one direction yields a rate | `WARN` | Keep the available rates |
+| The server provides no usable upload receive count or elapsed time | `WARN` if download yielded a rate | Omit upload goodput and its two inputs |
+| More than 5% of the host timer's wake-ups are over 10 ms late | `WARN` | Affected direction is a lower bound |
+| Other host traffic exceeds 10% of the check's own traffic in the loaded direction | `WARN` | Affected direction is a lower bound |
+| The payload byte limit is reached | `WARN` | Affected direction is a lower bound |
+| A direction yields a rate but fails or is interrupted before 5 s of transfer | `WARN` | That direction's goodput is a lower bound |
+| Download receive-window-limited time exceeds 20% of server TCP elapsed time | `WARN` | Download lower bound |
+| Download send-buffer-limited time exceeds 20% of server TCP elapsed time | `WARN` | Download lower bound |
+| One positive RTT is at least twice the other and the gap exceeds 10 ms | `WARN` | Note possible TCP termination along the path |
+| Both directions yield a rate and no warning condition applies | `PASS` | CPU saturation alone adds a note |
+
+## Method version changes
+
+Changes to the estimator, transfer limits, validity thresholds or status rules
+increase the method version.
+
+| Version | Change |
+|---|---|
+| 1 | First version. |

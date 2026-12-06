@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -50,6 +52,7 @@ type Result struct {
 type Pair struct {
 	Target           Target
 	Rejected         int
+	firstRejection   error
 	Download, Upload Result
 }
 
@@ -70,12 +73,7 @@ func measure(ctx context.Context, o Options, find func(context.Context) ([]Targe
 	if o.Dial == nil || find == nil {
 		return p, errors.New("ndt7: a dial function and a target finder are required")
 	}
-	if o.Duration <= 0 || o.Duration > maxDuration {
-		o.Duration = maxDuration
-	}
-	if o.Bytes <= 0 || o.Bytes > maxBytes {
-		o.Bytes = maxBytes
-	}
+	o = o.limits()
 	var refused []string
 	lastErr := errors.New("ndt7: no usable candidates")
 locate:
@@ -113,6 +111,9 @@ locate:
 				return p, down.Err
 			}
 			refused = append(refused, endpoint)
+			if p.Rejected == 0 {
+				p.firstRejection = down.Err
+			}
 			p.Rejected++
 			lastErr = fmt.Errorf("ndt7: %d download upgrades refused: %w", p.Rejected, down.Err)
 			if p.Rejected == maxCandidates {
@@ -143,8 +144,16 @@ func direction(ctx context.Context, o Options, endpoint string, upload bool) Res
 	var rtt atomic.Int64
 	client, closeClient := o.client(ctx, func(dialCtx context.Context, network, addr string) (net.Conn, error) {
 		start := clock.Now()
+		// Time the chosen address's connect attempt even when IPv4 and IPv6 race.
+		var starts sync.Map
+		dialCtx = httptrace.WithClientTrace(dialCtx, &httptrace.ClientTrace{
+			ConnectStart: func(_, addr string) { starts.Store(addr, clock.Now()) },
+		})
 		c, err := o.Dial(dialCtx, network, addr)
 		if err == nil {
+			if t, ok := starts.Load(c.RemoteAddr().String()); ok {
+				start = t.(time.Time)
+			}
 			rtt.Store(int64(clock.Since(start)))
 			raw = c
 		}

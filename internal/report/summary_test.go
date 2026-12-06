@@ -145,11 +145,11 @@ func TestUsesGolden(t *testing.T) {
 // Every check that measured has a headline whose every placeholder is one of its
 // metrics.
 func TestHeadlinesNameRealMetrics(t *testing.T) {
-	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "udpload", "capacity", "ports"} {
+	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "udpload", "ndt7", "capacity", "ports"} {
 		for _, c := range goldenChecks(t, pkg) {
 			for _, lang := range i18n.Supported {
 				cat, _ := i18n.Load(lang)
-				line := checkLine(cat, c, map[string]bool{})
+				line := checkLine(cat, c, map[string]bool{}, false)
 				if strings.Contains(line, cat.Text("summary.na", nil)) || strings.Contains(line, "summary.") {
 					t.Errorf("%s %s: %q", c.ID, lang, line)
 				}
@@ -192,7 +192,7 @@ func noRawText(t *testing.T, what, text string) {
 // A result read back from its JSON renders as it did when it was made: the full
 // text of every probe package's golden result, from its golden JSON.
 func TestParseRendersAsBefore(t *testing.T) {
-	for _, pkg := range []string{"capacity", "baseline", "load", "udpload", "gateway", "dns", "ports"} {
+	for _, pkg := range []string{"capacity", "baseline", "load", "udpload", "ndt7", "gateway", "dns", "ports"} {
 		dir := filepath.Join("..", "probe", pkg, "testdata")
 		data, err := os.ReadFile(filepath.Join(dir, "run.json"))
 		if err != nil {

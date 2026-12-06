@@ -32,6 +32,10 @@ func transfer(ctx context.Context, ws *websocket.Conn, raw net.Conn, o Options, 
 	// The reader owns all server fields. Only the payload direction updates byte counts and times.
 	var workers sync.WaitGroup
 	var readErr error
+	var stopSampling func()
+	if o.OnTransfer != nil {
+		stopSampling = o.OnTransfer(upload != nil, raw.RemoteAddr())
+	}
 	workers.Go(func() {
 		readErr = receive(ctx, running, finish, ws, r, upload != nil, o.Bytes)
 		finish(readErr)
@@ -40,6 +44,9 @@ func transfer(ctx context.Context, ws *websocket.Conn, raw net.Conn, o Options, 
 		workers.Go(func() { finish(send(ctx, running, ws, r, o.Bytes, upload)) })
 	}
 	<-running.Done()
+	if stopSampling != nil {
+		stopSampling()
+	}
 	cause := context.Cause(running)
 	var closeErr error
 	if cause == durationLimit || cause == byteLimit {
@@ -88,7 +95,7 @@ func receive(ctx, running context.Context, finish context.CancelCauseFunc, ws *w
 		case running.Err() != nil:
 			_, err = io.Copy(io.Discard, reader)
 		case kind == websocket.MessageText:
-			err = r.readText(reader)
+			err = r.readText(reader, upload)
 		case upload:
 			return errors.New("ndt7: server sent binary data during upload")
 		default:
@@ -105,7 +112,7 @@ func receive(ctx, running context.Context, finish context.CancelCauseFunc, ws *w
 	}
 }
 
-func (r *Result) readText(reader io.Reader) error {
+func (r *Result) readText(reader io.Reader, upload bool) error {
 	b, err := io.ReadAll(io.LimitReader(reader, maxJSON+1))
 	if err != nil {
 		return err
@@ -115,11 +122,17 @@ func (r *Result) readText(reader io.Reader) error {
 		_, err = io.Copy(io.Discard, reader)
 		return err
 	}
-	if m := decodeMeasurement(b); m != nil {
-		r.LastMeasurement = m
-		if m.ConnectionInfo != nil && m.ConnectionInfo.UUID != nil && *m.ConnectionInfo.UUID != "" {
-			r.UUID = *m.ConnectionInfo.UUID
-		}
+	m := decodeMeasurement(b)
+	test := "download"
+	if upload {
+		test = "upload"
+	}
+	if m == nil || (m.Test != nil && *m.Test != test) || (m.Origin != nil && *m.Origin != "server") {
+		return nil
+	}
+	r.LastMeasurement = m
+	if m.ConnectionInfo != nil && m.ConnectionInfo.UUID != nil && *m.ConnectionInfo.UUID != "" {
+		r.UUID = *m.ConnectionInfo.UUID
 	}
 	return nil
 }

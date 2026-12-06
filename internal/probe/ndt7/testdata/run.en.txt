@@ -1,0 +1,44 @@
+ndt7 single-connection TCP goodput: attention (WARN)
+Node: node.example · IPv4 · TCP
+Method version: 1
+Elapsed: 20.3 s
+Parameters
+  Server city: Example City
+  Server country: ZZ
+  Payload limit per direction (bytes): 3000000000
+  Flows: 1
+  Longest time per phase: 13 s
+  Test server source: M-Lab server
+Reported by the node
+  Download test UUID: 00000000-0000-4000-8000-000000000001
+  Upload test UUID: 00000000-0000-4000-8000-000000000002
+Observed
+  Download · Traffic: 100 MB
+  Download · Time used for goodput: 8 s
+  Download · Time spent transferring: 10 s
+  Download · This host's 10 ms timer: wake-ups: 1000
+  Download · This host's 10 ms timer: wake-ups more than 10 ms late: 50
+  Download · Local TCP handshake time: 14 ms
+  Download · Minimum RTT reported by the server: 13 ms
+  Download · Latest RTT reported by the server: 16 ms
+  Download · Retransmitted share of bytes sent by the server: 0.99%
+  Download · Share of server TCP time limited by the receive window: 25%
+  Download · Share of server TCP time limited by the send buffer: 0%
+  Download · Share of time the server's TCP connection was busy: 90%
+  Download · Other traffic on this host, of this check's own in the direction loaded: 10%
+  Download · Goodput: ≥ 100 Mbit/s
+  Upload · Traffic: 50 MB
+  Upload · Time used for goodput: 9.5 s
+  Upload · Time spent transferring: 10 s
+  Upload · This host's 10 ms timer: wake-ups: 1000
+  Upload · This host's 10 ms timer: wake-ups more than 10 ms late: 0
+  Upload · Local TCP handshake time: 15 ms
+  Upload · Minimum RTT reported by the server: 14 ms
+  Upload · Latest RTT reported by the server: 17 ms
+  Upload · Goodput: 42.1 Mbit/s
+  Shortest local TCP handshake: 14 ms
+Inferred
+  - The server spent over 20% of the download limited by the receive window. Download goodput is a lower bound.
+Not proven
+  - Each direction uses one TCP connection to the server in Example City for up to 13 s. The server's RTT describes that connection alone.
+  - The counters did not show how much other traffic used this host's connection during Upload.

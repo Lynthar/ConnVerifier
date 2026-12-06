@@ -1,0 +1,210 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-golden",
+    "go": "go1.27.0",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "golden",
+  "started": "2026-01-01T00:00:00Z",
+  "ended": "2026-01-01T00:00:20.31Z",
+  "elapsed_ms": 20310,
+  "checks": [
+    {
+      "id": "ndt7",
+      "method_version": 1,
+      "status": "WARN",
+      "path": {
+        "node": "node.example",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "city": "Example City",
+        "country": "ZZ",
+        "direction_bytes": 3000000000,
+        "flows": 1,
+        "phase_time_ms": 13000,
+        "source_class": "mlab"
+      },
+      "elapsed_ms": 20310,
+      "metrics": [
+        {
+          "id": "download.bytes",
+          "unit": "B",
+          "value": 100000001
+        },
+        {
+          "id": "download.duration",
+          "unit": "ms",
+          "value": 8000
+        },
+        {
+          "id": "download.transfer.duration",
+          "unit": "ms",
+          "value": 10000
+        },
+        {
+          "id": "download.lag.ticks",
+          "unit": "count",
+          "value": 1000
+        },
+        {
+          "id": "download.lag.over_10ms",
+          "unit": "count",
+          "value": 50
+        },
+        {
+          "id": "download.handshake.rtt",
+          "unit": "ms",
+          "value": 14
+        },
+        {
+          "id": "download.server.rtt.min",
+          "unit": "ms",
+          "value": 13
+        },
+        {
+          "id": "download.server.rtt",
+          "unit": "ms",
+          "value": 16
+        },
+        {
+          "id": "download.server.retrans",
+          "unit": "%",
+          "value": 0.9901
+        },
+        {
+          "id": "download.server.rwnd_limited",
+          "unit": "%",
+          "value": 25
+        },
+        {
+          "id": "download.server.sndbuf_limited",
+          "unit": "%",
+          "value": 0
+        },
+        {
+          "id": "download.server.busy",
+          "unit": "%",
+          "value": 90
+        },
+        {
+          "id": "download.other_traffic.share",
+          "unit": "%",
+          "value": 10
+        },
+        {
+          "id": "download.goodput",
+          "unit": "Mbit/s",
+          "value": 100,
+          "at_least": true
+        },
+        {
+          "id": "upload.bytes",
+          "unit": "B",
+          "value": 50000000
+        },
+        {
+          "id": "upload.duration",
+          "unit": "ms",
+          "value": 9500
+        },
+        {
+          "id": "upload.transfer.duration",
+          "unit": "ms",
+          "value": 10000
+        },
+        {
+          "id": "upload.lag.ticks",
+          "unit": "count",
+          "value": 1000
+        },
+        {
+          "id": "upload.lag.over_10ms",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "upload.handshake.rtt",
+          "unit": "ms",
+          "value": 15
+        },
+        {
+          "id": "upload.server.rtt.min",
+          "unit": "ms",
+          "value": 14
+        },
+        {
+          "id": "upload.server.rtt",
+          "unit": "ms",
+          "value": 17
+        },
+        {
+          "id": "upload.goodput",
+          "unit": "Mbit/s",
+          "value": 42.1053
+        },
+        {
+          "id": "handshake.rtt.min",
+          "unit": "ms",
+          "value": 14
+        }
+      ],
+      "inferences": [
+        {
+          "key": "ndt7.inference.receive_window",
+          "params": {
+            "phase": "download"
+          },
+          "basis": [
+            "download.server.rwnd_limited"
+          ]
+        }
+      ],
+      "not_proven": [
+        {
+          "key": "ndt7.note.scope_location",
+          "params": {
+            "duration_ms": 13000,
+            "place": "Example City"
+          }
+        },
+        {
+          "key": "ndt7.note.traffic_unknown",
+          "params": {
+            "phase": "upload"
+          }
+        }
+      ],
+      "node": {
+        "label": "",
+        "ndt7": {
+          "download": {
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "tcp_elapsed_us": 10000000,
+            "min_rtt_us": 13000,
+            "rtt_us": 16000,
+            "rtt_var_us": 2000,
+            "bytes_sent": 101000000,
+            "bytes_retrans": 1000000,
+            "bytes_acked": 100000000,
+            "bytes_received": 0,
+            "rwnd_limited_us": 2500000,
+            "sndbuf_limited_us": 0,
+            "busy_time_us": 9000000
+          },
+          "upload": {
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "tcp_elapsed_us": 9500000,
+            "min_rtt_us": 14000,
+            "rtt_us": 17000,
+            "bytes_received": 50000000
+          }
+        }
+      }
+    }
+  ]
+}

@@ -44,6 +44,20 @@ type Options struct {
 	UserAgent string        // Defaults to "connverifier".
 	Duration  time.Duration // Per direction. The default and maximum are 13 seconds.
 	Bytes     int64         // Per direction. The default and maximum are 3 GB.
+	// OnTransfer starts sampling after an upgrade and returns a function to stop
+	// sampling at the local transfer limit or when the transfer ends.
+	OnTransfer func(upload bool, remote net.Addr) func()
+	network    string // A check pins its HTTP connections to tcp4 or tcp6.
+}
+
+func (o Options) limits() Options {
+	if o.Duration <= 0 || o.Duration > maxDuration {
+		o.Duration = maxDuration
+	}
+	if o.Bytes <= 0 || o.Bytes > maxBytes {
+		o.Bytes = maxBytes
+	}
+	return o
 }
 
 // Target holds one server and its two signed URLs. Their query strings are credentials.
@@ -104,6 +118,9 @@ func (o Options) client(ctx context.Context, dial DialFunc) (*http.Client, func(
 	life, cancel := context.WithCancel(ctx)
 	tr := &http.Transport{
 		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+			if o.network != "" {
+				network = o.network
+			}
 			c, err := dial(life, network, addr)
 			if err == nil {
 				// The HTTP request context no longer owns a socket after a 101 response.

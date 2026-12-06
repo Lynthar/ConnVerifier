@@ -158,16 +158,39 @@ type Check struct {
 // NodeReport holds what the node said about itself, kept apart from the client's
 // own metrics. ObservedAddr is the client's public address: sensitive.
 type NodeReport struct {
-	Label        string    `json:"label" share:"label"`
-	Version      string    `json:"version,omitempty" share:"keep"`
-	ObservedAddr string    `json:"observed_addr,omitempty" share:"drop"`
-	Granted      *Grant    `json:"granted,omitempty"`
-	LoadStart    *NodeLoad `json:"load_start,omitempty"`
-	LoadEnd      *NodeLoad `json:"load_end,omitempty"`
-	Traffic      *Traffic  `json:"traffic,omitempty"`
+	Label        string      `json:"label" share:"label"`
+	Version      string      `json:"version,omitempty" share:"keep"`
+	ObservedAddr string      `json:"observed_addr,omitempty" share:"drop"`
+	Granted      *Grant      `json:"granted,omitempty"`
+	LoadStart    *NodeLoad   `json:"load_start,omitempty"`
+	LoadEnd      *NodeLoad   `json:"load_end,omitempty"`
+	Traffic      *Traffic    `json:"traffic,omitempty"`
+	NDT7         *NDT7Report `json:"ndt7,omitempty"`
 	// TCPCongestion is the node's TCP congestion control, when it told: what any
 	// comparison of its TCP and QUIC goodput must be read against.
 	TCPCongestion string `json:"tcp_congestion,omitempty" share:"keep"`
+}
+
+// NDT7Report keeps the server's counters and test identifier for each connection.
+type NDT7Report struct {
+	Download *NDT7Direction `json:"download,omitempty"`
+	Upload   *NDT7Direction `json:"upload,omitempty"`
+}
+
+// NDT7Direction holds optional counters as reported, including explicit zeroes.
+type NDT7Direction struct {
+	UUID            string `json:"uuid,omitempty" share:"drop"`
+	TCPElapsedUS    *int64 `json:"tcp_elapsed_us,omitempty" share:"keep"`
+	MinRTTUS        *int64 `json:"min_rtt_us,omitempty" share:"keep"`
+	RTTUS           *int64 `json:"rtt_us,omitempty" share:"keep"`
+	RTTVarUS        *int64 `json:"rtt_var_us,omitempty" share:"keep"`
+	BytesSent       *int64 `json:"bytes_sent,omitempty" share:"keep"`
+	BytesRetrans    *int64 `json:"bytes_retrans,omitempty" share:"keep"`
+	BytesAcked      *int64 `json:"bytes_acked,omitempty" share:"keep"`
+	BytesReceived   *int64 `json:"bytes_received,omitempty" share:"keep"`
+	RWndLimitedUS   *int64 `json:"rwnd_limited_us,omitempty" share:"keep"`
+	SndBufLimitedUS *int64 `json:"sndbuf_limited_us,omitempty" share:"keep"`
+	BusyTimeUS      *int64 `json:"busy_time_us,omitempty" share:"keep"`
 }
 
 // Traffic is what the node counted on its load endpoints: body bytes it sent and

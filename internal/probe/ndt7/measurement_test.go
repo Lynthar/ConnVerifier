@@ -7,7 +7,6 @@ import (
 )
 
 const specSample = `{
-	"AppInfo":{"ElapsedTime":1234,"NumBytes":1234},
 	"ConnectionInfo":{"Client":"192.0.2.1:5678","Server":"192.0.2.2:2345",
 		"UUID":"test-id","StartTime":"2019-07-16T15:26:05Z"},
 	"Origin":"server","Test":"download",
@@ -18,7 +17,6 @@ const specSample = `{
 
 const kernelSample = `{
 	"ConnectionInfo":{"Client":"192.0.2.1:40000","Server":"192.0.2.2:443","UUID":"test-upload"},
-	"AppInfo":{"ElapsedTime":9800000,"NumBytes":12345678},
 	"TCPInfo":{"ElapsedTime":9800010,"State":1,"CaState":0,"Retransmits":0,"SndMSS":1448,
 		"RcvMSS":1448,"Unacked":2,"Sacked":0,"Lost":0,"PMTU":1500,"RTT":15200,"RTTVar":920,
 		"SndCwnd":42,"BytesAcked":12345680,"BytesReceived":12345678,"DeliveryRate":12000000},
@@ -28,7 +26,7 @@ const kernelSample = `{
 func TestDecodeMeasurement(t *testing.T) {
 	m := decodeMeasurement([]byte(specSample))
 	if m == nil || m.ConnectionInfo == nil || m.ConnectionInfo.UUID == nil || *m.ConnectionInfo.UUID != "test-id" ||
-		m.Origin == nil || *m.Origin != "server" || m.Test == nil || *m.Test != "download" || m.AppInfo == nil || m.TCPInfo == nil {
+		m.Origin == nil || *m.Origin != "server" || m.Test == nil || *m.Test != "download" || m.TCPInfo == nil {
 		t.Fatalf("incomplete measurement: %+v", m)
 	}
 	for _, n := range numbers(m) {
@@ -40,14 +38,14 @@ func TestDecodeMeasurement(t *testing.T) {
 	if err != nil || bytes.Contains(b, []byte("192.0.2.")) || bytes.Contains(b, []byte("StartTime")) {
 		t.Fatalf("stored connection fields: %s, %v", b, err)
 	}
-	m = decodeMeasurement([]byte(`{"AppInfo":{"NumBytes":0},"TCPInfo":{
-		"BytesReceived":9007199254740991,"RTT":-1,"BytesAcked":9007199254740992,
+	m = decodeMeasurement([]byte(`{"TCPInfo":{
+		"BytesRetrans":0,"BytesReceived":9007199254740991,"RTT":-1,"BytesAcked":9007199254740992,
 		"BytesSent":18446744073709551616,"BusyTime":null,"MinRTT":1.5,"RTTVar":"123"}}`))
-	if m == nil || m.AppInfo == nil || m.TCPInfo == nil || m.AppInfo.NumBytes != (Int53{0, true}) ||
+	if m == nil || m.TCPInfo == nil || m.TCPInfo.BytesRetrans != (Int53{0, true}) ||
 		m.TCPInfo.BytesReceived != (Int53{1<<53 - 1, true}) || m.ConnectionInfo != nil || m.Test != nil {
 		t.Fatalf("boundary or optional field lost: %+v", m)
 	}
-	for _, n := range []Int53{m.AppInfo.ElapsedTime, m.TCPInfo.RTT, m.TCPInfo.BytesAcked,
+	for _, n := range []Int53{m.TCPInfo.ElapsedTime, m.TCPInfo.RTT, m.TCPInfo.BytesAcked,
 		m.TCPInfo.BytesSent, m.TCPInfo.BusyTime, m.TCPInfo.MinRTT, m.TCPInfo.RTTVar} {
 		if n.Valid {
 			t.Errorf("unexpected valid counter: %d", n.Value)
@@ -62,15 +60,12 @@ func TestDecodeMeasurement(t *testing.T) {
 }
 
 func numbers(m *Measurement) []Int53 {
-	var values []Int53
-	if a := m.AppInfo; a != nil {
-		values = append(values, a.ElapsedTime, a.NumBytes)
+	s := m.TCPInfo
+	if s == nil {
+		return nil
 	}
-	if s := m.TCPInfo; s != nil {
-		values = append(values, s.BusyTime, s.BytesAcked, s.BytesReceived, s.BytesSent, s.BytesRetrans,
-			s.ElapsedTime, s.MinRTT, s.RTT, s.RTTVar, s.RWndLimited, s.SndBufLimited)
-	}
-	return values
+	return []Int53{s.BusyTime, s.BytesAcked, s.BytesReceived, s.BytesSent, s.BytesRetrans,
+		s.ElapsedTime, s.MinRTT, s.RTT, s.RTTVar, s.RWndLimited, s.SndBufLimited}
 }
 
 func FuzzDecodeMeasurement(f *testing.F) {

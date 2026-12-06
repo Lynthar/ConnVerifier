@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"runtime"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/coder/websocket"
 )
 
@@ -104,7 +106,7 @@ func TestMeasureLocatedServer(t *testing.T) {
 			}
 			ws.Write(ctx, websocket.MessageText, []byte(specSample))
 			ws.Write(ctx, websocket.MessageBinary, make([]byte, 8192))
-			ws.Write(ctx, websocket.MessageText, []byte(`{"AppInfo":{"NumBytes":8192}}`))
+			ws.Write(ctx, websocket.MessageText, []byte(`{"TCPInfo":{"BytesReceived":8192}}`))
 			ws.Write(ctx, websocket.MessageText, bytes.Repeat([]byte(" "), maxJSON+1))
 			ws.Write(ctx, websocket.MessageText, []byte("{"))
 			ws.Close(websocket.StatusNormalClosure, "done")
@@ -157,15 +159,42 @@ func TestMeasureLocatedServer(t *testing.T) {
 	}
 	d, u := p.Download, p.Upload
 	if d.Bytes != 8192 || d.First <= 0 || d.Last <= d.First || d.UUID != "test-id" || d.OversizedText != 1 ||
-		d.LastMeasurement == nil || d.LastMeasurement.AppInfo.NumBytes != (Int53{8192, true}) {
+		d.LastMeasurement == nil || d.LastMeasurement.TCPInfo == nil || d.LastMeasurement.TCPInfo.BytesReceived != (Int53{8192, true}) {
 		t.Errorf("download: %+v", d)
 	}
 	if u.Bytes < 8192 || u.First <= 0 || u.Last <= u.First || u.UUID != "test-upload" ||
-		u.LastMeasurement == nil || u.LastMeasurement.AppInfo.NumBytes != (Int53{12345678, true}) {
+		u.LastMeasurement == nil || u.LastMeasurement.TCPInfo == nil || u.LastMeasurement.TCPInfo.BytesReceived != (Int53{12345678, true}) {
 		t.Errorf("upload: %+v", u)
 	}
 	if !slices.Equal(clientTLS.NextProtos, []string{"h2", "http/1.1"}) {
 		t.Errorf("caller TLS config changed: %v", clientTLS.NextProtos)
+	}
+}
+
+func TestConnectRTTUsesConnectedAddress(t *testing.T) {
+	mem := serveMem(t, nil, wsHandler(t, func(_ context.Context, ws *websocket.Conn, _ string) {
+		ws.Close(websocket.StatusNormalClosure, "")
+	}))
+	var overlap time.Duration
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		trace := httptrace.ContextClientTrace(ctx)
+		if trace == nil || trace.ConnectStart == nil {
+			return nil, errors.New("missing connect trace")
+		}
+		c, err := mem(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		trace.ConnectStart(network, c.RemoteAddr().String())
+		start := clock.Now()
+		time.Sleep(10 * time.Millisecond)
+		overlap = clock.Since(start)
+		trace.ConnectStart(network, "[2001:db8::2]:80")
+		return c, nil
+	}
+	r := direction(t.Context(), Options{Dial: dial}.limits(), target("node.example").Download, false)
+	if r.End != EndServer || r.ConnectRTT < overlap {
+		t.Errorf("connect RTT %v, want at least %v; end %v, error %v", r.ConnectRTT, overlap, r.End, r.Err)
 	}
 }
 
