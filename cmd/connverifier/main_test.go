@@ -13,6 +13,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
+	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
 
@@ -70,6 +71,7 @@ func TestMethodDocumentsNameTheVersions(t *testing.T) {
 		{baseline.TCPID + ".md", baseline.MethodVersion},
 		{load.TCPID + ".md", load.MethodVersion},
 		{load.QUICID + ".md", load.MethodVersion},
+		{udpload.ID + ".md", udpload.MethodVersion},
 		{ports.TCPID + ".md", ports.MethodVersion},
 		{ports.UDPID + ".md", ports.MethodVersion},
 		{"uses.md", verdict.MethodVersion},

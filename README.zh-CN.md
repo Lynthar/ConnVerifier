@@ -17,6 +17,7 @@
 `connverifier check` 先测本机到默认网关的往返（IPv4、IPv6 各一组）和到每个 DNS 解析器的往返，不需要节点。然后在同一条路径上并排测 UDP 和 TCP 的往返时延及其变化，以及 UDP 丢包——
 不用对时，也能把丢包拆成去程和回程。接着先用 TCP、再用 QUIC（HTTP/3）把路径跑满——下行、上行、
 双向——分别报 goodput，以及同样的往返时延在跑满时涨了多少，响应度按 IETF 草案 `draft-ietf-ippm-responsiveness` 的口径给出。
+最后单用 UDP 把路径灌满，两个方向各一次，按 RFC 9097 的定义报 IP 层容量，报文用 RFC 9946 的。
 
 单个程序。依赖是 Go 项目自己的 `golang.org/x/term`、`golang.org/x/sys`、`golang.org/x/crypto` 与
 `golang.org/x/net`，以及做 QUIC 的 [quic-go](https://github.com/quic-go/quic-go)。
@@ -40,7 +41,7 @@ go build -o bin/connverifier ./cmd/connverifier
 ## 用法
 
 在服务器上起节点，给每个要来测的人各建一张邀请串。节点只开一个 TCP 端口（默认 7443），
-所有 TCP 流量都走它；UDP 探测在同号端口上应答，QUIC 走下一个 UDP 端口（7444）——防火墙三样都要放行：
+所有 TCP 流量都走它；UDP 探测在同号端口上应答，QUIC 走下一个 UDP 端口（7444），UDP 速度测试再下一个（7445）——防火墙四样都要放行：
 
 ```bash
 ulimit -n 20480
@@ -63,11 +64,12 @@ ulimit -n 20480
 
 `check` 先向每个地址族的默认网关在 5 秒内发 100 个探测——ICMP 回显，网关不回 ICMP 时改用 TCP 53、80 或 443
 端口的握手——向每个解析器在 2 秒内发 20 个查询，再在 UDP 和 TCP 上各发每秒 50 个小包，持续 20 秒（`-rate`、`-duration`），再用 TCP
-分三段把路径跑满，每段至多 20 秒（`-load-time`），然后用 QUIC 再跑同样的三段。一段的数值稳定了就结束，
+分三段把路径跑满，每段至多 20 秒（`-load-time`），然后用 QUIC 再跑同样的三段，最后单发 UDP，每个方向 10 秒，
+由节点搜出这条路最多送得到多少。一段的数值稳定了就结束，
 所以流量随线路速率增长：100 Mbit/s 下整次检查约 1–2 GB，1 Gbit/s 下 10–20 GB，每段每个方向至多
-25 000 MB（`-load-mb`）。开跑前先说明最多会用掉多少流量并请你确认，和 `capacity` 一样。UDP 探测出现之前
-建的邀请串里没有 UDP 端口，这时 UDP 那一项报 `UNSUPPORTED`；不支持负载的旧节点或邀请串，两项负载
-都报 `UNSUPPORTED`，节点不提供 QUIC 时 QUIC 那一项报 `UNSUPPORTED`。`-only` 只跑列出的检查——
+25 000 MB（`-load-mb`）；其中 UDP 跑满在 1 Gbit/s 下每个地址族约 2 GB。开跑前先说明最多会用掉多少流量并请你确认，和 `capacity` 一样。UDP 探测出现之前
+建的邀请串里没有 UDP 端口，这时 UDP 那一项报 `UNSUPPORTED`；不支持负载的旧节点或邀请串，几项负载
+都报 `UNSUPPORTED`，节点不提供 QUIC 时 QUIC 那一项报 `UNSUPPORTED`，没开 UDP 速度测试端口时 `udp-load` 报 `UNSUPPORTED`。`-only` 只跑列出的检查——
 `-only udp-baseline` 就是单跑 20 秒的空闲部分——其余报 `SKIP`；两项基线是同一次并排测量，选哪一项都两项一起跑。
 没有邀请串时 `check` 只跑网关和 DNS 两项，要节点的几项报 `SKIP`。
 
@@ -190,7 +192,7 @@ TCP 长连接容量：注意（WARN）
 `-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
 `-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
-`-quic-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
+`-quic-port`（经端口映射时）、`-listen-udpstp`（`-listen` 的端口 + 2；`off` 关闭）、`-udpstp-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
 `-print-ports-rules`。`invite create`：`-label`、`-addr`（可重复）、
 `-udp-port`（第一个 `-addr` 的端口）、`-max-sessions`（2）、`-max-connections`（20000）、
@@ -201,8 +203,12 @@ TCP 长连接容量：注意（WARN）
 
 ## 能力边界
 
-- **UDP 带宽就是 QUIC 的带宽。** 用 QUIC 自己的拥塞控制测，不靠灌包；比 TCP 低也不能证明网络在
-  限 UDP。没有 STUN、没有 DNS，UDP 只用一种包长；时延只有往返，从不报单向。goodput 是到一个节点的：瓶颈是你的宽带还是节点机房的上行，不作判定。
+- **UDP 容量是单流、到一个节点的。** `udp-load` 只发一条流，IP 包至多 1250 字节；约 1 Gbit/s 以上本机或节点可能先到头，
+  那时报的是下限。它的数值对过参考实现的报文、在内存网络上端到端跑过，受控链路与真实线路上还没有验过。
+  `quic-load` 的 goodput 是 QUIC 自己的拥塞控制跑出来的，比 TCP 低不能证明网络在限 UDP。
+  没有 STUN、没有 DNS；时延只有往返，从不报单向。容量与 goodput 都是到一个节点的：瓶颈是你的宽带还是节点机房的上行，不作判定。
+- **节点的机房可能把 UDP 速度测试当成攻击。** 下行时节点向你灌 10 秒 UDP，最高到线路速率；有的机房会过滤或标记
+  服务器发出的这种突发。`serve -listen-udpstp off` 关掉这项测试，`udp-load` 就报 `UNSUPPORTED`。
 - **macOS 上 QUIC 会先卡在 Mac 自己身上。** macOS 把收到的 UDP 一个包一个包地交给 socket，
   每条 QUIC 连接一个 socket 时，内核给 `quic-load` 封了顶，多出来的排在内核里：测过的那台 Mac 约 1.4 Gbit/s，旧一些的会更低。
   路径更快时，QUIC 的 goodput 是 Mac 的上限，跑满时延里也多出几十毫秒这段排队；同一次检查里

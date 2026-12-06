@@ -13,6 +13,7 @@ document below with that id is the one that version follows.
 | `tcp-baseline` | 2 | [tcp-baseline.md](tcp-baseline.md) |
 | `tcp-load` | 6 | [tcp-load.md](tcp-load.md) |
 | `quic-load` | 6 | [quic-load.md](quic-load.md) |
+| `udp-load` | 1 | [udp-load.md](udp-load.md) |
 | `tcp-ports` | 3 | [tcp-ports.md](tcp-ports.md) |
 | `udp-ports` | 3 | [udp-ports.md](udp-ports.md) |
 | the `uses` of a run | 1 | [uses.md](uses.md) |

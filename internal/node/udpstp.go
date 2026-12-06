@@ -21,6 +21,7 @@ const (
 	speedSkew      = 5                     // seconds a PDU's time may be off this host's clock
 	speedSeconds   = 10                    // the longest test
 	speedTick      = 10 * time.Millisecond // how often a sending test looks at its clocks
+	speedBuffer    = 7 << 20               // the receive buffer asked for, as the client's
 )
 
 // speedState is a session's allowance for UDP speed tests (RFC 9946): the key its

@@ -236,6 +236,10 @@ func Serve(ctx context.Context, cfg Config, version string) error {
 		if sk.Speed, err = netx.ListenPacket(ctx, addr); err != nil {
 			return fail(err)
 		}
+		// A fast upstream test outruns the default buffer between two reads.
+		if b, ok := sk.Speed.(interface{ SetReadBuffer(int) error }); ok {
+			b.SetReadBuffer(speedBuffer)
+		}
 	}
 	if cfg.listenPorts != "" {
 		if sk.PortsTCP, err = netx.Listen(ctx, cfg.listenPorts, 0); err != nil {

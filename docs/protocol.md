@@ -1,8 +1,9 @@
 # Node protocol, version 2
 
 A node serves clients on **one TCP port**, answers STAMP on a UDP port — by
-default the same number — and serves load over HTTP/3 on another UDP port, by
-default the TCP port + 1. With port checks on, it also takes
+default the same number — serves load over HTTP/3 on another UDP port, by
+default the TCP port + 1, and takes [UDP speed tests](#udp-speed-tests) on a
+third, by default the TCP port + 2. With port checks on, it also takes
 [port probes](#port-probes) on one more port, TCP and UDP, that every other port
 of its host is redirected to. The first byte a client sends on TCP decides what the
 connection is:
@@ -57,8 +58,8 @@ Every request carries `Authorization: Bearer <token>`. Bodies are JSON of at mos
 ```
 
 `check` is `tcp-capacity`, `baseline`, `load` or `ports`. A `load` session may also carry
-`"transport": "quic"` to run its load over HTTP/3; absent or `"tcp"`, it runs over
-this TLS port. A `baseline` or `load` session may
+`"transport": "quic"` to run its load over HTTP/3, or `"udp"` to run UDP speed
+tests; absent or `"tcp"`, it runs over this TLS port. A `baseline` or `load` session may
 also ask for `stamp_rate`, STAMP packets per second; a node without a reflector,
 or a `tcp-capacity` session, is granted none. A `load` session also asks for
 `load_bytes`, its traffic on the load endpoints in both directions together, and
@@ -94,7 +95,10 @@ A `load` session's response carries `"load": {"bytes": N, "connections": N}`, ea
 the smaller of asked and allowed, `bytes` also no more than what is left of the
 invite's daily load traffic. A grant over HTTP/3 adds `"quic": {"port": N}`, the
 node's QUIC port on the host the session was opened on; a node without HTTP/3
-ignores the asked transport and grants TCP, without `quic`. A grant may add
+ignores the asked transport and grants TCP, without `quic`. A grant for UDP speed
+tests adds `"udp": {"port": N, "key_id": N, "time": N}`: the node's port for them
+on that host, the key ID the session's PDUs name, and the node's clock in Unix
+seconds at the grant; a node that takes none grants TCP, without `udp`. A grant may add
 `"tcp_congestion": "<name>"`, the node's TCP congestion control where it can tell. When the node offers load but cannot grant it now, the
 session is still created and `load` holds only `{"refused": "busy" | "quota",
 "retry_after_s": N}`: `busy` when another session holds the node's load slots,
@@ -118,8 +122,10 @@ packets the reflector answered, and those it dropped for exceeding the granted
 rate or for coming from another source address. A session that had a load grant
 also gets `"load": {"sent": N, "received": N, "lag_ticks": N, "lag_over": N}`: the
 body bytes the load endpoints sent and received, and how often the node's 10 ms
-timer woke during the session and woke more than 10 ms late; and, once a download
-named its phase, `"download": {"<phase>": {"sent": N, "resent": N}}` (below). A
+timer woke during the session and woke more than 10 ms late; once a download
+named its phase, `"download": {"<phase>": {"sent": N, "resent": N}}` (below); and
+for UDP speed tests `"udp": [...]`, one object a test in the order they ran
+([below](#udp-speed-tests)). A
 session granted port probes gets
 `"ports": {"tcp_replies": N, "udp_replies": N, "over_rate": N, "other_addr": N}`:
 the probes answered over each protocol, those refused for exceeding the granted
@@ -246,6 +252,42 @@ packet, and it fits the granted rate (a token bucket holding one second's worth)
 Everything else is dropped without an answer. The reply has the length of the
 request.
 
+## UDP speed tests
+
+A session granted `udp` runs UDP speed tests against the node's port for them: the
+UDP Speed Test Protocol of RFC 9946, protocol version 20, with its PDUs, key
+derivation and digests unchanged. The shared key (the RFC's key-derivation key) is
+HKDF-SHA256 of the session secret with info `connverifier udpstp v1`, 32 bytes;
+the key ID is the grant's.
+
+The node answers a Test Setup Request only when its key ID names a live session
+with a `udp` grant, its digest verifies under that session's key, and it comes
+from the address the session was opened from. A request that passes these but
+cannot be served gets a Setup Response saying why, as the RFC lists them; every
+other datagram is dropped unanswered. Beyond the RFC, the node requires and does
+the following:
+
+| | |
+|---|---|
+| Test port | The Setup Response's `testPort` is this same port: a test stays on it, told apart by the client's address and port, instead of moving to an ephemeral one. The Null Request is still sent |
+| Authentication | Mode 2 only: Status PDUs carry a digest too. A PDU's time must be within 5 s of the node's clock; a client stamps its PDUs with the grant's `time` plus the seconds since |
+| Datagrams | Neither jumbo nor 1500-byte sizes: a request with either modifier is refused. IP packets are at most 1250 bytes; a rate's sizes are IPv4's, and over IPv6 the sender takes 20 bytes off each datagram |
+| Connections | One (`mcCount` 1, `mcIndex` 0), and one test at a time per session: a Setup Request during a test gets no answer. A session runs at most 8 tests |
+| Activation | The direction is the client's. A feedback interval of 20 to 250 ms, a sub-interval from twice that to 10 s and a test of 1 to 10 s are granted as asked, anything else replaced by 50 ms, 1 s and 10 s. The search always uses algorithm B with RFC 9097's defaults, one-way delay variation, and loss as the only sequence error; it starts at the first row, and a fixed rate is never granted |
+| Duration | The node stops a test half a sub-interval after its time, repeats the stop in every PDU until the client confirms, and ends it 3 s later regardless |
+| Silence | A set-up test not activated within 3 s is dropped. A sending node that gets no valid Status PDU for 1 s sends nothing, and steps its rate down when feedback is overdue (RFC 9097, section 8.1); a test whose client is silent for 3 s ends |
+| Budget | Every Load PDU's UDP payload, in either direction, counts against the session's `load_bytes`. When it is spent the node stops the test; the PDUs that say so are not counted |
+
+Each object of a `DELETE` answer's `udp` list is one test: `"upstream": true` when
+the client sent; for a test the node sent, `offered` and `sent`, the IP bytes its
+rates asked for and those that left, `refused`, the datagrams its system would not
+take, and `late`, the bursts that left more than a millisecond late; for one it
+received, `received`, the IP bytes, and `dropped`, the UDP datagrams its host
+dropped for full receive buffers meanwhile on any socket, with `dropped_known`
+true where the host can count them. `ended` is absent for a test that ran its
+time, else `budget`, `timeout` (the client went silent) or `session` (the session
+ended first).
+
 ## Port probes
 
 A port probe and its reply are 56 bytes each, over TCP or in one UDP datagram:
@@ -302,6 +344,8 @@ probe socket; only new flows addressed to the host match.
 | Port probes per second per session, TCP and UDP together | 500 (0: no port checks) | `invite create -max-port-rate` |
 | Port probe socket, TCP and UDP | off | `serve -listen-ports`; `serve -ports-exclude` (`22`) names the host's other services |
 | HTTP/3 port | the TCP port + 1 (`off`: none) | `serve -listen-quic`; `serve -quic-port` sets the port granted, behind a port mapping |
+| UDP speed test port | the TCP port + 2 (`off`: none) | `serve -listen-udpstp`; `serve -udpstp-port` sets the port granted, behind a port mapping |
+| UDP speed tests per session | 8, one at a time, each at most 10 s | fixed |
 | Connections not yet past TLS or HELLO | 32 per address, 1 024 in total, plus the load connections of the address's live load sessions | fixed |
 | Control-plane connections, counted from their first TLS byte; one beyond is closed before its handshake completes | 8 per address, 512 in total, plus the same | fixed |
 | Control-plane requests | 10 per second per address; load requests of a live load session are not counted | fixed |

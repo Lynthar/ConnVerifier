@@ -24,6 +24,8 @@ the way back, without synchronized clocks. Then it loads the path with TCP —
 download, upload, both — and again with QUIC (HTTP/3), and reports each load's
 goodput and how far the same round trips rise while the path is full, with
 responsiveness in the terms of the IETF draft `draft-ietf-ippm-responsiveness`.
+Last it fills the path with UDP alone, one direction at a time, and reports the
+IP-layer capacity of RFC 9097, searched with the packets of RFC 9946.
 
 One binary. Its dependencies are the Go project's `golang.org/x/term`,
 `golang.org/x/sys`, `golang.org/x/crypto` and `golang.org/x/net`, and
@@ -49,8 +51,9 @@ go build -o bin/connverifier ./cmd/connverifier
 
 On the server, start a node and create an invite for each person who will test
 against it. The node listens on one TCP port (7443 by default) for everything,
-answers UDP probes on the same port number, and serves QUIC on the next UDP port
-(7444) — open all three in the firewall:
+answers UDP probes on the same port number, serves QUIC on the next UDP port
+(7444) and takes UDP speed tests on the one after (7445) — open all four in the
+firewall:
 
 ```bash
 ulimit -n 20480
@@ -78,14 +81,16 @@ ulimit -n 20480
 ICMP echo, or TCP handshakes on port 53, 80 or 443 when ICMP gets no answer — and
 20 queries to each resolver over two seconds, then 50 small packets a second over UDP and over TCP for 20 seconds
 (`-rate`, `-duration`), then loads the path in three phases of at most 20 seconds
-(`-load-time`) over TCP, and the same three over QUIC. A phase ends once its values
-settle, so the traffic grows with the line's rate: about 1–2 GB for a whole check
-at 100 Mbit/s, 10–20 GB at 1 Gbit/s, up to 25 000 MB per direction of a phase
-(`-load-mb`). It says how much that may be and asks for confirmation before it
+(`-load-time`) over TCP, and the same three over QUIC, then sends UDP alone for ten
+seconds each way while the node searches for the most the path delivers. A phase
+ends once its values settle, so the traffic grows with the line's rate: about
+1–2 GB for a whole check at 100 Mbit/s, 10–20 GB at 1 Gbit/s, up to 25 000 MB per
+direction of a phase (`-load-mb`); the UDP load is about 2 GB of that at 1 Gbit/s
+on each address family. It says how much that may be and asks for confirmation before it
 starts, as `capacity` does. An invite made before UDP probes existed
 has no UDP port; the UDP half then reports `UNSUPPORTED`. An older node or invite
-without load reports both load checks `UNSUPPORTED`, and a node without QUIC the
-QUIC one. `-only` runs just the checks it lists — `-only udp-baseline` is the
+without load reports the load checks `UNSUPPORTED`, a node without QUIC the
+QUIC one, and a node without the UDP speed test port `udp-load`. `-only` runs just the checks it lists — `-only udp-baseline` is the
 20-second idle part alone — and reports the others `SKIP`; the two baselines are one
 measurement side by side, so either runs both. Without an invite, `check` runs the
 gateway and DNS checks and reports the checks that need a node `SKIP`.
@@ -241,7 +246,8 @@ Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate`
 `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`.
 `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
-(behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
+(behind a port mapping), `-listen-udpstp` (the `-listen` port + 2; `off`),
+`-udpstp-port` (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
 `-max-load-sessions` (1), `-log-connections`, `-listen-ports` (off), `-ports-exclude`
 (22), `-print-ports-rules`. `invite create`: `-label`, `-addr` (repeatable),
 `-udp-port` (the first `-addr`'s port), `-max-sessions` (2), `-max-connections`
@@ -254,11 +260,19 @@ mapping and quietly turn every result into "the NAT is fine".
 
 ## Limitations
 
-- **UDP bandwidth is QUIC's.** It is measured with QUIC's own congestion control,
-  not by flooding, and a gap to TCP is not proof that the network limits UDP. No
-  STUN, no DNS, one UDP packet size; delay is round trip only, never one way.
-  Goodput is to one node: whether the limit is your connection or the node's own
-  uplink is not determined.
+- **UDP capacity is one flow to one node.** `udp-load` sends a single flow of
+  packets of at most 1250 bytes; above about 1 Gbit/s either end may be what
+  gives out, and the value is then a lower bound. Its accuracy has been checked
+  against the reference implementation's packets and in memory, not yet on
+  controlled or real paths. `quic-load`'s goodput is QUIC's own congestion
+  control at work, and its gap to TCP is not proof that the network limits UDP.
+  No STUN, no DNS; delay is round trip only, never one way. Capacity and goodput
+  are to one node: whether the limit is your connection or the node's own uplink
+  is not determined.
+- **A node's host may take a UDP speed test for an attack.** Downstream, the node
+  sends UDP at up to the line's rate for ten seconds; some providers filter or
+  flag a burst like that leaving a server. `serve -listen-udpstp off` turns the
+  tests off, and `udp-load` then reports `UNSUPPORTED`.
 - **On macOS, QUIC tops out on the Mac itself.** macOS hands received UDP to the
   sockets one packet at a time, and with a socket per QUIC connection the kernel
   caps `quic-load` and queues the rest: near 1.4 Gbit/s on the Mac measured,

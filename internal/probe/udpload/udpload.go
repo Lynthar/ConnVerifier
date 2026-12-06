@@ -37,6 +37,7 @@ const (
 const (
 	setupWait     = 3 * time.Second // from the Setup Request to the Activation Response
 	quiet         = 3 * time.Second // nothing from the node for this long ends a test
+	feedbackWait  = time.Second     // a sender without feedback for this long sends nothing
 	defaultPause  = 2 * time.Second // between the two directions
 	recvBuffer    = 7 << 20         // the receive buffer asked for, as quic-load's
 	lagPeriod     = 10 * time.Millisecond
@@ -616,9 +617,10 @@ func (r *run) up(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys, r
 	end := time.Now().Add(s.p.Duration + s.p.SubInt/2 + quiet)
 	var first time.Time
 	var seen uint32
+	heard := time.Now()
 	buf := make([]byte, 2048)
 	for {
-		conn.SetReadDeadline(time.Now().Add(min(quiet, time.Until(end))))
+		conn.SetReadDeadline(time.Now().Add(min(feedbackWait, time.Until(end))))
 		if ctx.Err() != nil { // the deadline just set may have replaced the one the cancel set
 			s.ended = endInterrupted
 			return
@@ -630,8 +632,11 @@ func (r *run) up(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys, r
 				s.ended = endInterrupted
 			case !time.Now().Before(end):
 				s.ended = endLate
-			default:
+			case time.Since(heard) >= quiet:
 				s.ended = endQuiet
+			default: // a second without feedback: send nothing until some comes
+				sender.SetRate(protocol.UDPSTPRate{})
+				continue
 			}
 			return
 		}
@@ -640,6 +645,7 @@ func (r *run) up(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys, r
 		if err != nil {
 			continue
 		}
+		heard = time.Now()
 		if first.IsZero() {
 			first = at
 		}
