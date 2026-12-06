@@ -30,7 +30,7 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 	if c.Path.Family == "ipv6" {
 		header = 48
 	}
-	var measured, invalid, interrupted, warned bool
+	var measured, invalid, interrupted, warned, starved bool
 	var failure *result.Message
 	var lagOver uint64
 	for _, s := range sides {
@@ -60,6 +60,10 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 		case len(s.subs) < minSubs && s.ended == endInterrupted:
 			interrupted = true
 			continue
+		case len(s.subs) < minSubs && s.node != nil && s.node.Ended == protocol.UDPEndedBudget:
+			starved = true // not the path's doing: the session had no traffic left for it
+			c.Warnings = append(c.Warnings, result.Message{Key: "udp_load.warning.budget", Params: map[string]any{"phase": dir}})
+			continue
 		case len(s.subs) < minSubs:
 			invalid = true
 			c.Warnings = append(c.Warnings, result.Message{Key: "udp_load.warning.too_short",
@@ -78,7 +82,7 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 	c.Metrics = append(c.Metrics, result.Count("lag.over_10ms", lagOver))
 
 	switch {
-	case measured && (invalid || interrupted || failure != nil || warned):
+	case measured && (invalid || interrupted || failure != nil || warned || starved):
 		c.Status = result.Warn
 		if invalid {
 			c.Status = result.Invalid
@@ -88,7 +92,7 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 	case interrupted:
 		c.Status = result.Invalid
 		c.Warnings = append(c.Warnings, result.Message{Key: "load.warning.interrupted"})
-	case invalid:
+	case invalid || starved:
 		c.Status = result.Invalid
 	default: // neither direction started
 		c.Status = result.Error

@@ -371,6 +371,7 @@
   "udp_load.warning.refused": "{phase}：节点拒绝了测试（代码 {code}），这个方向没测成。",
   "udp_load.warning.socket": "{phase}：本机没能打开测试用的 UDP socket：{error}",
   "udp_load.warning.too_short": "{phase}：测试结束时只有 {count} 个完整的子区间，不到 3 个，给不出容量。",
+  "udp_load.warning.budget": "{phase}：会话的负载流量已经用完，这个方向没测成。",
   "udp_load.note.buffer": "系统只给了 {got_kb} KiB 的接收缓冲（要的是 {wanted_kb} KiB）；线路快时本机可能来不及读就把包丢了。",
   "udp_load.inference.port_blocked": "空闲时的 UDP 检查到得了同一个节点，UDP 本身是通的：可能是路上拦了速度测试的端口，或节点的防火墙没放行它。",
   "udp_load.inference.no_congestion": "{phase}：搜索到结束都没碰到上限，丢包和时延都没判出过拥塞。这个容量只是下限。",

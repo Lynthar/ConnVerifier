@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -143,5 +144,31 @@ func TestReceiverSubIntervals(t *testing.T) {
 	}
 	if got := r.LastLoad(); !got.Equal(t0.Add(ms(2053))) {
 		t.Errorf("last Load PDU at %v", got.Sub(t0))
+	}
+}
+
+// The wall clock is set back 47 ms in the middle of a test. The times PDUs carry
+// follow the clock that only goes forward, so the least delay seen stays the true
+// one and later PDUs read no higher for the step.
+func TestStampsDoNotStep(t *testing.T) {
+	start := clock.Now()
+	wall := func(t time.Time) time.Time { return time.Unix(0, t.UnixNano()) } // the wall reading alone
+	later := start.Add(3 * time.Second)                                       // carries the forward-only reading
+	stepped := wall(later).Add(-47 * time.Millisecond)                        // what a stepped wall clock would show
+	if d := stamp(later).Sub(stamp(start)); d != 3*time.Second {
+		t.Fatalf("three seconds on read %v", d)
+	}
+	if d := protocol.UDPSTPTimeOf(stepped).Sub(protocol.UDPSTPTimeOf(wall(start))); d == 3*time.Second {
+		t.Fatal("the stepped wall clock reads as if it had not stepped")
+	}
+	r := NewReceiver(Defaults)
+	for i := range 100 {
+		sent := start.Add(time.Duration(i) * 10 * time.Millisecond)
+		h := protocol.UDPSTPLoad{Seq: uint32(i + 1), Size: 1222, Time: stamp(sent)}
+		r.Load(h, sent.Add(20*time.Millisecond))
+	}
+	st, _ := r.Status(start.Add(time.Second))
+	if st.Trial.DelayVarMax != 0 || st.Trial.DelayVarCount != 99 {
+		t.Errorf("a steady 20 ms of delay reads as variation up to %d ms over %d PDUs", st.Trial.DelayVarMax, st.Trial.DelayVarCount)
 	}
 }

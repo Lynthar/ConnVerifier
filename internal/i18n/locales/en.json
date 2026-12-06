@@ -371,6 +371,7 @@
   "udp_load.warning.refused": "{phase}: the node refused the test (code {code}); this direction was not measured.",
   "udp_load.warning.socket": "{phase}: this host gave no UDP socket for the test: {error}",
   "udp_load.warning.too_short": "{phase}: the test ended with {count} complete sub-intervals, fewer than 3; there is too little to give a capacity.",
+  "udp_load.warning.budget": "{phase}: the session's load traffic was used up before this direction could be measured.",
   "udp_load.note.buffer": "The system gave a receive buffer of {got_kb} KiB where {wanted_kb} KiB were asked for; on a fast line this host may drop datagrams before the check reads them.",
   "udp_load.inference.port_blocked": "The idle UDP check reached the same node, so UDP itself gets through: something on the path may block the speed test port, or the node's firewall does not let it in.",
   "udp_load.inference.no_congestion": "{phase}: the search ended without finding the limit: neither loss nor delay ever confirmed congestion. The capacity is a lower bound.",

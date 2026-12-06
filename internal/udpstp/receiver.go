@@ -94,7 +94,7 @@ func (r *Receiver) Load(h protocol.UDPSTPLoad, at time.Time) {
 		return
 	}
 
-	now := protocol.UDPSTPTimeOf(at)
+	now := stamp(at)
 	if h.StatusTime != r.echo { // the sender has taken a newer Status PDU: one round trip
 		r.echo = h.StatusTime
 		r.statusLost = uint32(h.StatusLost)
@@ -161,7 +161,7 @@ func (r *Receiver) Status(now time.Time) (protocol.UDPSTPStatus, bool) {
 		Seq: r.statuses, SubIntSeq: uint32(len(r.done)), SubInt: r.saved, Trial: r.trial,
 		ClockDeltaMin: r.deltaMin, RTTMin: r.rttMin, RTTVarSample: r.rttVar, DelayMinUpd: r.minUpdated,
 		TrialMicros: uint32(now.Sub(r.trialStart).Microseconds()), TrialDatagram: r.trialN, TrialBytes: r.trialBytes,
-		Time: protocol.UDPSTPTimeOf(now),
+		Time: stamp(now),
 	}
 	r.trial = protocol.UDPSTPCounts{DelayVarMin: protocol.UDPSTPNoDelay}
 	r.trialN, r.trialBytes, r.trialStart = 0, 0, now

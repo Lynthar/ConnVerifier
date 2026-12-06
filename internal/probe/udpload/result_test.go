@@ -162,6 +162,12 @@ func TestStatusRules(t *testing.T) {
 		}), up: good(true), status: result.Warn, inference: "udp_load.inference.host_traffic", lower: "download"},
 		{name: "3 the node's budget ran out", down: change(false, func(s *side) { s.node.Ended = protocol.UDPEndedBudget }), up: good(true),
 			status: result.Warn, inference: "udp_load.inference.budget", lower: "download"},
+		{name: "3 the budget ran out before the upstream test", down: change(false, func(s *side) { s.node.Ended = protocol.UDPEndedBudget }),
+			up:     side{upstream: true, ended: endQuiet, node: &protocol.UDPTest{Upstream: true, Ended: protocol.UDPEndedBudget}},
+			status: result.Warn, warning: "udp_load.warning.budget", lower: "download"},
+		{name: "the budget covered neither test", down: side{node: &protocol.UDPTest{Ended: protocol.UDPEndedBudget}},
+			up:     side{upstream: true, node: &protocol.UDPTest{Upstream: true, Ended: protocol.UDPEndedBudget}},
+			status: result.Invalid, warning: "udp_load.warning.budget"},
 		{name: "3 the node went silent after five sub-intervals", down: good(false), up: change(true, func(s *side) { s.subs, s.ended = s.subs[:5], endQuiet }),
 			status: result.Warn, inference: "udp_load.inference.cut_short.quiet", lower: "upload"},
 		{name: "3 the node changed the settings", down: change(false, func(s *side) { s.coerced = true }), up: good(true),
@@ -262,6 +268,7 @@ func TestTextHasNoRawKeys(t *testing.T) {
 		judged("ipv4", true, side{fail: failSocket, err: errors.New("x")}, good(true)),
 		judged("ipv4", true, ended(false, endQuiet), side{upstream: true, fail: failActivation}),
 		judged("ipv4", true, side{subs: subs(1), ended: endQuiet}, side{upstream: true, notRun: true}),
+		judged("ipv4", true, good(false), side{upstream: true, node: &protocol.UDPTest{Upstream: true, Ended: protocol.UDPEndedBudget}}),
 	}
 	for _, m := range []struct {
 		status result.Status

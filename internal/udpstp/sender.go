@@ -178,7 +178,7 @@ func (s *Sender) bursts(tx int, rate protocol.UDPSTPRate, due int, late bool, bu
 			return
 		}
 		now := clock.Now()
-		h.Seq, h.Size, h.Time = s.seq+1, uint16(n), protocol.UDPSTPTimeOf(now)
+		h.Seq, h.Size, h.Time = s.seq+1, uint16(n), stamp(now)
 		h.RxStopped = !heard.IsZero() && now.Sub(heard) >= quiet
 		if !statusAt.IsZero() {
 			h.HeldMs = uint16(min(millis(now.Sub(statusAt)), 0xFFFF))

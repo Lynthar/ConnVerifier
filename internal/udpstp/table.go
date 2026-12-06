@@ -6,6 +6,7 @@ package udpstp
 import (
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -125,6 +126,17 @@ func IPBytes(payload int, ipv6 bool) int {
 		return payload + udpIPv4 + ipv6Extra
 	}
 	return payload + udpIPv4
+}
+
+// epoch anchors the timestamps PDUs carry. They must not step: delay variation is
+// each PDU's delay above the least seen, and a wall clock set back mid-test would
+// leave a false minimum that every later PDU reads tens of milliseconds above.
+var epoch = clock.Now()
+
+// stamp is t as a PDU timestamp: the wall clock at the process's start plus the
+// time elapsed since on the clock that only goes forward.
+func stamp(t time.Time) protocol.UDPSTPTime {
+	return protocol.UDPSTPTimeOf(epoch.Add(t.Sub(epoch)))
 }
 
 // Params are the settings of one test's rate search and feedback.

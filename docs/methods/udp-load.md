@@ -89,7 +89,9 @@ for both directions, on each feedback:
 
 Delay variation is each Load PDU's one-way delay above the least seen in the test,
 in whole milliseconds, averaged over the feedback interval; the two clocks need
-not agree, only keep their offset for the test's ten seconds.
+not agree, only keep their offset for the test's ten seconds. Both ends therefore
+stamp their PDUs from a clock that cannot be set: the wall clock as it was when
+the program started, plus the time elapsed since.
 
 **Sending.** Go's timers are a millisecond coarse on Linux and Windows, so the
 sender sleeps only when its next burst is more than 2 ms away and otherwise yields
@@ -157,8 +159,9 @@ The value stands and the status is `WARN` when:
 - **The node changed the settings asked for.**
 
 A receive buffer smaller than the 7 MiB asked for is noted without changing the
-status. A direction that ends with fewer than three complete sub-intervals, other
-than by the user's interruption, has no value and makes the result `INVALID`.
+status. A direction that ends with fewer than three complete sub-intervals has no
+value. When the session's load budget ran out before it could have them, it counts
+as not measured; otherwise, unless the user interrupted it, the result is `INVALID`.
 
 ## 6. Influences
 
@@ -179,9 +182,12 @@ than by the user's interruption, has no value and makes the result `INVALID`.
 - **NAT and firewalls.** The whole test is one flow this host opens, with a
   packet each way at least every 50 ms. Upstream, a home router looks up a hundred
   thousand packets a second at a gigabit; a router that cannot is part of the path.
-- **Clocks.** A clock stepped during a test reads as a jump in delay variation.
-  The time this host stamps its PDUs with follows the node's clock from the
-  session grant, so a wrong clock here does not fail the node's check of it.
+- **Clocks.** A wall clock set during a test would leave every later PDU reading
+  that far above, or a false minimum that far below, and the search would hold or
+  lower its rate for the rest of the test; the PDUs' timestamps do not follow the
+  wall clock for that reason (section 3). The time in a PDU's authentication
+  follows the node's clock from the session grant, so a wrong clock on this host
+  does not fail the node's check of it.
 - **This host.** Sending occupies a processor; the receive path of the operating
   system sets the most one socket takes in.
 
@@ -212,10 +218,32 @@ parameters used, and what the node reported about its own sending and receiving.
   33 Mbit/s with congestion confirmed and the later sub-intervals holding it. A
   path that fails, a node without the port, a blocked port and a spent budget each
   end in the status of the rules below.
-- **Under controlled network conditions** (network namespaces with rate limits,
-  delay, loss and burst allowances, and the reference implementation on the same
-  path for comparison): not run yet. Until it is, the accuracy of the values on
-  real paths is not established.
+- **Under controlled network conditions:** two network namespaces joined by a
+  link with a netem delay of 10 ms each way and a token bucket, the check run in
+  one against a node in the other (Linux 6.8, four processors; last run
+  2026-12-06). A token bucket meters Ethernet frames, so a path of R Mbit/s
+  carries R × 1250 / 1264 of IP packets when they are full.
+
+  | Path, the same each way unless said | Runs | Capacity, down and up (Mbit/s) | Expected |
+  |---|---|---|---|
+  | 100 Mbit/s | 4 | 98.87–98.89, held 98.87–98.88 | 98.89 |
+  | the same path, the reference implementation, 3 runs a direction | | 98.88–98.89 down, 98.89–98.96 up | |
+  | 20 Mbit/s down, 5 up | 3 | 19.76 down, 4.91 up | 19.78, 4.94 |
+  | 1 Gbit/s | 3 | 997.1–998.7, held 988.9 | 988.9; the bucket's 10 ms burst adds up to 1% to one second |
+  | 100 Mbit/s, 1% of packets lost at random | 3 | 98.88–98.90 | 98.89 |
+  | 100 Mbit/s, 300 ms of round trip | 3 | 98.88–99.33 | 98.89 |
+  | 100 Mbit/s behind a queue of 2 s, and of 2 ms | 1 each | 98.86, 98.83 | 98.89 |
+  | 300 Mbit/s until 75 MB have passed, then 100 | 1 | best 285.2, held 98.89, reported as not held | 296.7, then 98.89 |
+  | No limit but the two hosts | 1 | ≥ 5183 down, ≥ 5760 up | lower bounds: the sender short of its rates, the node's host dropping |
+  | 1 Gbit/s, this end held to a tenth of a processor | 1 | ≥ 376 down, ≥ 102 up | lower bounds that name this host |
+  | 100 Mbit/s, the path cut 6 s into the downstream test | 1 | ≥ 98.89 down, cut short; upstream not started | the node sent nothing afterwards |
+  | The speed test port dropped while STAMP passes | 1 | `ERROR`, the port named | |
+  | A budget for about half of one test | 1 | ≥ 98.88 down, upstream not measured | |
+
+  In one of the three gigabit runs the upstream value was a lower bound: the
+  node's host had dropped datagrams.
+- **Not shown yet:** the two implementations exchanging tests with each other
+  (their packets were compared instead), and any real path.
 
 ## Status rules
 
@@ -231,8 +259,8 @@ status:
 | # | Condition | Status |
 |---|---|---|
 | 1 | Neither direction started: no answer to the setup or the activation, the node refused, or this host gave no socket | `ERROR`. With no answer and the family's [`udp-baseline`](udp-baseline.md) answered, the result adds the inference that something may block the speed test port, or the node's firewall does not let it in |
-| 2 | A direction ended with fewer than three complete sub-intervals, other than by interruption | `INVALID` |
-| 3 | One direction did not start and the other measured; a lower bound of section 5; a best sub-interval that did not hold; congestion confirmed late; settings the node changed | `WARN`, an inference each |
+| 2 | A direction ended with fewer than three complete sub-intervals, other than by interruption or for want of budget; or the budget left neither direction three | `INVALID` |
+| 3 | One direction did not start, or had no budget left, and the other measured; a lower bound of section 5; a best sub-interval that did not hold; congestion confirmed late; settings the node changed | `WARN`, an inference each |
 | 4 | otherwise | `PASS` |
 
 A run interrupted with a direction measured is `WARN`, with nothing measured

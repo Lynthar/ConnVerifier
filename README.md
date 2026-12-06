@@ -262,9 +262,9 @@ mapping and quietly turn every result into "the NAT is fine".
 
 - **UDP capacity is one flow to one node.** `udp-load` sends a single flow of
   packets of at most 1250 bytes; above about 1 Gbit/s either end may be what
-  gives out, and the value is then a lower bound. Its accuracy has been checked
-  against the reference implementation's packets and in memory, not yet on
-  controlled or real paths. `quic-load`'s goodput is QUIC's own congestion
+  gives out, and the value is then a lower bound. Its values have been checked
+  on controlled paths up to 1 Gbit/s, beside the reference implementation, not
+  yet on real ones. `quic-load`'s goodput is QUIC's own congestion
   control at work, and its gap to TCP is not proof that the network limits UDP.
   No STUN, no DNS; delay is round trip only, never one way. Capacity and goodput
   are to one node: whether the limit is your connection or the node's own uplink
