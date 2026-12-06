@@ -97,6 +97,10 @@ func (cfg *Config) Use(rate int, dialTimeout time.Duration) {
 	cfg.rate, cfg.dialTimeout = rate, dialTimeout
 }
 
+// DirMB is the most traffic one direction of a load may move, in MB: the limit
+// the UDP load takes as its own.
+func (cfg Config) DirMB() int64 { return cfg.dirMB }
+
 // Validate reports the first setting that is out of range.
 func (cfg Config) Validate() error {
 	switch {

@@ -43,7 +43,7 @@ func envelope(checks []result.Check) result.Run {
 // summaryRuns are synthetic runs of each command, built from the golden checks.
 func summaryRuns(t *testing.T) map[string]result.Run {
 	var all []result.Check
-	for _, pkg := range []string{"gateway", "dns", "baseline", "load"} {
+	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "udpload"} {
 		all = append(all, goldenChecks(t, pkg)...)
 	}
 	check := envelope(all)
@@ -52,7 +52,7 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	bare := append(goldenChecks(t, "gateway"), goldenChecks(t, "dns")...)
 	bare = append(bare, result.Check{ID: "dns", Status: result.Skip, Path: result.Path{Family: "ipv6"},
 		Warnings: []result.Message{{Key: "dns.skip.no_resolver", Params: map[string]any{"family": "ipv6"}}}})
-	for _, id := range []string{"udp-baseline", "tcp-baseline", "tcp-load", "quic-load"} {
+	for _, id := range []string{"udp-baseline", "tcp-baseline", "tcp-load", "quic-load", "udp-load"} {
 		bare = append(bare, result.Check{ID: id, Status: result.Skip, Warnings: []result.Message{{Key: "check.no_invite"}}})
 	}
 	noNode := envelope(bare)
@@ -145,7 +145,7 @@ func TestUsesGolden(t *testing.T) {
 // Every check that measured has a headline whose every placeholder is one of its
 // metrics.
 func TestHeadlinesNameRealMetrics(t *testing.T) {
-	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "capacity", "ports"} {
+	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "udpload", "capacity", "ports"} {
 		for _, c := range goldenChecks(t, pkg) {
 			for _, lang := range i18n.Supported {
 				cat, _ := i18n.Load(lang)
@@ -192,7 +192,7 @@ func noRawText(t *testing.T, what, text string) {
 // A result read back from its JSON renders as it did when it was made: the full
 // text of every probe package's golden result, from its golden JSON.
 func TestParseRendersAsBefore(t *testing.T) {
-	for _, pkg := range []string{"capacity", "baseline", "load", "gateway", "dns", "ports"} {
+	for _, pkg := range []string{"capacity", "baseline", "load", "udpload", "gateway", "dns", "ports"} {
 		dir := filepath.Join("..", "probe", pkg, "testdata")
 		data, err := os.ReadFile(filepath.Join(dir, "run.json"))
 		if err != nil {

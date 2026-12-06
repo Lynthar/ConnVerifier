@@ -11,6 +11,7 @@ Checks
   TCP round trip: skipped
   TCP load: skipped
   QUIC load: skipped
+  UDP load: skipped
 
 To keep in mind
   - Nothing in this run was measured against a node: only the hop to the default gateway and the DNS resolvers. Bandwidth, delay, and how calls, games and downloads will fare need a node: run again and paste its invite, or give it with -node.

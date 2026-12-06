@@ -5,6 +5,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -24,6 +25,9 @@ func Notes(checks []result.Check, uses []result.Use) []result.Message {
 		case !measured(c):
 		case c.ID == load.TCPID:
 			if m, ok := loadsApart(c, checks); ok {
+				notes = append(notes, m)
+			}
+			if m, ok := udpApart(c, checks); ok {
 				notes = append(notes, m)
 			}
 		case c.ID == gateway.ID:
@@ -71,6 +75,39 @@ func loadsApart(tcp *result.Check, checks []result.Check) (result.Message, bool)
 			m.Key, m.Params["cc"] = "note.loads_apart.cc", tcp.Node.TCPCongestion
 		}
 		return m, true
+	}
+	return result.Message{}, false
+}
+
+// udpApart notes a UDP load on tcp's path whose capacity differs from tcp's
+// goodput by more than apart in a direction, the smaller of the two being exact.
+// Where the best second did not hold, what held is compared. The capacity counts
+// IP and UDP headers and the goodput does not: a few percent, far inside the factor.
+func udpApart(tcp *result.Check, checks []result.Check) (result.Message, bool) {
+	for i := range checks {
+		u := &checks[i]
+		if u.ID != udpload.ID || !measured(u) || hostOf(u.Path.Node) != hostOf(tcp.Path.Node) || u.Path.Family != tcp.Path.Family {
+			continue
+		}
+		var basis []string
+		for _, dir := range []string{"download", "upload"} {
+			t, c := find(tcp, dir+".goodput"), find(u, dir+".capacity")
+			notHeld := slices.ContainsFunc(u.Inferences, func(m result.Message) bool {
+				return m.Key == "udp_load.inference.not_held" && m.Params["phase"] == dir
+			})
+			if held := find(u, dir+".capacity.held"); notHeld && held != nil {
+				c = held
+			}
+			if t == nil || c == nil || t.Value == nil || c.Value == nil {
+				continue // a direction one of them did not measure hides nothing of the other
+			}
+			if (*c.Value*apart < *t.Value && !c.AtLeast) || (*c.Value > *t.Value*apart && !t.AtLeast) {
+				basis = append(basis, t.ID, c.ID)
+			}
+		}
+		if len(basis) > 0 {
+			return result.Message{Key: "note.udp_apart", Params: map[string]any{"family": tcp.Path.Family}, Basis: basis}, true
+		}
 	}
 	return result.Message{}, false
 }

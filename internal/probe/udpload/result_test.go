@@ -67,21 +67,17 @@ func judged(family string, udpAnswers bool, sides ...side) result.Check {
 	return c
 }
 
+// goldenRun is one check: a downstream test that found its limit and held it, and
+// an upstream one whose first seconds ran on a burst allowance.
 func goldenRun() result.Run {
-	v4 := judged("ipv4", true, good(false), good(true))
-	v4.ElapsedMs = 24_310
-
-	down := good(false) // never found the limit: still climbing when the test ended
-	down.congested, down.subs = false, subs(95, 290, 480, 690, 870, 1900, 3850, 5480, 7030, 7340)
-	down.node = &protocol.UDPTest{Offered: 3_540_000_000, Sent: 3_100_000_000, Refused: 41_000, Late: 310}
-	up := good(true) // a burst allowance at the start, then the sustained rate
+	up := good(true)
 	up.congestedAt, up.subs = 3200*time.Millisecond, subs(180, 301, 298, 140, 101, 99.5, 100.2, 99.8, 100.1, 100)
-	v6 := judged("ipv6", true, down, up)
-	v6.Path.Node, v6.ElapsedMs = "[2001:db8::10]:7445", 24_480
+	c := judged("ipv4", true, good(false), up)
+	c.ElapsedMs = 24_310
 	return result.Run{
 		Schema: result.Schema, Tool: result.Tool{Name: "connverifier", Version: "v0.0.0-golden", Go: "go1.27.0", OS: "linux", Arch: "amd64"},
-		RunID: "golden", Started: t0, Ended: t0.Add(48_790 * time.Millisecond), ElapsedMs: 48_790,
-		Checks: []result.Check{v4, v6},
+		RunID: "golden", Started: t0, Ended: t0.Add(24_310 * time.Millisecond), ElapsedMs: 24_310,
+		Checks: []result.Check{c},
 	}
 }
 

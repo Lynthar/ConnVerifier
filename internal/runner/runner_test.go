@@ -18,6 +18,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -185,7 +186,7 @@ func TestCheckWithoutInvite(t *testing.T) {
 	want := []string{
 		"gateway:check.not_selected", "gateway:check.not_selected", "dns:check.not_selected", "dns:check.not_selected",
 		"udp-baseline:check.no_invite", "tcp-baseline:check.no_invite",
-		"tcp-load:check.no_invite", "quic-load:check.not_selected",
+		"tcp-load:check.no_invite", "quic-load:check.not_selected", "udp-load:check.not_selected",
 	}
 	if got := skips(t, checks); !slices.Equal(got, want) {
 		t.Fatalf("checks %v, want %v", got, want)
@@ -220,7 +221,7 @@ func TestCheckUnresolved(t *testing.T) {
 		}
 		got = append(got, c.ID+":"+string(c.Status))
 	}
-	want := []string{"gateway:SKIP", "gateway:SKIP", "dns:SKIP", "dns:SKIP", "udp-baseline:SKIP", "tcp-baseline:SKIP", "tcp-load:ERROR", "quic-load:SKIP"}
+	want := []string{"gateway:SKIP", "gateway:SKIP", "dns:SKIP", "dns:SKIP", "udp-baseline:SKIP", "tcp-baseline:SKIP", "tcp-load:ERROR", "quic-load:SKIP", "udp-load:SKIP"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks %v, want %v", got, want)
 	}
@@ -230,7 +231,7 @@ func TestCheckUnresolved(t *testing.T) {
 // family's checks — an IPv6 load must not take IPv4's idle round trips — and a
 // family this host cannot reach the node on is SKIP.
 func TestCheckFamilies(t *testing.T) {
-	cfg := parsed(t, false, "-only", "udp-baseline,tcp-load,quic-load", "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443", "192.0.2.11:7443"))
+	cfg := parsed(t, false, "-only", "udp-baseline,tcp-load,quic-load,udp-load", "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443", "192.0.2.11:7443"))
 	cfg.route = func(context.Context, string) (netenv.Route, error) { return netenv.Route{}, nil }
 	row := func(id string, inv protocol.Invite, s result.Status) result.Check {
 		return result.Check{ID: id, Status: s, Path: result.Path{Node: inv.Addrs[0], Family: nodeclient.Family(inv.Addrs[0])}}
@@ -257,6 +258,12 @@ func TestCheckFamilies(t *testing.T) {
 		}
 	}
 	cfg.runLoad, cfg.runQUIC = fake(load.TCPID), fake(load.QUICID)
+	cfg.runUDP = func(_ context.Context, _ udpload.Config, inv protocol.Invite, _ string, earlier []result.Check) (result.Check, error) {
+		if len(earlier) != 4 || earlier[3].ID != load.QUICID || earlier[3].Path.Family != nodeclient.Family(inv.Addrs[0]) {
+			t.Errorf("udp-load on %s was given %d checks", nodeclient.Family(inv.Addrs[0]), len(earlier))
+		}
+		return row(udpload.ID, inv, result.Pass), nil
+	}
 	p, err := cfg.Plan(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -272,9 +279,9 @@ func TestCheckFamilies(t *testing.T) {
 	}
 	want := []string{
 		"ipv4/udp-baseline:PASS@192.0.2.10:7443", "ipv4/tcp-baseline:PASS@192.0.2.10:7443",
-		"ipv4/tcp-load:PASS@192.0.2.10:7443", "ipv4/quic-load:PASS@192.0.2.10:7443",
+		"ipv4/tcp-load:PASS@192.0.2.10:7443", "ipv4/quic-load:PASS@192.0.2.10:7443", "ipv4/udp-load:PASS@192.0.2.10:7443",
 		"ipv6/udp-baseline:ERROR@[2001:db8::10]:7443", "ipv6/tcp-baseline:ERROR@[2001:db8::10]:7443",
-		"ipv6/tcp-load:PASS@[2001:db8::10]:7443", "ipv6/quic-load:PASS@[2001:db8::10]:7443",
+		"ipv6/tcp-load:PASS@[2001:db8::10]:7443", "ipv6/quic-load:PASS@[2001:db8::10]:7443", "ipv6/udp-load:PASS@[2001:db8::10]:7443",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks\n%v\nwant\n%v", got, want)
@@ -285,7 +292,7 @@ func TestCheckFamilies(t *testing.T) {
 	cfg.runLoad = fake(load.TCPID)
 	p, _ = cfg.Plan(t.Context())
 	checks, _ = Check(t.Context(), p, "test")
-	last := checks[len(checks)-2]
+	last := checks[len(checks)-3] // before quic-load and udp-load, not selected
 	if last.ID != load.TCPID || last.Path.Family != "ipv6" || last.Status != result.Skip || last.Warnings[0].Key != "check.no_family" || last.Warnings[0].Params["family"] != "ipv6" {
 		t.Fatalf("IPv6 tcp-load %+v, want SKIP for want of a route", last)
 	}
@@ -306,7 +313,7 @@ func TestCheckNoRoute(t *testing.T) {
 			t.Errorf("%s: %+v, want the node unreachable", c.ID, c.Error)
 		}
 	}
-	want := []string{"ipv6/udp-baseline:ERROR", "ipv6/tcp-baseline:ERROR", "ipv6/tcp-load:ERROR", "ipv6/quic-load:SKIP"}
+	want := []string{"ipv6/udp-baseline:ERROR", "ipv6/tcp-baseline:ERROR", "ipv6/tcp-load:ERROR", "ipv6/quic-load:SKIP", "ipv6/udp-load:SKIP"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks %v, want %v", got, want)
 	}
@@ -370,5 +377,35 @@ func TestSkippedKeepsTheJSONShape(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("%s lacks %s", b, want)
 		}
+	}
+}
+
+// The confirmation counts the UDP load's traffic with the others': on each family
+// it runs on, two directions that climb for ten seconds.
+func TestNoticeCountsTheUDPLoad(t *testing.T) {
+	plan := func(only string) Plan {
+		cfg := parsed(t, false, "-only", only, "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443"))
+		cfg.route = func(context.Context, string) (netenv.Route, error) { return netenv.Route{}, nil }
+		p, err := cfg.Plan(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	udp := plan("udp-load")
+	if udp.Loads() != 0 || udp.UDPLoads() != 2 {
+		t.Fatalf("%d loads and %d UDP loads", udp.Loads(), udp.UDPLoads())
+	}
+	n := udp.Notice().Params
+	// A gigabit line: five seconds of climbing and five and a half at the top, each way, on two families.
+	if gbit := n["gbit_mb"].(int64); gbit < 3600 || gbit > 4400 {
+		t.Errorf("on a 1 Gbit/s line %d MB", gbit)
+	}
+	if most := n["mb"].(int64); most < 16_000 || most > 20_000 {
+		t.Errorf("at most %d MB", most)
+	}
+	both, tcp := plan("tcp-load,udp-load").Notice().Params, plan("tcp-load").Notice().Params
+	if both["mb"].(int64) != tcp["mb"].(int64)+n["mb"].(int64) || both["gbit_mb"].(int64) != tcp["gbit_mb"].(int64)+n["gbit_mb"].(int64) {
+		t.Errorf("together %v, apart %v and %v", both, tcp, n)
 	}
 }

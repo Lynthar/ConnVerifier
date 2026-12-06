@@ -21,6 +21,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -32,7 +33,7 @@ var (
 
 // checkIDs lists the check command's checks in the order Check runs them on a
 // family; the first nodeFree need no node.
-var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID}
+var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID, udpload.ID}
 
 const nodeFree = 2
 
@@ -48,6 +49,7 @@ var nodeChecks = []struct {
 	{baseline.TCPID, "tcp", baseline.MethodVersion},
 	{load.TCPID, "tcp", load.MethodVersion},
 	{load.QUICID, "quic", load.MethodVersion},
+	{udpload.ID, "udp", udpload.MethodVersion},
 }
 
 // Config selects the checks Check runs and holds the settings they share.
@@ -59,12 +61,14 @@ type Config struct {
 	dialTimeout time.Duration
 	base        baseline.Config
 	load        load.Config
+	udp         udpload.Config
 	// Tests replace these; nil means the network and the checks themselves.
 	lookup  nodeclient.Lookup
 	route   routeFunc
 	runBase func(ctx context.Context, cfg baseline.Config, inv protocol.Invite, version string) ([]result.Check, error)
 	runLoad func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
 	runQUIC func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
+	runUDP  func(ctx context.Context, cfg udpload.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
 }
 
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
@@ -81,6 +85,7 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 func (cfg Config) shared() Config {
 	cfg.base.Use(cfg.rate, cfg.dialTimeout)
 	cfg.load.Use(cfg.rate, cfg.dialTimeout)
+	cfg.udp.Use(cfg.load.DirMB(), cfg.dialTimeout)
 	return cfg
 }
 
@@ -236,8 +241,25 @@ func (p Plan) Loads() int {
 	return n
 }
 
+// UDPLoads counts the UDP load checks that run.
+func (p Plan) UDPLoads() int {
+	n := 0
+	for _, g := range p.groups {
+		if g.runs() && p.cfg.Selected(udpload.ID) {
+			n++
+		}
+	}
+	return n
+}
+
 // Notice says what the load checks that run may move, for the confirmation.
-func (p Plan) Notice() result.Message { return p.cfg.load.Notice(p.Loads()) }
+func (p Plan) Notice() result.Message {
+	m := p.cfg.load.Notice(p.Loads())
+	most, gbit := p.cfg.shared().udp.Traffic()
+	n := int64(p.UDPLoads())
+	m.Params["mb"], m.Params["gbit_mb"] = m.Params["mb"].(int64)+n*most, m.Params["gbit_mb"].(int64)+n*gbit
+	return m
+}
 
 // Confirm writes notice to out and asks before a stress check starts. yes approves
 // without asking. Otherwise only an interactive "y" approves: with no terminal to
@@ -260,8 +282,8 @@ func Confirm(in io.Reader, out io.Writer, interactive, yes bool, notice, prompt 
 }
 
 // Check runs p: the gateway and the resolvers of each family, then on each family
-// in turn the idle baseline, the load over TCP and the load over QUIC. None
-// overlaps another — a path under load is not idle, and two loads share one
+// in turn the idle baseline, the load over TCP, the load over QUIC and the UDP
+// load. None overlaps another — a path under load is not idle, and two loads share one
 // bottleneck — so a family's checks wait for the last one's load to drain. Each
 // load compares its round trips with its family's baseline, quic-load also with
 // its family's tcp-load. Checks not selected, or that cannot run on a family, are
@@ -308,20 +330,24 @@ func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) 
 		if loaded {
 			pause(ctx, p.settle)
 		}
-		group, err := cfg.runGroup(ctx, g, version)
+		group, err := cfg.runGroup(ctx, g, version, p.settle)
 		if err != nil {
 			return nil, err
 		}
 		checks = append(checks, group...)
-		loaded = cfg.Selected(load.TCPID) || cfg.Selected(load.QUICID)
+		loaded = cfg.Selected(load.TCPID) || cfg.Selected(load.QUICID) || cfg.Selected(udpload.ID)
 	}
 	return checks, nil
 }
 
 // runGroup runs the node checks selected on g's family: the baselines, then each
-// load given the checks of this family run before it.
-func (cfg Config) runGroup(ctx context.Context, g group, version string) ([]result.Check, error) {
-	runBase, runLoad, runQUIC := cfg.runBase, cfg.runLoad, cfg.runQUIC
+// load given the checks of this family run before it. The UDP load waits settle
+// after a load before it.
+func (cfg Config) runGroup(ctx context.Context, g group, version string, settle time.Duration) ([]result.Check, error) {
+	runBase, runLoad, runQUIC, runUDP := cfg.runBase, cfg.runLoad, cfg.runQUIC, cfg.runUDP
+	if runUDP == nil {
+		runUDP = udpload.Run
+	}
 	if runBase == nil {
 		runBase = baseline.Run
 	}
@@ -351,6 +377,13 @@ func (cfg Config) runGroup(ctx context.Context, g group, version string) ([]resu
 			}
 			var c result.Check
 			c, err = run(ctx, cfg.load, g.inv, version, group)
+			group = append(group, c)
+		case udpload.ID:
+			if cfg.Selected(load.TCPID) || cfg.Selected(load.QUICID) {
+				pause(ctx, settle) // the load before it left a queue this one has no probes to watch drain
+			}
+			var c result.Check
+			c, err = runUDP(ctx, cfg.udp, g.inv, version, group)
 			group = append(group, c)
 		}
 		if err != nil {

@@ -16,6 +16,7 @@ Checks
   TCP round trip (IPv4): attention, round trip 34 ms, stalls: 21
   TCP load (IPv4): attention, down 93.5 Mbit/s, up ≥ 19.9 Mbit/s; other traffic on this computer while uploading
   QUIC load (IPv4): attention, down ≥ 93.5 Mbit/s, up ≥ 19.9 Mbit/s; QUIC well behind TCP while downloading
+  UDP load (IPv4): attention, down 99.3 Mbit/s, up 301 Mbit/s; upstream it reached 301 Mbit/s at first, then held near 100
 
 To keep in mind
   - Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.

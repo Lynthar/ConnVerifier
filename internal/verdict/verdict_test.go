@@ -9,6 +9,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -327,6 +328,22 @@ func TestNotes(t *testing.T) {
 			}
 			return cs
 		}, []string{"note.lower_bound", "note.this_node"}},
+		{"UDP capacity at over twice the TCP goodput", func() []result.Check {
+			return append(build("ipv4", good("ipv4")), check(udpload.ID, result.Pass, "ipv4", map[string]float64{"download.capacity": 310, "upload.capacity": 301}))
+		}, []string{"note.udp_apart", "note.this_node"}},
+		{"UDP capacity near the TCP goodput", func() []result.Check {
+			return append(build("ipv4", good("ipv4")), check(udpload.ID, result.Pass, "ipv4", map[string]float64{"download.capacity": 310, "upload.capacity": 160}))
+		}, []string{"note.this_node"}},
+		{"UDP under half of TCP but only a lower bound, or on the other family: no gap shown", func() []result.Check {
+			u := check(udpload.ID, result.Warn, "ipv4", map[string]float64{"upload.capacity": 150})
+			u.Metrics = append(u.Metrics, result.Metric{ID: "download.capacity", Unit: result.UnitMbps, Value: new(float64), AtLeast: true})
+			return append(build("ipv4", good("ipv4")), u, check(udpload.ID, result.Pass, "ipv6", map[string]float64{"download.capacity": 9, "upload.capacity": 9}))
+		}, []string{"note.lower_bound", "note.this_node"}},
+		{"the UDP best second was a burst: what held is compared", func() []result.Check {
+			u := check(udpload.ID, result.Warn, "ipv4", map[string]float64{"download.capacity": 900, "download.capacity.held": 290, "upload.capacity": 150})
+			u.Inferences = []result.Message{{Key: "udp_load.inference.not_held", Params: map[string]any{"phase": "download"}}}
+			return append(build("ipv4", good("ipv4")), u)
+		}, []string{"note.this_node"}},
 		{"a goodput that is a lower bound", func() []result.Check {
 			cs := build("ipv4", good("ipv4"))
 			cs[1].Metrics = append(cs[1].Metrics, result.Metric{ID: "bidirectional.goodput.download", Unit: result.UnitMbps, Value: new(float64), AtLeast: true})

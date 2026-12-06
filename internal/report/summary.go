@@ -2,6 +2,7 @@ package report
 
 import (
 	"io"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -215,7 +216,8 @@ func took(cat *i18n.Catalog, ms int64) string {
 }
 
 // firstWhy is, for a check that warned, its first inference the catalog has a
-// plain short form of; a phase it names is said as when it happened.
+// plain short form of, given the inference's own parameters; a phase it names is
+// also said as when it happened ({while}) and as a direction ({dir}).
 func firstWhy(cat *i18n.Catalog, c result.Check) string {
 	if c.Status != result.Warn {
 		return ""
@@ -225,9 +227,15 @@ func firstWhy(cat *i18n.Catalog, c result.Check) string {
 		if !cat.Has(key) {
 			continue
 		}
-		p := map[string]any{}
+		p := maps.Clone(m.Params)
+		if p == nil {
+			p = map[string]any{}
+		}
 		if phase, ok := m.Params["phase"].(string); ok {
 			p["while"] = cat.Text("summary.while."+phase, nil)
+			if cat.Has("summary.dir." + phase) {
+				p["dir"] = cat.Text("summary.dir."+phase, nil)
+			}
 		}
 		return cat.Text(key, p)
 	}

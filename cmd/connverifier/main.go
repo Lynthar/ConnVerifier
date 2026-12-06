@@ -121,7 +121,7 @@ func main() {
 		}
 		plan, err := cfg.Plan(ctx)
 		invalidIf(err)
-		if plan.Loads() > 0 {
+		if plan.Loads()+plan.UDPLoads() > 0 {
 			confirm(stdin, out.cat, plan.Notice(), yes)
 		}
 		started := time.Now()
