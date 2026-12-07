@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,29 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
+
+func TestCommandArgs(t *testing.T) {
+	for _, tc := range []struct {
+		name                             string
+		args                             []string
+		ownsConsole, stdinTTY, stdoutTTY bool
+		want                             []string
+	}{
+		{"explicit command", []string{"report", "-list"}, true, true, true, []string{"report", "-list"}},
+		{"double click", nil, true, true, true, []string{"ui"}},
+		{"own console with redirected streams", nil, true, false, false, []string{"ui"}},
+		{"terminal", nil, false, true, true, []string{"check"}},
+		{"redirected stdin", nil, false, false, true, nil},
+		{"redirected stdout", nil, false, true, false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := commandArgs(tc.args, tc.ownsConsole, tc.stdinTTY, tc.stdoutTTY)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("commandArgs = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestVersionOf(t *testing.T) {
 	setting := func(kv ...string) []debug.BuildSetting {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
@@ -23,9 +24,12 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+var cliProcAttr *syscall.SysProcAttr
+
 func runCLI(t *testing.T, lang string, status int, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], append([]string{"--cli"}, args...)...)
+	cmd.SysProcAttr = cliProcAttr
 	cmd.Env = append(os.Environ(), "LC_ALL="+lang, nodeclient.InviteEnv+"=unused")
 	out, err := cmd.CombinedOutput()
 	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != status {
@@ -94,15 +98,15 @@ func TestUIFlagHelp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fs := flag.NewFlagSet("ui", flag.ContinueOnError)
-		fs.String("lang", "", "")
-		fs.Bool("no-browser", false, "")
-		localizeFlags(fs, "ui", cat)
-		fs.VisitAll(func(f *flag.Flag) {
-			if !cat.Has("flag.ui."+f.Name) || f.Usage == "" || strings.ContainsAny(f.Usage, "{}") {
-				t.Errorf("%s ui -%s: incomplete help %q", lang, f.Name, f.Usage)
+		help := runCLI(t, lang, 0, "ui", "-h")
+		for _, name := range []string{"lang", "no-browser"} {
+			key := "flag.ui." + name
+			usage := cat.Text(key, map[string]any{"langs": strings.Join(i18n.Supported, ", ")})
+			if !cat.Has(key) || usage == "" || strings.ContainsAny(usage, "{}") ||
+				!strings.Contains(help, "-"+name) || !strings.Contains(help, usage) {
+				t.Errorf("%s ui -%s: missing flag or localized help in %q", lang, name, help)
 			}
-		})
+		}
 	}
 }
 

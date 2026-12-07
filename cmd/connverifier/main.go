@@ -42,7 +42,8 @@ func exit(code int) {
 
 func main() {
 	stdin := bufio.NewReader(os.Stdin)
-	if ownConsole() {
+	ownsConsole := ownConsole()
+	if ownsConsole {
 		atExit = func() {
 			if cat, err := i18n.Load(i18n.Detect(os.Getenv, i18n.SystemLanguage)); err == nil {
 				fmt.Fprint(os.Stderr, cat.Text("pause.enter", nil))
@@ -52,24 +53,33 @@ func main() {
 	}
 	defer func() { atExit() }()
 
-	// No command, in a terminal: the default check, asking for an invite if none
-	// is known. Anywhere else nobody could answer, so it is a usage error.
 	bare := len(os.Args) < 2
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
-	if bare && !(interactive && term.IsTerminal(int(os.Stdout.Fd()))) {
+	args := commandArgs(os.Args[1:], ownsConsole, interactive, term.IsTerminal(int(os.Stdout.Fd())))
+	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, detectedCatalog().Text("usage.text", nil))
 		exit(2)
 	}
-	cmd, args := "check", []string(nil)
-	if !bare {
-		cmd, args = os.Args[1], os.Args[2:]
-	}
+	cmd, args := args[0], args[1:]
 	useSavedInvite()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	switch cmd {
+	case "ui":
+		var lang string
+		var noBrowser bool
+		parse(cmd, args, func(fs *flag.FlagSet) {
+			fs.StringVar(&lang, "lang", "", "")
+			fs.BoolVar(&noBrowser, "no-browser", false, "")
+		})
+		cat, err := catalogFor(lang)
+		invalidIf(cat, err)
+		if err := serveUI(ctx, cat, noBrowser); err != nil {
+			log.Print(err)
+			exit(1)
+		}
 	case "check":
 		var cfg runner.Config
 		var out output
@@ -246,6 +256,22 @@ func main() {
 		cat := detectedCatalog()
 		fmt.Fprintf(os.Stderr, "%s\n\n%s", cat.Text("usage.unknown_command", map[string]any{"command": strconv.Quote(cmd)}), cat.Text("usage.text", nil))
 		exit(2)
+	}
+}
+
+// commandArgs keeps an explicit command. With none, a Windows double click opens
+// the UI, and a terminal runs check, asking for an invite if none is known.
+// With no terminal to answer the prompt, nil signals a usage error.
+func commandArgs(args []string, ownsConsole, stdinTTY, stdoutTTY bool) []string {
+	switch {
+	case len(args) > 0:
+		return args
+	case ownsConsole:
+		return []string{"ui"}
+	case stdinTTY && stdoutTTY:
+		return []string{"check"}
+	default:
+		return nil
 	}
 }
 

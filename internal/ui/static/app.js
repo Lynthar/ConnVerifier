@@ -725,7 +725,7 @@ async function viewResult(id) {
     button(t('ui.result.copy_share'), 'solid', () => copyShare(id)),
     button(t('ui.result.save_share'), 'ghost', () => download('/api/runs/' + encodeURIComponent(id) + '/share.json', 'connverifier-share-' + id + '.json')),
     button(t('ui.result.save_full'), 'ghost', () => download('/api/runs/' + encodeURIComponent(id) + '/json', 'connverifier-' + id + '.json')),
-    h('a', { class: 'btn ghost', href: '#/' }, t('ui.result.again')),
+    h('a', { class: 'btn ghost', href: (v.checks || []).some((c) => c.id === 'tcp-capacity' || c.id.endsWith('-ports')) ? '#/more' : '#/' }, t('ui.result.again')),
     h('p', { class: 'hint' }, t('ui.result.share_note'))));
   return el;
 }
