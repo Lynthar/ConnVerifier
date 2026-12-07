@@ -243,9 +243,7 @@ func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool, shared b
 	if params["source_class"] != nil && c.Path.Node != "" {
 		name = serverText(cat, "summary."+c.ID+".server", params, checkPlace(c), shared)
 	}
-	if f := familyText(c.Path.Family); f != "" {
-		name = cat.Text("summary.check.family", map[string]any{"name": name, "family": f})
-	}
+	name = nameWithFamily(cat, name, c.Path.Family)
 	p := map[string]any{"name": name, "status": cat.Text("status."+string(c.Status), nil)}
 	var detail string
 	switch {
@@ -325,6 +323,13 @@ func checkParams(cat *i18n.Catalog, c result.Check) map[string]any {
 // left out: a skipped DNS check has no resolver, and reads "DNS resolver".
 func checkName(cat *i18n.Catalog, id string, params map[string]any) string {
 	return strings.TrimSpace(placeholder.ReplaceAllString(cat.Text("check."+id+".short", params), ""))
+}
+
+func nameWithFamily(cat *i18n.Catalog, name, family string) string {
+	if f := familyText(family); f != "" {
+		return cat.Text("summary.check.family", map[string]any{"name": name, "family": f})
+	}
+	return name
 }
 
 // summaryNotes are what a reader must know to read the lines above rightly: how

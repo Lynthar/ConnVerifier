@@ -164,7 +164,8 @@ sudo nft -f ports.nft        # remove: sudo nft delete table inet connverifier_p
 ./bin/connverifier ports -node @alice.invite
 ```
 
-While `capacity` runs, a progress line goes to stderr once a second. When a command
+`check`, `capacity` and `ports` show progress on stderr, updating one line in a
+terminal or printing a line for each start and finish when redirected. When a command
 stops, the result goes to stdout: a summary in plain words, every metric with
 `-detail`, or JSON with `-format json`. The summary of a `check`:
 

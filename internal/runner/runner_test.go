@@ -8,6 +8,7 @@ import (
 	"flag"
 	"net"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,11 +17,16 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
+	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
+	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
+	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
+	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -102,6 +108,68 @@ func passingOpen[C any](id string, methodVersion int) openProbe[C] {
 
 func invite(addrs ...string) string {
 	return protocol.Invite{Label: "example", Addrs: addrs}.Encode()
+}
+
+type wantStep struct {
+	family string
+	checks []string
+}
+
+func onFamily(family string, ids ...string) wantStep { return wantStep{family, ids} }
+
+func nodeSteps() []wantStep {
+	var steps []wantStep
+	for _, f := range []string{"ipv4", "ipv6"} {
+		steps = append(steps, onFamily(f, baseline.UDPID, baseline.TCPID),
+			onFamily(f, load.TCPID), onFamily(f, load.QUICID), onFamily(f, udpload.ID))
+	}
+	return steps
+}
+
+// assertSteps matches each planned start and each returned row in event order.
+func assertSteps(t *testing.T, checks []result.Check, got []progress.Event, steps []wantStep) {
+	t.Helper()
+	var want []progress.Event
+	for i, s := range steps {
+		want = append(want, progress.Event{Kind: progress.Begin, Family: s.family, Checks: s.checks, Step: i + 1, Steps: len(steps)})
+		for _, id := range s.checks {
+			first := len(want)
+			for _, c := range checks {
+				if c.ID == id && (s.family == "" || c.Path.Family == s.family) {
+					want = append(want, progress.Event{Kind: progress.End, Check: id, Family: c.Path.Family, Status: c.Status})
+				}
+			}
+			if len(want) == first {
+				t.Fatalf("step %d has no result for %s on %s", i+1, id, s.family)
+			}
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("events: %+v\nwant: %+v", got, want)
+	}
+}
+
+// runWithProgress compares the JSON from the same fake probes with and without a receiver.
+func runWithProgress(t *testing.T, run func(context.Context) ([]result.Check, error), steps ...wantStep) []result.Check {
+	t.Helper()
+	var events []progress.Event
+	ctx := progress.With(t.Context(), func(e progress.Event) { events = append(events, e) })
+	var checks []result.Check
+	var encoded [2][]byte
+	for i, ctx := range []context.Context{t.Context(), ctx} {
+		var err error
+		if checks, err = run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if encoded[i], err = json.Marshal(checks); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !bytes.Equal(encoded[0], encoded[1]) {
+		t.Fatalf("checks without progress: %s\nwith progress: %s", encoded[0], encoded[1])
+	}
+	assertSteps(t, checks, events, steps)
+	return checks
 }
 
 func TestSelection(t *testing.T) {
@@ -275,10 +343,9 @@ func TestCheckNDT7WithoutReachableNode(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.settle = 0
-		checks, err := Check(t.Context(), p, "test")
-		if err != nil {
-			t.Fatal(err)
-		}
+		checks := runWithProgress(t, func(ctx context.Context) ([]result.Check, error) {
+			return Check(ctx, p, "test")
+		}, onFamily("ipv4", ndt7.ID), onFamily("ipv6", ndt7.ID))
 		var got []string
 		for _, c := range checks {
 			if c.ID == load.TCPID && c.Status == result.Error && (c.Error == nil || c.Error.Key != "session.error.node_unreachable") {
@@ -295,12 +362,8 @@ func TestCheckNDT7WithoutReachableNode(t *testing.T) {
 	}
 }
 
-// Each family runs its baselines, then its loads; a load is given only its own
-// family's checks — an IPv6 load must not take IPv4's idle round trips — and a
-// family this host cannot reach the node on is SKIP.
-func TestCheckFamilies(t *testing.T) {
-	cfg := parsed(t, false, "-only", "udp-baseline,tcp-load,quic-load,udp-load", "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443", "192.0.2.11:7443"))
-	cfg.route = func(context.Context, string) (netenv.Route, error) { return netenv.Route{}, nil }
+func fakeNodeChecks(t *testing.T, cfg *Config) {
+	t.Helper()
 	row := func(id string, inv protocol.Invite, s result.Status) result.Check {
 		return result.Check{ID: id, Status: s, Path: result.Path{Node: inv.Addrs[0], Family: nodeclient.Family(inv.Addrs[0])}}
 	}
@@ -332,15 +395,22 @@ func TestCheckFamilies(t *testing.T) {
 		}
 		return row(udpload.ID, inv, result.Pass), nil
 	}
+}
+
+// Each family runs its baselines, then its loads; a load is given only its own
+// family's checks — an IPv6 load must not take IPv4's idle round trips — and a
+// family this host cannot reach the node on is SKIP.
+func TestCheckFamilies(t *testing.T) {
+	cfg := parsed(t, true, "-only", "udp-baseline,tcp-load,quic-load,udp-load", "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443", "192.0.2.11:7443"))
+	fakeNodeChecks(t, &cfg)
 	p, err := cfg.Plan(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.settle = 0
-	checks, err := Check(t.Context(), p, "test")
-	if err != nil {
-		t.Fatal(err)
-	}
+	checks := runWithProgress(t, func(ctx context.Context) ([]result.Check, error) {
+		return Check(ctx, p, "test")
+	}, nodeSteps()...)
 	var got []string
 	for _, c := range checks[4:] { // after the gateway and DNS rows
 		got = append(got, c.Path.Family+"/"+c.ID+":"+string(c.Status)+"@"+c.Path.Node)
@@ -360,13 +430,59 @@ func TestCheckFamilies(t *testing.T) {
 
 	// The same invite on a host without IPv6: that family's checks are SKIP and say why.
 	cfg = parsed(t, false, "-only", "tcp-load", "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443"))
-	cfg.runLoad = fake(load.TCPID)
+	fakeNodeChecks(t, &cfg)
 	p, _ = cfg.Plan(t.Context(), false)
-	checks, _ = Check(t.Context(), p, "test")
+	checks = runWithProgress(t, func(ctx context.Context) ([]result.Check, error) {
+		return Check(ctx, p, "test")
+	}, onFamily("ipv4", load.TCPID))
 	i := slices.IndexFunc(checks, func(c result.Check) bool { return c.ID == load.TCPID && c.Path.Family == "ipv6" })
 	if i < 0 || checks[i].Status != result.Skip || len(checks[i].Warnings) != 1 || checks[i].Warnings[0].Key != "check.no_family" || checks[i].Warnings[0].Params["family"] != "ipv6" {
 		t.Fatalf("expected IPv6 tcp-load to be skipped for want of a route: %+v", checks)
 	}
+}
+
+func TestCheckProgressFullPlan(t *testing.T) {
+	t.Setenv(webload.CloudflareTokenEnv, "example-token")
+	t.Setenv("PATH", t.TempDir()) // external tools report UNSUPPORTED
+	cfg := parsed(t, true, "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443"),
+		"-mlab", "-cloudflare", "-librespeed", "-ookla", "-iperf3", "speed.example")
+	fakeNodeChecks(t, &cfg)
+	p, err := cfg.Plan(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []progress.Event
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // the local checks can read the host configuration but send no probes
+	ctx = progress.With(ctx, func(e progress.Event) { events = append(events, e) })
+	checks, err := Check(ctx, p, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := []wantStep{onFamily("ipv4", gateway.ID), onFamily("ipv6", gateway.ID), onFamily("ipv4", dns.ID), onFamily("ipv6", dns.ID)}
+	steps = append(steps, nodeSteps()...)
+	for _, id := range []string{ndt7.ID, webload.CloudflareID, webload.LibreSpeedID} {
+		steps = append(steps, onFamily("ipv4", id), onFamily("ipv6", id))
+	}
+	steps = append(steps, onFamily("", extern.OoklaID), onFamily("ipv4", extern.Iperf3ID), onFamily("ipv6", extern.Iperf3ID))
+	assertSteps(t, checks, events, steps)
+}
+
+func TestCapacityProgress(t *testing.T) {
+	var cfg capacity.Config
+	fs := flag.NewFlagSet("capacity", flag.ContinueOnError)
+	cfg.RegisterFlags(fs)
+	if err := fs.Parse([]string{"-node", invite("192.0.2.10:7443")}); err != nil {
+		t.Fatal(err)
+	}
+	var events []progress.Event
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	c, err := Capacity(progress.With(ctx, func(e progress.Event) { events = append(events, e) }), cfg, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSteps(t, []result.Check{c}, events, []wantStep{onFamily("", capacity.ID)})
 }
 
 // With no route to the node on any family the invite has, the node is out of
@@ -376,7 +492,9 @@ func TestCheckNoRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checks, _ := Check(t.Context(), p, "test")
+	checks := runWithProgress(t, func(ctx context.Context) ([]result.Check, error) {
+		return Check(ctx, p, "test")
+	})
 	var got []string
 	for _, c := range checks[4:] {
 		got = append(got, c.Path.Family+"/"+c.ID+":"+string(c.Status))

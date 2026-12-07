@@ -68,7 +68,7 @@ func (cfg PortsConfig) Validate() error {
 		return fmt.Errorf("-family must be 4 or 6, got %q", cfg.family)
 	}
 	pc := cfg.ports
-	pc.Use(cfg.dialTimeout, nil)
+	pc.Use(cfg.dialTimeout)
 	if err := pc.Validate(); err != nil {
 		return err
 	}
@@ -129,13 +129,13 @@ func (p PortsPlan) Runs() int {
 // Notice says what the checks that run send, for the confirmation.
 func (p PortsPlan) Notice() result.Message { return p.cfg.ports.Notice(p.cfg.ids(), p.Runs()) }
 
-// Ports runs p on each family in turn, TCP before UDP, in one session; checks not
-// selected or that cannot run there are SKIP, and progress, unless nil, hears each
-// scan. It returns an error only when a configuration is invalid.
-func Ports(ctx context.Context, p PortsPlan, version string, progress func(id string, pr ports.Progress)) ([]result.Check, error) {
+// Ports runs p on each family in turn, TCP before UDP, in one session. Progress on
+// ctx covers each session and its scans. Checks not selected or that cannot run
+// there are SKIP. It returns an error only when a configuration is invalid.
+func Ports(ctx context.Context, p PortsPlan, version string) ([]result.Check, error) {
 	cfg := p.cfg
 	pc := cfg.ports
-	pc.Use(cfg.dialTimeout, progress)
+	pc.Use(cfg.dialTimeout)
 	run := cfg.run
 	if run == nil {
 		run = ports.Run
@@ -165,6 +165,7 @@ func Ports(ctx context.Context, p PortsPlan, version string, progress func(id st
 		return unreachable(p.inv.Addrs[0], "", p.lookupErr), nil
 	}
 	var checks []result.Check
+	steps := runSteps{total: p.Runs()}
 	for _, g := range p.groups {
 		node := ""
 		if len(g.inv.Addrs) > 0 {
@@ -180,10 +181,12 @@ func Ports(ctx context.Context, p PortsPlan, version string, progress func(id st
 			checks = append(checks, unreachable(node, g.family, g.err)...)
 			continue
 		}
+		steps.begin(ctx, g.family, ids...)
 		got, err := run(ctx, pc, g.inv, version, ids)
 		if err != nil {
 			return nil, err
 		}
+		endChecks(ctx, got...)
 		checks = append(checks, rows(node, g.family, func(id, _ string) result.Check {
 			return got[slices.IndexFunc(got, func(c result.Check) bool { return c.ID == id })]
 		})...)

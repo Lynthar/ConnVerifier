@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -24,7 +23,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
-	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/runner"
@@ -134,8 +133,10 @@ func main() {
 		if plan.Stress() > 0 {
 			confirm(stdin, out.cat, interactive, yes, plan.Notice()...)
 		}
+		ctx, pw := out.startProgress(ctx)
 		started := time.Now()
 		checks, err := runner.Check(ctx, plan, buildVersion())
+		pw.Close()
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -153,8 +154,10 @@ func main() {
 		invalidIf(cfg.Validate())
 		invalidIf(out.resolve())
 		confirm(stdin, out.cat, interactive, yes, cfg.Notice())
+		ctx, pw := out.startProgress(ctx)
 		started := time.Now()
-		check, err := capacity.Run(ctx, cfg, buildVersion())
+		check, err := runner.Capacity(ctx, cfg, buildVersion())
+		pw.Close()
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -180,8 +183,10 @@ func main() {
 		if plan.Runs() > 0 {
 			confirm(stdin, out.cat, interactive, yes, plan.Notice())
 		}
+		ctx, pw := out.startProgress(ctx)
 		started := time.Now()
-		checks, err := runner.Ports(ctx, plan, buildVersion(), portsProgress(out.cat))
+		checks, err := runner.Ports(ctx, plan, buildVersion())
+		pw.Close()
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -361,27 +366,6 @@ func confirm(stdin *bufio.Reader, cat *i18n.Catalog, interactive, yes bool, noti
 	exit(2)
 }
 
-// portsProgress writes a line to stderr every 10 seconds of each scan.
-func portsProgress(cat *i18n.Catalog) func(string, ports.Progress) {
-	var mu sync.Mutex
-	last := map[string]time.Time{}
-	return func(id string, p ports.Progress) {
-		mu.Lock()
-		defer mu.Unlock()
-		if time.Since(last[id]) < 10*time.Second {
-			return
-		}
-		last[id] = time.Now()
-		paused := ""
-		if p.Paused {
-			paused = cat.Text("ports.progress.paused", nil)
-		}
-		fmt.Fprintln(os.Stderr, cat.Text("ports.progress", map[string]any{
-			"check": cat.Text("check."+id+".title", nil), "pass": p.Pass, "done": p.Done, "total": p.Total, "reached": p.Reached, "paused": paused,
-		}))
-	}
-}
-
 func invalidIf(err error) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "invalid configuration: %v\n", err)
@@ -398,6 +382,12 @@ type output struct {
 	failOn string
 	fail   map[result.Status]bool
 	cat    *i18n.Catalog
+}
+
+func (o *output) startProgress(ctx context.Context) (context.Context, *report.Progress) {
+	pw := report.NewProgress(os.Stderr, o.cat, term.IsTerminal(int(os.Stderr.Fd())))
+	log.SetOutput(pw)
+	return progress.With(ctx, pw.Send), pw
 }
 
 // registerSave adds the flags of the commands that produce a result.

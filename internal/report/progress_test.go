@@ -1,0 +1,112 @@
+package report
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
+	"github.com/Lynthar/ConnVerifier/internal/result"
+)
+
+func TestProgress(t *testing.T) {
+	spaces := func(n int) string { return strings.Repeat(" ", n) }
+	erase := func(n int) string { return "\r" + spaces(n) + "\r" }
+	for _, tt := range []struct {
+		name, lang string
+		live       bool
+		want       string
+	}{
+		{"redirected English", "en", false,
+			"[1/5] UDP round trip and loss, TCP round trip (IPv4)…\n" +
+				"  UDP round trip and loss (IPv4): pass\n  TCP round trip (IPv4): fail\n" +
+				"[2/5] DNS resolver (IPv6)…\n  DNS resolver (IPv6): pass\n  DNS resolver (IPv6): attention\n" +
+				"[3/5] TCP load (IPv4)…\nlog message\n  TCP load (IPv4): attention\n" +
+				"[4/5] TCP long-lived connections…\n  TCP long-lived connections (IPv6): pass\n" +
+				"[5/5] TCP ports (IPv6)…\nafter close"},
+		{"redirected Chinese", "zh-CN", false,
+			"[1/5] UDP 往返与丢包、TCP 往返（IPv4）…\n" +
+				"  UDP 往返与丢包（IPv4）：通过\n  TCP 往返（IPv4）：未达标\n" +
+				"[2/5] DNS 解析器（IPv6）…\n  DNS 解析器（IPv6）：通过\n  DNS 解析器（IPv6）：注意\n" +
+				"[3/5] TCP 跑满（IPv4）…\nlog message\n  TCP 跑满（IPv4）：注意\n" +
+				"[4/5] TCP 长连接…\n  TCP 长连接（IPv6）：通过\n" +
+				"[5/5] TCP 端口（IPv6）…\nafter close"},
+		{"terminal English", "en", true,
+			"\r[1/5] UDP round trip and loss, TCP round trip (IPv4)…" +
+				erase(53) + "  UDP round trip and loss (IPv4): pass\n\r[1/5] TCP round trip (IPv4)…" +
+				erase(28) + "  TCP round trip (IPv4): fail\n" +
+				"\r[2/5] DNS resolver (IPv6)…" + erase(26) + "  DNS resolver (IPv6): pass\n  DNS resolver (IPv6): attention\n" +
+				"\r[3/5] TCP load (IPv4)…\r[3/5] TCP load (IPv4): downstream 312 Mbit/s" +
+				"\r[3/5] TCP load (IPv4): upstream 7 Mbit/s" + spaces(4) +
+				erase(40) + "log message\n\r[3/5] TCP load (IPv4): upstream 7 Mbit/s" +
+				erase(40) + "  TCP load (IPv4): attention\n" +
+				"\r[4/5] TCP long-lived connections…\r[4/5] TCP long-lived connections (IPv6): target 10, active 8, drops 2" +
+				erase(69) + "  TCP long-lived connections (IPv6): pass\n" +
+				"\r[5/5] TCP ports (IPv6)…\r[5/5] TCP ports (IPv6), pass 1: 2/10, reached 1—paused: control down" +
+				"\r[5/5] TCP ports (IPv6), pass 1: 5/10, reached 4" + spaces(21) + erase(47) + "after close"},
+		{"terminal Chinese", "zh-CN", true,
+			"\r[1/5] UDP 往返与丢包、TCP 往返（IPv4）…" +
+				erase(39) + "  UDP 往返与丢包（IPv4）：通过\n\r[1/5] TCP 往返（IPv4）…" +
+				erase(23) + "  TCP 往返（IPv4）：未达标\n" +
+				"\r[2/5] DNS 解析器（IPv6）…" + erase(25) + "  DNS 解析器（IPv6）：通过\n  DNS 解析器（IPv6）：注意\n" +
+				"\r[3/5] TCP 跑满（IPv4）…\r[3/5] TCP 跑满（IPv4）：下行 312 Mbit/s" +
+				"\r[3/5] TCP 跑满（IPv4）：上行 7 Mbit/s" + spaces(2) +
+				erase(37) + "log message\n\r[3/5] TCP 跑满（IPv4）：上行 7 Mbit/s" +
+				erase(37) + "  TCP 跑满（IPv4）：注意\n" +
+				"\r[4/5] TCP 长连接…\r[4/5] TCP 长连接（IPv6）：目标 10，在线 8，掉线 2" +
+				erase(49) + "  TCP 长连接（IPv6）：通过\n" +
+				"\r[5/5] TCP 端口（IPv6）…\r[5/5] TCP 端口（IPv6），第 1 遍：2/10，通 1（暂停，对照端口不通）" +
+				"\r[5/5] TCP 端口（IPv6），第 1 遍：5/10，通 4" + spaces(22) + erase(43) + "after close"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cat, err := i18n.Load(tt.lang)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var b bytes.Buffer
+			p := NewProgress(&b, cat, tt.live)
+			begin := func(step int, family string, ids ...string) {
+				p.Send(progress.Event{Kind: progress.Begin, Checks: ids, Family: family, Step: step, Steps: 5})
+			}
+			end := func(id, family string, status result.Status) {
+				p.Send(progress.Event{Kind: progress.End, Check: id, Family: family, Status: status})
+			}
+			write := func(s string) {
+				t.Helper()
+				if n, err := p.Write([]byte(s)); err != nil || n != len(s) {
+					t.Fatalf("Write(%q) = %d, %v", s, n, err)
+				}
+			}
+			begin(1, "ipv4", "udp-baseline", "tcp-baseline")
+			end("udp-baseline", "ipv4", result.Pass)
+			end("tcp-baseline", "ipv4", result.Fail)
+			begin(2, "ipv6", "dns")
+			end("dns", "ipv6", result.Pass)
+			end("dns", "ipv6", result.Warn)
+			begin(3, "ipv4", "tcp-load")
+			p.Send(progress.Event{Kind: progress.Rate, Check: "tcp-load", Family: "ipv4", Direction: "download", BitsPerSecond: 312345678})
+			p.Send(progress.Event{Kind: progress.Rate, Check: "tcp-load", Family: "ipv4", Direction: "upload", BitsPerSecond: 7e6})
+			write("log message\n")
+			end("tcp-load", "ipv4", result.Warn)
+			begin(4, "", "tcp-capacity")
+			p.Send(progress.Event{Kind: progress.Hold, Check: "tcp-capacity", Family: "ipv6", Target: 10, Active: 8, Drops: 2})
+			end("tcp-capacity", "ipv6", result.Pass)
+			begin(5, "ipv6", "tcp-ports")
+			p.Send(progress.Event{Kind: progress.Scan, Check: "tcp-ports", Family: "ipv6", Pass: 1, Total: 10, Done: 2, Reached: 1, Paused: true})
+			p.Send(progress.Event{Kind: progress.Scan, Check: "tcp-ports", Family: "ipv6", Pass: 1, Total: 10, Done: 5, Reached: 4})
+			p.Close()
+			end("tcp-ports", "ipv6", result.Pass)
+			write("after close")
+			if got := b.String(); got != tt.want {
+				t.Errorf("output %q\nwant   %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDisplayWidth(t *testing.T) {
+	if got := displayWidth("A…漢あカ한、！"); got != 14 {
+		t.Errorf("display width %d, want 14", got)
+	}
+}

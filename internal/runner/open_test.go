@@ -28,7 +28,7 @@ import (
 func assertOpenRows(t *testing.T, p Plan, id string, want ...string) {
 	t.Helper()
 	p.settle = 0
-	checks, err := p.appendOpen(t.Context(), nil, "test", false)
+	checks, err := p.appendOpen(t.Context(), nil, "test", false, &runSteps{total: p.stepCount()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +503,7 @@ func TestExternalSkipReasons(t *testing.T) {
 				}
 			}
 		}
-		checks, err := p.appendOpen(t.Context(), nil, "test", false)
+		checks, err := p.appendOpen(t.Context(), nil, "test", false, &runSteps{total: p.stepCount()})
 		if err != nil {
 			t.Fatal(err)
 		}

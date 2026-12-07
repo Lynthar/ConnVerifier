@@ -51,7 +51,6 @@ type Config struct {
 	rate, states int
 	ports        string
 	dialTimeout  time.Duration
-	progress     func(id string, p Progress)
 	budget       *liveStates // shared by every scan of a run; nil gives each Run its own
 	// Tests replace these; nil means real sockets.
 	dial        dialFunc
@@ -66,10 +65,10 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.ports, "ports", "", "ports to probe, comma-separated, ranges as 1-1024 (default: every port)")
 }
 
-// Use gives the checks the command's dial timeout and a progress callback, or nil,
-// and one states budget for every Run made with this Config and its copies.
-func (cfg *Config) Use(dialTimeout time.Duration, progress func(id string, p Progress)) {
-	cfg.dialTimeout, cfg.progress, cfg.budget = dialTimeout, progress, newLiveStates()
+// Use gives the checks the command's dial timeout and one states budget for
+// every Run made with this Config and its copies.
+func (cfg *Config) Use(dialTimeout time.Duration) {
+	cfg.dialTimeout, cfg.budget = dialTimeout, newLiveStates()
 }
 
 // Validate reports the first setting that is out of range.
@@ -114,9 +113,9 @@ func (cfg Config) Notice(ids []string, families int) result.Message {
 	}}
 }
 
-// Run opens a ports session on the node at the first of inv's addresses that
-// answers, which holds one family's addresses, and runs the checks ids name in
-// it, TCP before UDP. It returns an error only when cfg is invalid.
+// Run opens a ports session at the first address in the single-family invite
+// that answers and runs the checks in ids, TCP before UDP. Each scan reports
+// progress on ctx once a second. It returns an error only when cfg is invalid.
 func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, ids []string) ([]result.Check, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid configuration: %w", err)
@@ -196,6 +195,7 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, i
 		}
 		tested, excluded := split(set, exclude, uint16(grant.Port))
 		c.Params["control_port"] = grant.Port
+		timing.check, timing.family = c.ID, c.Path.Family
 		scanStart := time.Now()
 		if c.ID == TCPID {
 			runTCP(ctx, c, cfg, timing, rate, node, local, uint16(grant.Port), sess, key, tested, excluded)
@@ -268,13 +268,6 @@ func p95(took []time.Duration) time.Duration {
 	return stats.Quantile(s, 950)
 }
 
-func (cfg Config) progressFor(id string) func(Progress) {
-	if cfg.progress == nil {
-		return nil
-	}
-	return func(p Progress) { cfg.progress(id, p) }
-}
-
 func runTCP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig, rate int, node, local netip.Addr, control uint16, sess *nodeclient.Session, key []byte, tested, excluded []uint16) {
 	dial := cfg.dial
 	if dial == nil {
@@ -307,7 +300,7 @@ func runTCP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig,
 	}
 	t.replyWait = max(2*time.Second, 6*p95(took))
 	t.dialWait = dialWait(p95(took) / 2) // an attempt is two round trips: the handshake, the probe and its reply
-	timing.rate, timing.states, timing.maxInFlight, timing.progress = rate, cfg.states, inFlight, cfg.progressFor(c.ID)
+	timing.rate, timing.states, timing.maxInFlight = rate, cfg.states, inFlight
 	r := newScanner(t, control, tested, timing, cfg.budget, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))).run(ctx)
 	finish(c, r, nil, excluded, t.pool.shared(), ctx.Err() != nil)
 }
@@ -350,7 +343,7 @@ func runUDP(ctx context.Context, c *result.Check, cfg Config, timing scanConfig,
 		return
 	}
 	u.wait = max(time.Second, 3*p95(took))
-	timing.rate, timing.states, timing.maxInFlight, timing.progress = rate, cfg.states, rate*4, cfg.progressFor(c.ID)
+	timing.rate, timing.states, timing.maxInFlight = rate, cfg.states, rate*4
 	r := newScanner(u, control, tested, timing, cfg.budget, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))).run(ctx)
 	sleepFor(ctx, 2*time.Second) // the last replies
 	r.best = withLate(r.best, u.lateOpen())

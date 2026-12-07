@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 )
 
 // class is what one attempt on one port showed. A port's result is its best
@@ -51,13 +52,7 @@ type scanConfig struct {
 	maxPaused            time.Duration
 	maxPauses            int
 	maxInFlight          int
-	progress             func(Progress)
-}
-
-// Progress is the state of a scan, for a progress line.
-type Progress struct {
-	Pass, Done, Total, Reached int
-	Paused                     bool
+	check, family        string
 }
 
 // scanResult is what a scan found. best is indexed by port.
@@ -247,7 +242,7 @@ func (s *scanner) runPass(ctx context.Context, tick <-chan time.Time, total int)
 	for {
 		select {
 		case <-tick:
-			s.report(total)
+			s.report(ctx, total)
 		default:
 		}
 		s.mu.Lock()
@@ -478,19 +473,19 @@ func (s *scanner) drain() {
 	}
 }
 
-func (s *scanner) report(total int) {
-	if s.cfg.progress == nil {
-		return
-	}
+func (s *scanner) report(ctx context.Context, total int) {
 	s.mu.Lock()
-	pr := Progress{Pass: s.pass, Total: total, Done: total - len(s.queue) - s.inFlight - len(s.pending), Paused: s.paused}
+	e := progress.Event{
+		Kind: progress.Scan, Check: s.cfg.check, Family: s.cfg.family,
+		Pass: s.pass, Total: total, Done: total - len(s.queue) - s.inFlight - len(s.pending), Paused: s.paused,
+	}
 	for _, p := range s.res.tested {
 		if s.res.best[p].reached() {
-			pr.Reached++
+			e.Reached++
 		}
 	}
 	s.mu.Unlock()
-	s.cfg.progress(pr)
+	progress.Send(ctx, e)
 }
 
 func sleepFor(ctx context.Context, d time.Duration) bool {

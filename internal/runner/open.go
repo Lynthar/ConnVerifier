@@ -271,8 +271,8 @@ func (p *Plan) DeclineMLab() {
 }
 
 // appendOpen runs each open or external check on its planned families after the preceding
-// load has drained, and reports the others as SKIP.
-func (p Plan) appendOpen(ctx context.Context, checks []result.Check, version string, loaded bool) ([]result.Check, error) {
+// load has drained, one step per call, and reports the others as SKIP.
+func (p Plan) appendOpen(ctx context.Context, checks []result.Check, version string, loaded bool, steps *runSteps) ([]result.Check, error) {
 	for _, c := range p.open {
 		for _, f := range c.families {
 			if why, ok := c.skips[f]; ok {
@@ -283,10 +283,12 @@ func (p Plan) appendOpen(ctx context.Context, checks []result.Check, version str
 			if loaded {
 				pause(ctx, p.settle)
 			}
+			steps.begin(ctx, f, c.id)
 			check, err := c.run(ctx, f, version)
 			if err != nil {
 				return nil, err
 			}
+			endChecks(ctx, check)
 			checks = append(checks, check)
 			loaded = true
 		}

@@ -2,13 +2,13 @@ package capacity
 
 import (
 	"context"
-	"errors"
-	"log"
 	"math"
 	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 )
 
 type RateLimiter struct {
@@ -112,10 +112,6 @@ type snapshot struct {
 
 func (s snapshot) drops() uint64 {
 	return s.dropTimeouts + s.dropClosed + s.dropErrors + s.dropBadAcks + s.dropNodeClosed
-}
-
-func (s snapshot) rejected() uint64 {
-	return s.rejectedBusy + s.rejectedQuota + s.rejectedAuth + s.rejectedOther
 }
 
 func (st *Stats) snapshot() snapshot {
@@ -258,9 +254,9 @@ type finalStats struct {
 	rttTotal  uint64
 }
 
-// reportStats logs a progress line per second until ctx ends, then logs the exit
-// reason and sends the final counters with the whole-run RTT distribution on done;
-// the pool waits for it, so the result cannot be built before the last read.
+// reportStats sends the connection counts once a second until ctx ends, then
+// sends the final counters with the whole-run RTT distribution on done.
+// The pool waits for it so the result cannot be built before the last read.
 func reportStats(ctx context.Context, target int, stats *Stats, done chan<- finalStats) {
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
@@ -270,11 +266,6 @@ func reportStats(ctx context.Context, target int, stats *Stats, done chan<- fina
 	for {
 		select {
 		case <-ctx.Done():
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				log.Printf("test duration elapsed")
-			} else {
-				log.Printf("shutdown requested")
-			}
 			counts, n := stats.rtt.collect()
 			cumCounts, cumTotal = addCounts(cumCounts, cumTotal, counts, n)
 			done <- finalStats{snap: stats.snapshot(), rttCounts: cumCounts, rttTotal: cumTotal}
@@ -283,14 +274,10 @@ func reportStats(ctx context.Context, target int, stats *Stats, done chan<- fina
 			counts, n := stats.rtt.collect()
 			cumCounts, cumTotal = addCounts(cumCounts, cumTotal, counts, n)
 			s := stats.snapshot()
-			log.Printf("stats target=%d active=%d dial_attempts=%d connects=%d dial_errors=%d rejected=%d drops=%d drop_timeout=%d drop_closed=%d drop_error=%d drop_node=%d heartbeats=%d ack=%d bad_ack=%d rtt_samples=%d rtt_p50=%s rtt_p95=%s rtt_p99=%s",
-				target, s.active, s.dialAttempts, s.connects, s.dialErrors, s.rejected(),
-				s.drops(), s.dropTimeouts, s.dropClosed, s.dropErrors, s.dropNodeClosed,
-				s.heartbeatsSent, s.heartbeatsAck, s.dropBadAcks, n,
-				stats.rtt.quantile(counts, n, 0.50).Round(time.Microsecond),
-				stats.rtt.quantile(counts, n, 0.95).Round(time.Microsecond),
-				stats.rtt.quantile(counts, n, 0.99).Round(time.Microsecond),
-			)
+			progress.Send(ctx, progress.Event{
+				Kind: progress.Hold, Check: ID, Family: s.family,
+				Target: target, Active: int(s.active), Drops: s.drops(),
+			})
 		}
 	}
 }

@@ -383,9 +383,11 @@ func Confirm(in io.Reader, out io.Writer, interactive, yes bool, notice, prompt 
 // Each load compares its round trips with its family's baseline,
 // quic-load also with its family's tcp-load. Checks not selected, or that cannot
 // run on a family, are reported as SKIP. It returns an error only when a
-// configuration is invalid.
+// configuration is invalid. Each probe call reports its step and each check it
+// returns reports its status through the progress receiver on ctx.
 func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) {
 	cfg := p.cfg
+	steps := runSteps{total: p.stepCount()}
 	var checks []result.Check
 	for _, h := range []struct {
 		id            string
@@ -395,12 +397,15 @@ func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) 
 		{gateway.ID, gateway.MethodVersion, func(ctx context.Context, fs []string) []result.Check { return gateway.Run(ctx, gateway.Config{}, fs) }},
 		{dns.ID, dns.MethodVersion, func(ctx context.Context, fs []string) []result.Check { return dns.Run(ctx, dns.Config{}, fs) }},
 	} {
-		if cfg.Selected(h.id) {
-			checks = append(checks, h.run(ctx, p.families)...)
-			continue
-		}
 		for _, f := range p.families {
-			checks = append(checks, skipped(h.id, h.methodVersion, result.Path{Family: f}, "check.not_selected", nil))
+			if !cfg.Selected(h.id) {
+				checks = append(checks, skipped(h.id, h.methodVersion, result.Path{Family: f}, "check.not_selected", nil))
+				continue
+			}
+			steps.begin(ctx, f, h.id)
+			got := h.run(ctx, []string{f})
+			endChecks(ctx, got...)
+			checks = append(checks, got...)
 		}
 	}
 	switch {
@@ -426,20 +431,20 @@ func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) 
 		if loaded {
 			pause(ctx, p.settle)
 		}
-		group, err := cfg.runGroup(ctx, g, version, p.settle)
+		group, err := cfg.runGroup(ctx, g, version, p.settle, &steps)
 		if err != nil {
 			return nil, err
 		}
 		checks = append(checks, group...)
 		loaded = cfg.Selected(load.TCPID) || cfg.Selected(load.QUICID) || cfg.Selected(udpload.ID)
 	}
-	return p.appendOpen(ctx, checks, version, loaded)
+	return p.appendOpen(ctx, checks, version, loaded, &steps)
 }
 
 // runGroup runs the node checks selected on g's family: the baselines, then each
 // load given the checks of this family run before it. The UDP load waits settle
-// after a load before it.
-func (cfg Config) runGroup(ctx context.Context, g group, version string, settle time.Duration) ([]result.Check, error) {
+// after a load before it. Each session is one progress step.
+func (cfg Config) runGroup(ctx context.Context, g group, version string, settle time.Duration, steps *runSteps) ([]result.Check, error) {
 	runBase, runLoad, runQUIC, runUDP := cfg.runBase, cfg.runLoad, cfg.runQUIC, cfg.runUDP
 	if runUDP == nil {
 		runUDP = udpload.Run
@@ -460,18 +465,22 @@ func (cfg Config) runGroup(ctx context.Context, g group, version string, settle 
 			continue
 		}
 		var err error
+		first := len(group)
 		switch nc.id {
 		case baseline.UDPID:
+			steps.begin(ctx, g.family, baseline.UDPID, baseline.TCPID)
 			var bs []result.Check
 			bs, err = runBase(ctx, cfg.base, g.inv, version)
 			group = append(group, bs...)
 		case baseline.TCPID: // run with udp-baseline
+			continue
 		case load.TCPID, load.QUICID:
 			run := runLoad
 			if nc.id == load.QUICID {
 				run = runQUIC
 			}
 			var c result.Check
+			steps.begin(ctx, g.family, nc.id)
 			c, err = run(ctx, cfg.load, g.inv, version, group)
 			group = append(group, c)
 		case udpload.ID:
@@ -479,12 +488,14 @@ func (cfg Config) runGroup(ctx context.Context, g group, version string, settle 
 				pause(ctx, settle) // the load before it left a queue this one has no probes to watch drain
 			}
 			var c result.Check
+			steps.begin(ctx, g.family, nc.id)
 			c, err = runUDP(ctx, cfg.udp, g.inv, version, group)
 			group = append(group, c)
 		}
 		if err != nil {
 			return nil, err
 		}
+		endChecks(ctx, group[first:]...)
 	}
 	if down, up := load.Goodputs(group); down > 0 || up > 0 {
 		for i := range group {

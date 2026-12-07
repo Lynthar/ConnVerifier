@@ -12,6 +12,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/node"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -149,12 +150,23 @@ func TestNodeCloseIsSeenWhenItArrives(t *testing.T) {
 	cfg.heartbeat = 5 * time.Second
 	cfg.minBackoff, cfg.maxBackoff = time.Second, time.Second
 	time.AfterFunc(300*time.Millisecond, n.stop)
-	c, err := Run(context.Background(), cfg, "vtest")
+	var holds []progress.Event
+	ctx := progress.With(t.Context(), func(e progress.Event) { holds = append(holds, e) })
+	c, err := Run(ctx, cfg, "vtest")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := metric(t, c, "drops.node_closed"); got != 2 {
 		t.Fatalf("drops.node_closed = %v, want 2", got)
+	}
+	if len(holds) == 0 {
+		t.Fatal("no connection counts during the run")
+	}
+	for _, e := range holds {
+		if e.Kind != progress.Hold || e.Check != ID || e.Family != c.Path.Family ||
+			e.Target != cfg.targetConnections || e.Active != 0 || e.Drops != 2 {
+			t.Errorf("counts after the node closed both connections: %+v", e)
+		}
 	}
 	if mean := metric(t, c, "dropped_session.mean"); mean > 1000 {
 		t.Fatalf("mean lifetime %v ms with a 5s heartbeat: the close was not seen when it arrived", mean)

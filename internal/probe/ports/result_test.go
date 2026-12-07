@@ -189,7 +189,7 @@ func TestTextHasNoRawKeys(t *testing.T) {
 				t.Errorf("%s text shows %q", lang, raw)
 			}
 		}
-		for _, key := range []string{"ports.notice", "ports.progress", "ports.progress.paused"} {
+		for _, key := range []string{"ports.notice", "progress.scan", "progress.scan.paused"} {
 			if !cat.Has(key) {
 				t.Errorf("%s lacks %s", lang, key)
 			}

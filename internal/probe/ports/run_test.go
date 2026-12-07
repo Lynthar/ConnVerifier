@@ -18,6 +18,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/node"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -190,7 +191,9 @@ func TestRun(t *testing.T) {
 		drop: set(25), reset: set(445), intercept: set(80), rewrite: map[uint16]uint16{8080: 8081},
 		dropOut: set(1900), dropBack: set(123),
 	}
-	checks, err := Run(context.Background(), n.config(p, "1-200,445,1900,8080"), n.inv, "vtest", []string{TCPID, UDPID})
+	var scans []progress.Event
+	ctx := progress.With(t.Context(), func(e progress.Event) { scans = append(scans, e) })
+	checks, err := Run(ctx, n.config(p, "1-200,445,1900,8080"), n.inv, "vtest", []string{TCPID, UDPID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +201,15 @@ func TestRun(t *testing.T) {
 		t.Fatalf("checks %v", checks)
 	}
 	tcp, udp := checks[0], checks[1]
+	if !slices.ContainsFunc(scans, func(e progress.Event) bool { return e.Check == UDPID }) {
+		t.Fatal("no progress during the UDP scan")
+	}
+	for _, e := range scans {
+		if e.Kind != progress.Scan || e.Family != "ipv4" || (e.Check != TCPID && e.Check != UDPID) ||
+			e.Pass < 1 || e.Total < 1 || e.Done < 0 || e.Done > e.Total || e.Reached > 202 {
+			t.Errorf("scan progress: %+v", e)
+		}
+	}
 	for _, c := range checks {
 		if c.Status != result.Warn || metric(c, "tested") != 202 || metric(c, "excluded") != 1 {
 			t.Fatalf("%s: %s, tested %v, excluded %v; %v", c.ID, c.Status, metric(c, "tested"), metric(c, "excluded"), messageKeys(c))
@@ -254,14 +266,22 @@ func TestRunInterrupted(t *testing.T) {
 	n := startNode(t, true)
 	cfg := n.config(path{}, "")
 	cfg.rate = 500
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
+	var scan progress.Event
+	ctx = progress.With(ctx, func(e progress.Event) {
+		scan = e
+		cancel()
+	})
 	start := time.Now()
 	checks, _ := Run(ctx, cfg, n.inv, "vtest", []string{TCPID})
 	if d := time.Since(start); d > 15*time.Second {
 		t.Fatalf("an interrupted scan took %v to stop", d)
 	}
 	c := checks[0]
+	if scan.Kind != progress.Scan || scan.Check != TCPID || scan.Family != c.Path.Family || scan.Pass != 1 {
+		t.Fatalf("progress before cancellation: %+v", scan)
+	}
 	if !slices.Contains(messageKeys(c), "ports.warning.interrupted") || metric(c, "untested") < 60000 {
 		t.Fatalf("%s %v untested %v", c.Status, messageKeys(c), metric(c, "untested"))
 	}

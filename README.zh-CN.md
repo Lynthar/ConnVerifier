@@ -124,7 +124,8 @@ sudo nft -f ports.nft        # 撤掉：sudo nft delete table inet connverifier_
 ./bin/connverifier ports -node @alice.invite
 ```
 
-`capacity` 运行中每秒往 stderr 打一行进度。各命令结束时结果写到 stdout：默认是一份白话摘要，
+`check`、`capacity` 和 `ports` 都在 stderr 显示进度，终端里一行原地刷新，重定向时每项开始和结束各写一行。
+各命令结束时结果写到 stdout：默认是一份白话摘要，
 加 `-detail` 是全部指标，`-format json` 则输出 JSON。`check` 的摘要：
 
 ```
