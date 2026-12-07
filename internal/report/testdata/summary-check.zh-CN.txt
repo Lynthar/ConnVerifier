@@ -19,6 +19,10 @@ IPv4，到节点 example
   UDP 跑满（IPv4）：注意，下行 99.3 Mbit/s，上行 301 Mbit/s；上行开头到过 301 Mbit/s，之后稳在 100 上下
   ndt7（IPv4）：跳过，没有跑：要测到 M-Lab 服务器的带宽，加 -mlab。
   ndt7（IPv6）：跳过
+  Cloudflare（IPv4）：跳过，没有跑：要测到 Cloudflare 的带宽，把账号的 Network Quality 令牌放在环境变量 CONNVERIFIER_CLOUDFLARE_TOKEN 里，再加 -cloudflare。
+  Cloudflare（IPv6）：跳过
+  LibreSpeed（IPv4）：跳过，没有跑：用 LibreSpeed 公共列表加 -librespeed，用自己的服务器加 -librespeed-server URL。
+  LibreSpeed（IPv6）：跳过
 
 要知道的
   - 走 Wi-Fi 出去的流量：无线这一段的时延与丢包都算在结果里。

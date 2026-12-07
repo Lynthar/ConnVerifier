@@ -46,9 +46,13 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "udpload"} {
 		all = append(all, goldenChecks(t, pkg)...)
 	}
-	for _, f := range []string{"ipv4", "ipv6"} {
-		all = append(all, result.Check{ID: "ndt7", Status: result.Skip, Path: result.Path{Family: f, Protocol: "tcp"},
-			Warnings: []result.Message{{Key: "check.mlab_not_named"}}})
+	for _, s := range []struct{ id, why string }{
+		{"ndt7", "check.mlab_not_named"}, {"cloudflare", "check.cloudflare_not_named"}, {"librespeed", "check.librespeed_not_named"},
+	} {
+		for _, f := range []string{"ipv4", "ipv6"} {
+			all = append(all, result.Check{ID: s.id, Status: result.Skip, Path: result.Path{Family: f, Protocol: "tcp"},
+				Warnings: []result.Message{{Key: s.why}}})
+		}
 	}
 	check := envelope(all)
 	check.Host = &result.Host{Interfaces: []result.Interface{{Family: "ipv4", Route: result.RouteNode, Kind: "wifi"}}}
@@ -62,10 +66,12 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	bare = append(bare, goldenChecks(t, "ndt7")...)
 	bare = append(bare, result.Check{ID: "ndt7", Status: result.Skip, Path: result.Path{Family: "ipv6", Protocol: "tcp"},
 		Warnings: []result.Message{{Key: "check.open_no_family", Params: map[string]any{"family": "ipv6"}}}})
-	noNode := envelope(bare)
 	for _, id := range []string{"cloudflare", "librespeed"} {
-		noNode.Checks = append(noNode.Checks, goldenChecks(t, "webload", id)...)
+		bare = append(bare, goldenChecks(t, "webload", id)...)
+		bare = append(bare, result.Check{ID: id, Status: result.Skip, Path: result.Path{Family: "ipv6", Protocol: "tcp"},
+			Warnings: []result.Message{{Key: "check.open_no_family", Params: map[string]any{"family": "ipv6"}}}})
 	}
+	noNode := envelope(bare)
 	noNode.Interrupted = true
 
 	return map[string]result.Run{

@@ -11,6 +11,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
+	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -297,9 +298,10 @@ func TestNotes(t *testing.T) {
 		c.Path.Node = ""
 		return c
 	}
-	open := func(st result.Status) result.Check {
-		return result.Check{ID: ndt7.ID, Status: st, Path: result.Path{Node: "speed.example", Family: "ipv4"}}
+	openAt := func(id string, st result.Status) result.Check {
+		return result.Check{ID: id, Status: st, Path: result.Path{Node: "speed.example", Family: "ipv4"}}
 	}
+	open := func(st result.Status) result.Check { return openAt(ndt7.ID, st) }
 	for _, tc := range []struct {
 		name   string
 		checks func() []result.Check
@@ -312,6 +314,9 @@ func TestNotes(t *testing.T) {
 		{"bandwidth from an open server", func() []result.Check { return []result.Check{open(result.Pass)} }, []string{"note.no_node.open"}},
 		{"open server with a warning", func() []result.Check { return []result.Check{open(result.Warn)} }, []string{"note.no_node.open"}},
 		{"open server without a rate", func() []result.Check { return []result.Check{open(result.Error)} }, []string{"note.no_node"}},
+		{"every open service is no node", func() []result.Check {
+			return []result.Check{openAt(webload.CloudflareID, result.Error), openAt(webload.LibreSpeedID, result.Pass)}
+		}, []string{"note.no_node.open"}},
 		{"a node and an open server", func() []result.Check {
 			return append(build("ipv4", good("ipv4")), open(result.Pass))
 		}, []string{"note.this_node"}},

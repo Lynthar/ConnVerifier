@@ -15,7 +15,9 @@ Checks
   ndt7 to the M-Lab server in Example City (IPv4): attention, down ≥ 100 Mbit/s, up 42.1 Mbit/s, one connection per direction; the receive window held back the download
   ndt7 (IPv6): skipped. Not run: this host has no IPv6 route out.
   To the Cloudflare server in Example City (IPv4): pass, down 100 Mbit/s, up 40 Mbit/s, 4 connections per direction
+  Cloudflare (IPv6): skipped
   To the public LibreSpeed server (Example Server) (IPv4): attention, down 150 Mbit/s over 6 connections, up ≥ 20 Mbit/s over 3 connections; only 2 of 3 connections answered upstream
+  LibreSpeed (IPv6): skipped
 
 To keep in mind
   - The bandwidth shown above was measured to an open speed test server. To measure delay and loss along a node's path and see how calls, games and downloads will fare, run again and paste a node invite or supply it with -node.

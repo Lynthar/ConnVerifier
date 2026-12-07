@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
+	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -33,7 +35,8 @@ var (
 )
 
 // checkIDs lists the check command's checks in their running order.
-var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID, udpload.ID, ndt7.ID}
+var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID, udpload.ID,
+	ndt7.ID, webload.CloudflareID, webload.LibreSpeedID}
 
 // families are the address families, in the order the checks run on them.
 var families = []string{"ipv4", "ipv6"}
@@ -52,27 +55,35 @@ var nodeChecks = []struct {
 
 // Config selects the checks Check runs and holds the settings they share.
 type Config struct {
-	only        string // comma-separated check IDs; empty runs them all but ndt7
+	only        string // comma-separated check IDs; empty selects the local and node checks
 	family      string // "4" or "6"; empty runs both
 	node        string
 	mlab        bool
+	cloudflare  bool
+	librespeed  bool
 	rate        int
 	dialTimeout time.Duration
 	base        baseline.Config
 	load        load.Config
 	udp         udpload.Config
 	ndt         ndt7.Config
+	cf          webload.CloudflareConfig
+	libre       webload.LibreSpeedConfig
 	// Tests replace these; nil means the network and the checks themselves.
-	lookup     nodeclient.Lookup
-	route      routeFunc
-	outbound   func(context.Context, string) (netenv.Route, error)
-	savedSince func(time.Time) ([]result.Run, error)
-	runBase    func(ctx context.Context, cfg baseline.Config, inv protocol.Invite, version string) ([]result.Check, error)
-	runLoad    func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
-	runQUIC    func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
-	runUDP     func(ctx context.Context, cfg udpload.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
-	runNDT7    func(ctx context.Context, cfg ndt7.Config, family, version string) (result.Check, error)
+	lookup        nodeclient.Lookup
+	route         routeFunc
+	outbound      func(context.Context, string) (netenv.Route, error)
+	savedSince    func(time.Time) ([]result.Run, error)
+	runBase       func(ctx context.Context, cfg baseline.Config, inv protocol.Invite, version string) ([]result.Check, error)
+	runLoad       func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
+	runQUIC       func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
+	runUDP        func(ctx context.Context, cfg udpload.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
+	runNDT7       openProbe[ndt7.Config]
+	runCloudflare openProbe[webload.CloudflareConfig]
+	runLibreSpeed openProbe[webload.LibreSpeedConfig]
 }
+
+const cloudflareTokenEnv = "CONNVERIFIER_CLOUDFLARE_TOKEN"
 
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.only, "only", "", "run only these checks, comma-separated: "+strings.Join(checkIDs, ", "))
@@ -80,6 +91,10 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.node, "node", "", "invite of the node to test, or @FILE to read it from a file (default: $"+nodeclient.InviteEnv+")")
 	fs.BoolVar(&cfg.mlab, "mlab", false, "also measure bandwidth to the nearest M-Lab server, which permanently publishes this host's public IP address")
 	fs.StringVar(&cfg.ndt.ServerURL, "ndt7-server", "", "measure ndt7 bandwidth against this ws:// or wss:// server `URL` instead of M-Lab")
+	fs.BoolVar(&cfg.cloudflare, "cloudflare", false, "measure bandwidth to Cloudflare using the Network Quality account token in $"+cloudflareTokenEnv)
+	fs.BoolVar(&cfg.librespeed, "librespeed", false, "measure bandwidth to a server from the public LibreSpeed list")
+	fs.StringVar(&cfg.libre.ServerURL, "librespeed-server", "", "measure bandwidth to this LibreSpeed backend directory `URL` (http:// or https://)")
+	cfg.cf.Token = os.Getenv(cloudflareTokenEnv)
 	fs.IntVar(&cfg.rate, "rate", 50, "probe packets per second, for each of UDP and TCP")
 	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "timeout for reaching the node or test server")
 	cfg.base.RegisterFlags(fs)
@@ -92,11 +107,14 @@ func (cfg Config) shared() Config {
 	cfg.load.Use(cfg.rate, cfg.dialTimeout)
 	cfg.udp.Use(cfg.load.DirMB(), cfg.dialTimeout)
 	cfg.ndt.DialTimeout = cfg.dialTimeout
+	cfg.cf.DialTimeout = cfg.dialTimeout
+	cfg.libre.DialTimeout = cfg.dialTimeout
 	return cfg
 }
 
-// Validate reports the first setting that is out of range, or why no invite was
-// found when every check selected needs one.
+// Validate reports the first invalid setting, including a bad custom server URL
+// or a missing token for Cloudflare, or why no invite was found when every check
+// selected needs one.
 func (cfg Config) Validate() error {
 	for _, id := range cfg.ids() {
 		if !slices.Contains(checkIDs, id) {
@@ -106,13 +124,14 @@ func (cfg Config) Validate() error {
 	if cfg.family != "" && cfg.family != "4" && cfg.family != "6" {
 		return fmt.Errorf("-family must be 4 or 6, got %q", cfg.family)
 	}
-	if cfg.ndt.ServerURL != "" {
-		if cfg.mlab {
-			return errors.New("-mlab and -ndt7-server cannot be used together")
-		}
-		if _, err := ndt7.TargetFromURL(cfg.ndt.ServerURL); err != nil {
-			return fmt.Errorf("-ndt7-server: %w", err)
-		}
+	if cfg.mlab && cfg.ndt.ServerURL != "" {
+		return errors.New("-mlab and -ndt7-server cannot be used together")
+	}
+	if cfg.Selected(webload.CloudflareID) && cfg.cf.Token == "" {
+		return errors.New("set " + cloudflareTokenEnv + " to a Cloudflare Network Quality account token")
+	}
+	if _, _, err := cfg.openServerHosts(); err != nil {
+		return err
 	}
 	c := cfg.shared()
 	if err := c.base.Validate(); err != nil {
@@ -138,13 +157,18 @@ func (cfg Config) ids() []string {
 }
 
 // Selected reports whether check id runs. Either baseline runs both: they are one
-// measurement, side by side in one session. ndt7 runs only when named, by -only,
-// -mlab or -ndt7-server; the one case Plan offers it instead is not a selection.
+// measurement, side by side in one session. Open checks are named by -only or
+// their flags (-mlab or -ndt7-server, -cloudflare, -librespeed or -librespeed-server).
+// The one case Plan offers ndt7 instead is not a selection.
 func (cfg Config) Selected(id string) bool {
 	ids := cfg.ids()
 	switch id {
 	case ndt7.ID:
 		return cfg.mlab || cfg.ndt.ServerURL != "" || slices.Contains(ids, id)
+	case webload.CloudflareID:
+		return cfg.cloudflare || slices.Contains(ids, id)
+	case webload.LibreSpeedID:
+		return cfg.librespeed || cfg.libre.ServerURL != "" || slices.Contains(ids, id)
 	case baseline.UDPID, baseline.TCPID:
 		return len(ids) == 0 || slices.Contains(ids, baseline.UDPID) || slices.Contains(ids, baseline.TCPID)
 	}
@@ -153,20 +177,22 @@ func (cfg Config) Selected(id string) bool {
 
 // nodeFree reports whether a check that needs no node is selected.
 func (cfg Config) nodeFree() bool {
-	return cfg.Selected(gateway.ID) || cfg.Selected(dns.ID) || cfg.Selected(ndt7.ID)
+	return cfg.Selected(gateway.ID) || cfg.Selected(dns.ID) || cfg.Selected(ndt7.ID) ||
+		cfg.Selected(webload.CloudflareID) || cfg.Selected(webload.LibreSpeedID)
 }
 
 // Plan is what Check runs, settled before the confirmation so that what the
 // confirmation announces is what runs.
 type Plan struct {
-	cfg       Config
-	families  []string // the families the checks run on
-	inv       protocol.Invite
-	noInvite  error // why there is no invite
-	lookupErr error // why no address of the invite resolved
-	groups    []group
-	ndt7Skips map[string]result.Message // a reason for each family ndt7 cannot run on
-	settle    time.Duration             // the pause before a family's checks after a load
+	cfg         Config
+	families    []string // the families the checks run on
+	inv         protocol.Invite
+	noInvite    error // why there is no invite
+	lookupErr   error // why no address of the invite resolved
+	groups      []group
+	open        []openCheck // ndt7 first, then Cloudflare and LibreSpeed
+	interactive bool
+	settle      time.Duration // the pause before a family's checks after a load
 }
 
 // group is one family's node checks: they run on inv, which holds that family's
@@ -182,16 +208,16 @@ func (g group) runs() bool { return g.skip == "" && g.err == nil }
 
 // Plan resolves the invite into its families and drops those this host has no
 // route to the node on; when that is all of them, the node is out of reach. It
-// settles on which families ndt7 runs, and whether it is offered (interactive is
-// whether stdin is a terminal). It fails when -family names a family the invite
-// has no address of and every check selected needs a node, or when the results
-// that count M-Lab tests cannot be read.
+// settles on which families ndt7, Cloudflare and LibreSpeed run, and whether
+// M-Lab is offered (interactive is whether stdin is a terminal). It fails when
+// -family names a family the invite has no address of and every check selected
+// needs a node, or when the results that count public tests cannot be read.
 func (cfg Config) Plan(ctx context.Context, interactive bool) (Plan, error) {
 	cfg = cfg.shared()
 	if cfg.lookup == nil {
 		cfg.lookup = net.DefaultResolver.LookupNetIP
 	}
-	p := Plan{cfg: cfg, families: families, settle: load.MaxDrain}
+	p := Plan{cfg: cfg, families: families, interactive: interactive, settle: load.MaxDrain}
 	if cfg.family != "" {
 		p.families = []string{"ipv" + cfg.family}
 	}
@@ -205,7 +231,7 @@ func (cfg Config) Plan(ctx context.Context, interactive bool) (Plan, error) {
 			return Plan{}, fmt.Errorf("-family %s: the invite has no IPv%s address", cfg.family, cfg.family)
 		}
 	}
-	if err := p.planNDT7(ctx, interactive); err != nil {
+	if err := p.planOpen(ctx); err != nil {
 		return Plan{}, err
 	}
 	return p, nil
@@ -278,26 +304,44 @@ func (p Plan) UDPLoads() int {
 // Stress counts checks that require the shared stress confirmation.
 func (p Plan) Stress() int {
 	n := p.Loads() + p.UDPLoads()
-	if p.cfg.Selected(ndt7.ID) {
-		n += p.ndt7Runs()
+	for _, c := range p.open {
+		if c.named {
+			n += p.openRuns(c)
+		}
 	}
 	return n
 }
 
-// Notice gives the total traffic and, when M-Lab will be contacted, its disclosure.
+// Notice gives the total traffic and each public service's disclosure, including
+// the per-family traffic when M-Lab will be contacted.
 func (p Plan) Notice() []result.Message {
 	m := p.cfg.load.Notice(p.Loads())
-	most, gbit := p.cfg.udp.Traffic()
+	udpMost, udpGbit := p.cfg.udp.Traffic()
 	n := int64(p.UDPLoads())
-	openMost, openGbit := p.cfg.ndt.Traffic()
-	open := int64(p.ndt7Runs())
-	m.Params["mb"] = m.Params["mb"].(int64) + n*most + open*openMost
-	m.Params["gbit_mb"] = m.Params["gbit_mb"].(int64) + n*gbit + open*openGbit
-	msgs := []result.Message{m}
-	if p.RunsMLab() {
-		msgs = append(msgs, result.Message{Key: "mlab.notice", Params: map[string]any{"mb": openMost, "gbit_mb": openGbit}})
+	most := m.Params["mb"].(int64) + n*udpMost
+	gbit := m.Params["gbit_mb"].(int64) + n*udpGbit
+	var disclosures []result.Message
+	for _, c := range p.open {
+		n := int64(p.openRuns(c))
+		if n == 0 {
+			continue
+		}
+		most += n * c.maxMB
+		gbit += n * c.gbitMB
+		if c.maxMB == 0 {
+			m.Key = "load.notice_uncapped"
+		}
+		if c.serverHost == "" {
+			disclosures = append(disclosures, c.publicNotice)
+		}
 	}
-	return msgs
+	m.Params["gbit_mb"] = gbit
+	if m.Key == "load.notice_uncapped" {
+		delete(m.Params, "mb")
+	} else {
+		m.Params["mb"] = most
+	}
+	return append([]result.Message{m}, disclosures...)
 }
 
 // Confirm writes notice to out and asks before a stress check starts. yes approves
@@ -322,9 +366,10 @@ func Confirm(in io.Reader, out io.Writer, interactive, yes bool, notice, prompt 
 
 // Check runs p: the gateway and the resolvers of each family, then on each family
 // in turn the idle baseline, the load over TCP, the load over QUIC and the UDP
-// load, then ndt7 on each family. None overlaps another — a path under load is not
-// idle, and two loads share one bottleneck — so each waits for the last one's load
-// to drain. Each load compares its round trips with its family's baseline,
+// load, then ndt7, Cloudflare and LibreSpeed, each on its planned families.
+// None overlaps another — a path under load is not idle, and two loads share
+// one bottleneck — so each waits for the last one's load to drain.
+// Each load compares its round trips with its family's baseline,
 // quic-load also with its family's tcp-load. Checks not selected, or that cannot
 // run on a family, are reported as SKIP. It returns an error only when a
 // configuration is invalid.
@@ -377,7 +422,7 @@ func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) 
 		checks = append(checks, group...)
 		loaded = cfg.Selected(load.TCPID) || cfg.Selected(load.QUICID) || cfg.Selected(udpload.ID)
 	}
-	return p.appendNDT7(ctx, checks, version, loaded)
+	return p.appendOpen(ctx, checks, version, loaded)
 }
 
 // runGroup runs the node checks selected on g's family: the baselines, then each

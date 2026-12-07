@@ -28,7 +28,7 @@ func RunLibreSpeed(ctx context.Context, cfg LibreSpeedConfig, family, version st
 	if cfg.ServerURL == "" {
 		return p.run(ctx, librespeed, "librespeed_public", p.publicServer), nil
 	}
-	base, err := baseURL(cfg.ServerURL)
+	base, err := LibreSpeedBaseURL(cfg.ServerURL)
 	if err != nil {
 		return result.Check{}, err
 	}
@@ -37,7 +37,8 @@ func RunLibreSpeed(ctx context.Context, cfg LibreSpeedConfig, family, version st
 	}), nil
 }
 
-func baseURL(raw string) (*url.URL, error) {
+// LibreSpeedBaseURL parses an HTTP or HTTPS backend URL and gives it a directory path.
+func LibreSpeedBaseURL(raw string) (*url.URL, error) {
 	bad := errors.New("librespeed: expected an http:// or https:// backend directory")
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(raw, "?#") {
@@ -112,7 +113,7 @@ func parseList(data []byte) ([]server, error) {
 	}
 	var servers []server
 	for _, entry := range list {
-		base, err := baseURL(entry.Server)
+		base, err := LibreSpeedBaseURL(entry.Server)
 		if err != nil {
 			continue
 		}

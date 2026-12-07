@@ -45,7 +45,8 @@ commands:
              idle and with the path loaded over TCP and over QUIC, and the
              goodput of each load. In a terminal, the default check offers a
              bandwidth test to M-Lab when there is no invite. Use -mlab to
-             request it explicitly.
+             request it explicitly. Use -cloudflare or -librespeed to test
+             bandwidth to either service.
   capacity   hold N long-lived TCP connections against a node and report drops
   ports      probe every TCP and UDP port of a node and report which a probe
              reaches and comes back from
@@ -124,7 +125,7 @@ func main() {
 		}
 		plan, err := cfg.Plan(ctx, interactive)
 		invalidIf(err)
-		if !interactive && out.noSave && plan.RunsMLab() {
+		if out.noSave && plan.NeedsSave() {
 			invalidIf(errors.New(out.cat.Text("mlab.needs_save", nil)))
 		}
 		if plan.OffersMLab() && !askMLab(stdin, os.Stderr, out.cat, plan.Notice()) {

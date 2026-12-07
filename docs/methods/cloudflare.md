@@ -14,6 +14,21 @@ locate a bottleneck or measure another application's latency under load.
 
 ## 3. Procedure
 
+### When the test runs
+
+Select the test with `-cloudflare` or by including `cloudflare` in `-only`.
+The flag also selects it when `-only` lists other checks. Set
+`CONNVERIFIER_CLOUDFLARE_TOKEN` to your Cloudflare Network Quality account
+token. Selecting the test without a token exits with status 2 before any checks run.
+
+The shared load confirmation gives the traffic estimate and explains which
+account records the test. Confirm in the terminal or supply `-yes`, which is
+required for a non-interactive run. Cloudflare runs after the node checks and
+ndt7, IPv4 before IPv6 unless `-family` selects one. Each test waits for the
+preceding load to drain.
+
+### Measurement
+
 Resolve `t0` through `t3.speed.cloudflare.com` on the requested address family.
 Use one HTTP/1.1 connection per hostname and send the account token as an HTTPS
 bearer credential on every request. Redirects end the request.
@@ -75,6 +90,8 @@ measurements against Cloudflare's service are pending.
 
 | Condition | Status | Effect |
 |---|---|---|
+| Cloudflare was not selected | `SKIP` | No test on this family |
+| This host has no outbound route on the family | `SKIP` | Report the missing route |
 | Interrupted before download goodput is available, including during discovery | `INVALID` | Report interruption |
 | Interrupted after download goodput is available | `WARN` | Keep measured rates |
 | A test hostname has no usable address on this family | `ERROR` | Report discovery failure |

@@ -21,7 +21,14 @@ const (
 	LibreSpeedID  = "librespeed"
 	MethodVersion = 1
 	mb            = 1_000_000
+
+	phaseTime   = 10 * time.Second // each direction
+	uploadGrace = 5 * time.Second  // for the upload in flight at phaseTime
 )
+
+// Traffic is what one family's check moves on a 1 Gbit/s line, in MB. It has no
+// upper bound: faster lines move more.
+func Traffic() int64 { return 125 * int64((2*phaseTime+uploadGrace)/time.Second) }
 
 type method struct {
 	id                  string
@@ -92,10 +99,10 @@ func (o options) probe(family, version string, timeout time.Duration) (*probe, e
 		o.lookup = net.DefaultResolver.LookupNetIP
 	}
 	if o.duration == 0 {
-		o.duration = 10 * time.Second
+		o.duration = phaseTime
 	}
 	if o.grace == 0 {
-		o.grace = 5 * time.Second
+		o.grace = uploadGrace
 	}
 	if o.lagPeriod == 0 {
 		o.lagPeriod = 10 * time.Millisecond

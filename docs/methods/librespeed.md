@@ -14,6 +14,26 @@ or characterize latency under load.
 
 ## 3. Procedure
 
+### When the test runs
+
+Select the public list with `-librespeed` or by including `librespeed` in
+`-only`. Use `-librespeed-server URL` to select a custom backend, including
+when both flags are given. Either flag adds the test when `-only` lists other
+checks. Confirm at the shared load prompt or supply `-yes`, which is required
+for a non-interactive run. Public server selection starts after confirmation.
+
+For non-interactive use of the public list, this host allows four tests in
+any 24-hour window. Each address family counts once. The count uses the start
+times of locally saved runs, including failed public tests, and excludes
+skipped checks and custom servers. Omit `-no-save` when a non-interactive
+public test will run.
+
+LibreSpeed follows the node checks, ndt7 and Cloudflare. Each test waits for
+the preceding load to drain and runs on IPv4 before IPv6 unless `-family`
+selects one.
+
+### Measurement
+
 Read the [public server list](https://librespeed.org/backend-servers/servers.php)
 as a JSON array of up to 64 KiB. Resolve each candidate on the requested family.
 Send three consecutive GET requests to its ping endpoint with a 2 s deadline
@@ -77,6 +97,9 @@ Controlled-link tests and measurements against live servers are pending.
 
 | Condition | Status | Effect |
 |---|---|---|
+| LibreSpeed was not selected | `SKIP` | No test on this family |
+| This host has no outbound route on the family, or the custom server has no address on it | `SKIP` | Report the missing route or address |
+| A non-interactive public test would exceed four in 24 hours, counting earlier families in this run | `SKIP` | Report the local limit |
 | Interrupted before download goodput is available, including during discovery | `INVALID` | Report interruption |
 | Interrupted after download goodput is available | `WARN` | Keep measured rates |
 | The list request fails, exceeds 64 KiB or supplies invalid JSON | `ERROR` | Identify the discovery error |

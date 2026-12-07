@@ -7,6 +7,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
+	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -18,9 +19,9 @@ const apart = 2
 // rightly: statements no single check holds, each naming the metrics behind it.
 func Notes(checks []result.Check, uses []result.Use) []result.Message {
 	var notes []result.Message
-	if !slices.ContainsFunc(checks, func(c result.Check) bool { return c.ID != ndt7.ID && c.Path.Node != "" }) {
+	if !slices.ContainsFunc(checks, func(c result.Check) bool { return !open(c.ID) && c.Path.Node != "" }) {
 		key := "note.no_node"
-		if slices.ContainsFunc(checks, func(c result.Check) bool { return c.ID == ndt7.ID && measured(&c) }) {
+		if slices.ContainsFunc(checks, func(c result.Check) bool { return open(c.ID) && measured(&c) }) {
 			key = "note.no_node.open"
 		}
 		notes = append(notes, result.Message{Key: key})
@@ -51,6 +52,12 @@ func Notes(checks []result.Check, uses []result.Use) []result.Message {
 		notes = append(notes, result.Message{Key: "note.this_node"})
 	}
 	return notes
+}
+
+// open reports whether id is a check against a public speed-test server: its
+// path names that server, not a node.
+func open(id string) bool {
+	return id == ndt7.ID || id == webload.CloudflareID || id == webload.LibreSpeedID
 }
 
 // loadsApart notes a QUIC load on tcp's path whose goodput differs from tcp's by
