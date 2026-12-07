@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
-	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/node"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
@@ -29,7 +27,6 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/runner"
 	"github.com/Lynthar/ConnVerifier/internal/share"
 	"github.com/Lynthar/ConnVerifier/internal/store"
-	"github.com/Lynthar/ConnVerifier/internal/verdict"
 	"golang.org/x/term"
 )
 
@@ -396,54 +393,17 @@ func (o *output) registerSave(fs *flag.FlagSet) {
 	fs.StringVar(&o.failOn, "fail-on", "", "exit with status 3 when a check or a use ends in one of these statuses, comma-separated: WARN, FAIL, INVALID")
 }
 
-// failStatuses reads a -fail-on value. Only statuses that judge a completed
-// measurement may be named: ERROR already has an exit status of its own.
-func failStatuses(s string) (map[result.Status]bool, error) {
-	set := map[result.Status]bool{}
-	for _, name := range strings.Split(s, ",") {
-		switch st := result.Status(strings.ToUpper(strings.TrimSpace(name))); st {
-		case "":
-		case result.Warn, result.Fail, result.Invalid:
-			set[st] = true
-		default:
-			return nil, fmt.Errorf("-fail-on takes WARN, FAIL and INVALID, got %q", name)
-		}
-	}
-	return set, nil
-}
-
-// exitCode is run's own status, or 3 when it completed and a check or a use
-// under some condition ended in a status of fail.
-func exitCode(run result.Run, fail map[result.Status]bool) int {
-	if code := run.ExitCode(); code != 0 {
-		return code
-	}
-	for _, c := range run.Checks {
-		if fail[c.Status] {
-			return 3
-		}
-	}
-	for _, u := range run.Uses {
-		for _, c := range u.Conditions {
-			if fail[c.Status] {
-				return 3
-			}
-		}
-	}
-	return 0
-}
-
 // deliver wraps checks into a run, writes it to stdout, keeps it unless told not
 // to, and exits with the run's status. stop must be the cancel of ctx's signals.
 func (o *output) deliver(ctx context.Context, stop context.CancelFunc, started time.Time, families []string, checks ...result.Check) {
-	run := newRun(started, time.Now(), families, checks...)
+	run := runner.NewRun(started, time.Now(), families, buildVersion(), checks...)
 	run.Interrupted = ctx.Err() != nil
 	if err := o.write(os.Stdout, run); err != nil {
 		log.Fatal(err)
 	}
 	o.keep(run)
 	stop()
-	exit(exitCode(run, o.fail))
+	exit(runner.ExitCode(run, o.fail))
 }
 
 // keep saves run among this host's results and says on stderr where. Failing to
@@ -479,7 +439,7 @@ func (o *output) resolve() error {
 		return errors.New("-detail applies to -format text: json always holds every metric")
 	}
 	var err error
-	if o.fail, err = failStatuses(o.failOn); err != nil {
+	if o.fail, err = runner.FailStatuses(o.failOn); err != nil {
 		return err
 	}
 	lang, ok := i18n.Normalize(o.lang)
@@ -504,30 +464,6 @@ func (o *output) write(w io.Writer, run result.Run) error {
 		return report.Text(w, run, o.cat)
 	}
 	return report.Summary(w, run, o.cat)
-}
-
-// newRun wraps checks in the run envelope; families are those they ran on. The run
-// ID is random per run, so nothing ties two runs together.
-func newRun(started, ended time.Time, families []string, checks ...result.Check) result.Run {
-	uses := verdict.Uses(checks)
-	return result.Run{
-		Schema: result.Schema,
-		Tool: result.Tool{
-			Name:    "connverifier",
-			Version: buildVersion(),
-			Go:      runtime.Version(),
-			OS:      runtime.GOOS,
-			Arch:    runtime.GOARCH,
-		},
-		RunID:     rand.Text(),
-		Started:   started.UTC(),
-		Ended:     ended.UTC(),
-		ElapsedMs: ended.Sub(started).Milliseconds(),
-		Host:      netenv.Host(checks, families),
-		Checks:    checks,
-		Uses:      uses,
-		Notes:     verdict.Notes(checks, uses),
-	}
 }
 
 func buildVersion() string {

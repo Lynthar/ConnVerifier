@@ -708,7 +708,7 @@
   "component.short_of": "{text}, which does not show whether it is enough",
   "detail.use": "{use}, {path}, {condition}: {status} ({code}, method version {version})",
   "detail.condition.source": "{condition}, read from the {phase} phase of the {check}",
-  "detail.component": "{what}: {value} (good line {good}, bad line {bad}; read from {basis})",
+  "detail.component.value": "{value} (good line {good}, bad line {bad}; read from {basis})",
   "note.no_node": "This run has no measurements to a node. Gateway and DNS checks cover only the paths to the gateway and resolvers. To judge calls and online games, run again and paste a node invite or supply it with -node.",
   "note.no_node.open": "Judging calls and online games requires delay and loss measurements to a node. Run again and paste its invite, or supply it with -node.",
   "note.open_download": "The {family} large-download verdict applies only to the path to the {source_class}.",

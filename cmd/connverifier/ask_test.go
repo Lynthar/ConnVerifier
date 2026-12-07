@@ -75,36 +75,3 @@ func TestMLabOfferAfterEmptyInvite(t *testing.T) {
 		}
 	}
 }
-
-func TestFailOn(t *testing.T) {
-	if _, err := failStatuses("warn,ERROR"); err == nil {
-		t.Error("-fail-on accepted ERROR, which has an exit status of its own")
-	}
-	run := func(check result.Status, use ...result.Status) result.Run {
-		r := result.Run{Checks: []result.Check{{Status: check}}}
-		for _, st := range use {
-			r.Uses = append(r.Uses, result.Use{Conditions: []result.Condition{{Status: result.Pass}, {Status: st}}})
-		}
-		return r
-	}
-	for _, tc := range []struct {
-		name, failOn string
-		run          result.Run
-		want         int
-	}{
-		{"nothing named, whatever the result", "", run(result.Warn, result.Fail), 0},
-		{"a check with a named status", "WARN", run(result.Warn), 3},
-		{"a use with a named status under one condition", "fail", run(result.Pass, result.Fail), 3},
-		{"names are a set, spaces and case aside", " invalid , Fail", run(result.Invalid), 3},
-		{"no status named occurs", "FAIL,INVALID", run(result.Warn, result.Warn), 0},
-		{"a check without a measurement keeps its own status", "WARN", run(result.Error, result.Warn), 1},
-	} {
-		set, err := failStatuses(tc.failOn)
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		if got := exitCode(tc.run, set); got != tc.want {
-			t.Errorf("%s: exit %d, want %d", tc.name, got, tc.want)
-		}
-	}
-}

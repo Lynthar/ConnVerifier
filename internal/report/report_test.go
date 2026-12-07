@@ -20,6 +20,7 @@ func TestTextHost(t *testing.T) {
 		Host:   &result.Host{Interfaces: ifs},
 		Checks: []result.Check{{ID: "udp-baseline", Status: result.Skip, Warnings: []result.Message{{Key: "check.not_selected"}}}},
 	}
+	checkViewText(t, run)
 	for _, lang := range i18n.Supported {
 		cat, err := i18n.Load(lang)
 		if err != nil {

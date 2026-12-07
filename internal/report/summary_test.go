@@ -124,6 +124,8 @@ func TestSummaryUnnamedOpenChecks(t *testing.T) {
 		{"default node checks", nil, nil, "-mlab, " + webFlags},
 		{"M-Lab daily limit", map[string]result.Message{"ndt7": {Key: "check.open_daily", Params: map[string]any{"limit": 4}}},
 			[]string{"ndt7"}, webFlags},
+		{"Cloudflare daily limit", map[string]result.Message{"cloudflare": {Key: "check.open_daily", Params: map[string]any{"limit": 4}}},
+			[]string{"cloudflare"}, "-mlab, -librespeed, -ookla, -iperf3 HOST"},
 		{"only node checks selected", map[string]result.Message{"ndt7": unselected, "cloudflare": unselected, "librespeed": unselected,
 			"ookla": unselected, "iperf3": unselected},
 			services, ""},
@@ -136,6 +138,7 @@ func TestSummaryUnnamedOpenChecks(t *testing.T) {
 					run.Checks[i].Warnings = []result.Message{why}
 				}
 			}
+			checkViewText(t, run)
 			var summary, detail bytes.Buffer
 			if err := Summary(&summary, run, cat); err != nil {
 				t.Fatal(err)
@@ -207,7 +210,11 @@ func TestUseLine(t *testing.T) {
 			"  视频会议：行（丢包 0%，往返 p95 20 ms）\n    有人同时上传或下载时：行（丢包 0%，往返 p95 25 ms）"},
 	} {
 		u := result.Use{ID: "video_call", Conditions: []result.Condition{idle, tc.loaded}}
-		if got := useLine(cat, u); got != tc.want {
+		conditions := useView(cat, u).Conditions
+		if len(conditions) != 2 {
+			t.Fatalf("%s: got %d conditions, want 2", tc.name, len(conditions))
+		}
+		if got := conditions[0].Text + "\n" + conditions[1].Text; got != tc.want {
 			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
 		}
 	}
@@ -222,7 +229,7 @@ func TestUsesGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 		var b strings.Builder
-		writeUses(&b, run, cat)
+		NewDetailView(run, cat).Uses.writeText(&b)
 		compare(t, "uses."+lang+".txt", []byte(b.String()))
 		noRawText(t, "uses "+lang, b.String())
 		var full bytes.Buffer
@@ -242,7 +249,7 @@ func TestHeadlinesNameRealMetrics(t *testing.T) {
 		for _, c := range goldenChecks(t, pkg) {
 			for _, lang := range i18n.Supported {
 				cat, _ := i18n.Load(lang)
-				line := checkLine(cat, c, map[string]bool{}, false)
+				line := checkLine(cat, 0, c, map[string]bool{}, false).Text
 				if strings.Contains(line, cat.Text("summary.na", nil)) || strings.Contains(line, "summary.") {
 					t.Errorf("%s %s: %q", c.ID, lang, line)
 				}
@@ -295,6 +302,7 @@ func TestParseRendersAsBefore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", pkg, err)
 		}
+		t.Run(pkg, func(t *testing.T) { checkViewText(t, run) })
 		var again bytes.Buffer
 		if err := JSON(&again, run); err != nil {
 			t.Fatal(err)

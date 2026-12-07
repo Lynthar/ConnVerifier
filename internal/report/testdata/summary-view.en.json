@@ -1,0 +1,152 @@
+{
+  "header": "ConnVerifier · 2026-01-02 03:04 · took 4 min 12 s · node example",
+  "paths": [
+    {
+      "heading": "IPv4, to node example",
+      "uses": [
+        {
+          "id": "video_call",
+          "name": "Video call",
+          "conditions": [
+            {
+              "status": "WARN",
+              "verdict": "marginal (loss 2.1%)",
+              "why": "loss 2.1%",
+              "text": "  Video call: marginal (loss 2.1%)"
+            },
+            {
+              "scenario": "While someone downloads",
+              "status": "WARN",
+              "verdict": "marginal (round trip p95 190 ms, delay 160 ms above the minimum)",
+              "why": "round trip p95 190 ms, delay 160 ms above the minimum",
+              "text": "    While someone downloads: marginal (round trip p95 190 ms, delay 160 ms above the minimum)"
+            }
+          ]
+        },
+        {
+          "id": "gaming",
+          "name": "Online game",
+          "conditions": [
+            {
+              "status": "FAIL",
+              "verdict": "does not work (loss 2.1%)",
+              "why": "loss 2.1%",
+              "text": "  Online game: does not work (loss 2.1%)"
+            },
+            {
+              "scenario": "While someone downloads",
+              "status": "FAIL",
+              "verdict": "does not work (round trip p95 190 ms, delay 160 ms above the minimum)",
+              "why": "round trip p95 190 ms, delay 160 ms above the minimum",
+              "text": "    While someone downloads: does not work (round trip p95 190 ms, delay 160 ms above the minimum)"
+            }
+          ]
+        },
+        {
+          "id": "bulk_download",
+          "name": "Large download",
+          "conditions": [
+            {
+              "status": "WARN",
+              "verdict": "marginal (down 93.5 Mbit/s)",
+              "why": "down 93.5 Mbit/s",
+              "text": "  Large download: marginal (down 93.5 Mbit/s)"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "checks_title": "Checks",
+  "checks": [
+    {
+      "index": 0,
+      "id": "gateway",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "Default gateway (IPv4)",
+      "detail": "round trip 1.61 ms, loss 4%",
+      "text": "  Default gateway (IPv4): attention, round trip 1.61 ms, loss 4%"
+    },
+    {
+      "index": 1,
+      "id": "gateway",
+      "family": "ipv6",
+      "status": "PASS",
+      "name": "Default gateway (IPv6)",
+      "detail": "round trip 1.91 ms, loss 0%",
+      "text": "  Default gateway (IPv6): pass, round trip 1.91 ms, loss 0%"
+    },
+    {
+      "index": 2,
+      "id": "dns",
+      "family": "ipv4",
+      "status": "PASS",
+      "name": "DNS resolver 1 (IPv4)",
+      "detail": "round trip 3.62 ms, answered: 20 of 20",
+      "text": "  DNS resolver 1 (IPv4): pass, round trip 3.62 ms, answered: 20 of 20"
+    },
+    {
+      "index": 3,
+      "id": "dns",
+      "family": "ipv6",
+      "status": "WARN",
+      "name": "DNS resolver 2 (IPv6)",
+      "detail": "round trip 4.62 ms, answered: 18 of 20",
+      "text": "  DNS resolver 2 (IPv6): attention, round trip 4.62 ms, answered: 18 of 20"
+    },
+    {
+      "index": 4,
+      "id": "udp-baseline",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "UDP round trip and loss (IPv4)",
+      "detail": "round trip 34 ms, loss 2.1%",
+      "text": "  UDP round trip and loss (IPv4): attention, round trip 34 ms, loss 2.1%"
+    },
+    {
+      "index": 5,
+      "id": "tcp-baseline",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "TCP round trip (IPv4)",
+      "detail": "round trip 34 ms, stalls: 21",
+      "text": "  TCP round trip (IPv4): attention, round trip 34 ms, stalls: 21"
+    },
+    {
+      "index": 6,
+      "id": "tcp-load",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "TCP load (IPv4)",
+      "detail": "down 93.5 Mbit/s, up ≥ 19.9 Mbit/s; other traffic on this computer while uploading",
+      "text": "  TCP load (IPv4): attention, down 93.5 Mbit/s, up ≥ 19.9 Mbit/s; other traffic on this computer while uploading"
+    },
+    {
+      "index": 7,
+      "id": "quic-load",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "QUIC load (IPv4)",
+      "detail": "down ≥ 93.5 Mbit/s, up ≥ 19.9 Mbit/s; QUIC well behind TCP while downloading",
+      "text": "  QUIC load (IPv4): attention, down ≥ 93.5 Mbit/s, up ≥ 19.9 Mbit/s; QUIC well behind TCP while downloading"
+    },
+    {
+      "index": 8,
+      "id": "udp-load",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "UDP load (IPv4)",
+      "detail": "down 99.3 Mbit/s, up 301 Mbit/s; upstream it reached 301 Mbit/s at first, then held near 100",
+      "text": "  UDP load (IPv4): attention, down 99.3 Mbit/s, up 301 Mbit/s; upstream it reached 301 Mbit/s at first, then held near 100"
+    }
+  ],
+  "notes_title": "To keep in mind",
+  "notes": [
+    "Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.",
+    "IPv4: the hop to the default gateway alone loses 4%; the answers above include it.",
+    "A bandwidth shown with ≥ is a lower bound: the load stopped before it found the limit, and the true value is no lower.",
+    "Answers based on node checks apply only to the path to that node. A peer at a different distance has a different round trip. This run cannot tell whether loss and excess delay arise at home, at the provider or on the way to the node."
+  ],
+  "open_flags": "For additional bandwidth checks, use -mlab, -cloudflare (requires an account token), -librespeed, -ookla, -iperf3 HOST."
+}

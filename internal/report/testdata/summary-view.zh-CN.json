@@ -1,0 +1,152 @@
+{
+  "header": "ConnVerifier · 2026-01-02 03:04 · 用时 4 分 12 秒 · 节点 example",
+  "paths": [
+    {
+      "heading": "IPv4，到节点 example",
+      "uses": [
+        {
+          "id": "video_call",
+          "name": "视频会议",
+          "conditions": [
+            {
+              "status": "WARN",
+              "verdict": "勉强（丢包 2.1%）",
+              "why": "丢包 2.1%",
+              "text": "  视频会议：勉强（丢包 2.1%）"
+            },
+            {
+              "scenario": "有人同时下载时",
+              "status": "WARN",
+              "verdict": "勉强（往返 p95 190 ms，时延多出 160 ms）",
+              "why": "往返 p95 190 ms，时延多出 160 ms",
+              "text": "    有人同时下载时：勉强（往返 p95 190 ms，时延多出 160 ms）"
+            }
+          ]
+        },
+        {
+          "id": "gaming",
+          "name": "联机游戏",
+          "conditions": [
+            {
+              "status": "FAIL",
+              "verdict": "不行（丢包 2.1%）",
+              "why": "丢包 2.1%",
+              "text": "  联机游戏：不行（丢包 2.1%）"
+            },
+            {
+              "scenario": "有人同时下载时",
+              "status": "FAIL",
+              "verdict": "不行（往返 p95 190 ms，时延多出 160 ms）",
+              "why": "往返 p95 190 ms，时延多出 160 ms",
+              "text": "    有人同时下载时：不行（往返 p95 190 ms，时延多出 160 ms）"
+            }
+          ]
+        },
+        {
+          "id": "bulk_download",
+          "name": "大文件下载",
+          "conditions": [
+            {
+              "status": "WARN",
+              "verdict": "勉强（下行 93.5 Mbit/s）",
+              "why": "下行 93.5 Mbit/s",
+              "text": "  大文件下载：勉强（下行 93.5 Mbit/s）"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "checks_title": "各项",
+  "checks": [
+    {
+      "index": 0,
+      "id": "gateway",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "默认网关（IPv4）",
+      "detail": "往返 1.61 ms，丢包 4%",
+      "text": "  默认网关（IPv4）：注意，往返 1.61 ms，丢包 4%"
+    },
+    {
+      "index": 1,
+      "id": "gateway",
+      "family": "ipv6",
+      "status": "PASS",
+      "name": "默认网关（IPv6）",
+      "detail": "往返 1.91 ms，丢包 0%",
+      "text": "  默认网关（IPv6）：通过，往返 1.91 ms，丢包 0%"
+    },
+    {
+      "index": 2,
+      "id": "dns",
+      "family": "ipv4",
+      "status": "PASS",
+      "name": "DNS 解析器 1（IPv4）",
+      "detail": "往返 3.62 ms，20 个查询答了 20 个",
+      "text": "  DNS 解析器 1（IPv4）：通过，往返 3.62 ms，20 个查询答了 20 个"
+    },
+    {
+      "index": 3,
+      "id": "dns",
+      "family": "ipv6",
+      "status": "WARN",
+      "name": "DNS 解析器 2（IPv6）",
+      "detail": "往返 4.62 ms，20 个查询答了 18 个",
+      "text": "  DNS 解析器 2（IPv6）：注意，往返 4.62 ms，20 个查询答了 18 个"
+    },
+    {
+      "index": 4,
+      "id": "udp-baseline",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "UDP 往返与丢包（IPv4）",
+      "detail": "往返 34 ms，丢包 2.1%",
+      "text": "  UDP 往返与丢包（IPv4）：注意，往返 34 ms，丢包 2.1%"
+    },
+    {
+      "index": 5,
+      "id": "tcp-baseline",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "TCP 往返（IPv4）",
+      "detail": "往返 34 ms，停顿 21 次",
+      "text": "  TCP 往返（IPv4）：注意，往返 34 ms，停顿 21 次"
+    },
+    {
+      "index": 6,
+      "id": "tcp-load",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "TCP 跑满（IPv4）",
+      "detail": "下行 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；上传时本机还有别的流量",
+      "text": "  TCP 跑满（IPv4）：注意，下行 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；上传时本机还有别的流量"
+    },
+    {
+      "index": 7,
+      "id": "quic-load",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "QUIC 跑满（IPv4）",
+      "detail": "下行 ≥ 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；下载时 QUIC 明显慢于 TCP",
+      "text": "  QUIC 跑满（IPv4）：注意，下行 ≥ 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；下载时 QUIC 明显慢于 TCP"
+    },
+    {
+      "index": 8,
+      "id": "udp-load",
+      "family": "ipv4",
+      "status": "WARN",
+      "name": "UDP 跑满（IPv4）",
+      "detail": "下行 99.3 Mbit/s，上行 301 Mbit/s；上行开头到过 301 Mbit/s，之后稳在 100 上下",
+      "text": "  UDP 跑满（IPv4）：注意，下行 99.3 Mbit/s，上行 301 Mbit/s；上行开头到过 301 Mbit/s，之后稳在 100 上下"
+    }
+  ],
+  "notes_title": "要知道的",
+  "notes": [
+    "走 Wi-Fi 出去的流量：无线这一段的时延与丢包都算在结果里。",
+    "IPv4：到默认网关这一段自己就丢了 4%，上面的结论里含着它。",
+    "带「≥」的带宽是下限：跑满检查在测出上限之前就停了，真实值不低于它。",
+    "用节点数据得出的结论只对到该节点的路径成立。对方在别处，往返时延会随距离而变。丢包与多出的时延出在家里、运营商还是去节点的路上，这次分不出。"
+  ],
+  "open_flags": "可用 -mlab，-cloudflare（需要账号令牌），-librespeed，-ookla，-iperf3 HOST 测到相应服务器的带宽。"
+}

@@ -708,7 +708,7 @@
   "component.short_of": "{text}，够不够判断不了",
   "detail.use": "{use}，{path}，{condition}：{status}（{code}，方法版本 {version}）",
   "detail.condition.source": "{condition}，读自 {check}的{phase}阶段",
-  "detail.component": "{what}：{value}（好线 {good}，坏线 {bad}；读自 {basis}）",
+  "detail.component.value": "{value}（好线 {good}，坏线 {bad}；读自 {basis}）",
   "note.no_node": "这次没有对着节点测。网关和 DNS 检查只覆盖本机到网关和解析器的路径。要判断视频会议和联机游戏，请再运行一次，粘贴节点邀请串，或用 -node 给出。",
   "note.no_node.open": "判断视频会议和联机游戏还需要到节点的时延和丢包数据。要测这两项，请再运行一次，粘贴节点邀请串，或用 -node 给出。",
   "note.open_download": "{family} 的大文件下载结论只对到 {source_class}这段路径成立。",
