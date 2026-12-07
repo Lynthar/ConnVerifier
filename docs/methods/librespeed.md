@@ -90,8 +90,12 @@ and preserves whether the source was public or custom.
 ## 9. Verification
 
 In-memory HTTP and HTTPS backends exercised selection, directory resolution,
-the PHP and Go endpoints, upload completion, deadlines and failures.
-Controlled-link tests and measurements against live servers are pending.
+the PHP and Go endpoints, upload completion, deadlines and failures. Between
+Linux network namespaces, a stand-in backend behind a 100 Mbit/s downlink and a
+20 Mbit/s uplink gave both directions above 90% of the shaped rate and an upload
+no higher than it, `PASS`; a public list that is not JSON gave its error, and a
+backend whose `garbage.php` answers 404 was measured through `garbage`.
+Measurements against live servers are pending.
 
 ## Status rules
 

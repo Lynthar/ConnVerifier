@@ -85,8 +85,9 @@ of all the process can use adds a note.
 For the download, divide `RWndLimited`, `SndBufLimited` and `BusyTime` by
 `TCPInfo.ElapsedTime` from the same server message. Only the first two can
 qualify the rate. A missing field or a zero elapsed time leaves its fraction
-unknown. Compare each server minimum RTT with the local TCP handshake on that
-same connection.
+unknown. Compare the shortest local TCP handshake of the two connections with
+the lower of the two server minimum RTTs: one handshake alone can carry an ARP
+lookup or a lost SYN.
 
 ## 6. Influences
 
@@ -120,8 +121,22 @@ location and UUIDs, and preserves the source (`mlab` or `custom`).
 
 In-memory Locate and ndt7 servers exercise discovery, the WebSocket protocol,
 directional accounting, fallback, errors and cancellation. Synthetic checks
-exercise the status thresholds. Controlled-link comparisons with M-Lab's
-`ndt-server` and reference client, and measurements on real paths, are pending.
+exercise the status thresholds.
+
+Between Linux network namespaces, against M-Lab's `ndt-server` v0.26.1 with a
+100 Mbit/s downlink, a 20 Mbit/s uplink and a 20 ms round trip, both directions
+came within 2.5% of M-Lab's reference client `ndt7-client` on the same path and
+above 90% of the shaped rate, `PASS`. With 1% random loss each way the download
+stayed within 2% of the reference client; the upload, sent by this host's TCP,
+varied from run to run by up to a quarter for both clients, so only its status
+was compared. A 64 KiB receive buffer at 50 ms put the server's
+`RWndLimited` at 28% of the transfer (0% on the clean path) and gave the
+receive-window inference. A TCP-terminating relay with 40 ms behind it gave the
+split-TCP inference (local handshake 0.13 ms, server minimum 40 ms); on the
+clean path the two were 22.3 and 22.2 ms. Another transfer from this host gave
+the other-traffic inference, and killing the server 3 s into the upload gave a
+cut-short lower bound for the upload with the download intact. Measurements on
+real paths are pending.
 
 ## Status rules
 
@@ -149,7 +164,7 @@ direction. An unavailable rate is omitted.
 | A direction yields a rate but fails or is interrupted before 5 s of transfer | `WARN` | That direction's goodput is a lower bound |
 | Download receive-window-limited time exceeds 20% of server TCP elapsed time | `WARN` | Download lower bound |
 | Download send-buffer-limited time exceeds 20% of server TCP elapsed time | `WARN` | Download lower bound |
-| One positive RTT is at least twice the other and the gap exceeds 10 ms | `WARN` | Note possible TCP termination along the path |
+| Of the shortest local handshake and the lowest server minimum RTT, one is at least twice the other and the gap exceeds 10 ms | `WARN` | Note possible TCP termination along the path |
 | Both directions yield a rate and no warning condition applies | `PASS` | CPU saturation alone adds a note |
 
 ## Method version changes

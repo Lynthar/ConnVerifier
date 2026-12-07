@@ -64,8 +64,11 @@ neither the node invite nor the Cloudflare token.
 
 The parser was checked against iperf 3.22 JSON captured on loopback in both
 directions, and against its connection-refused and server-busy output. A
-stand-in executable exercises argument passing, limits and interruption. A
-controlled-link comparison with the real client is pending.
+stand-in executable exercises argument passing, limits and interruption.
+Between Linux network namespaces, behind a 100 Mbit/s downlink and a 20 Mbit/s
+uplink, the reported rates came within 1% of a separate `iperf3 -J` run straight
+after (within 6% in one of two runs), and a server busy with another client gave
+the busy error.
 
 ## Status rules
 

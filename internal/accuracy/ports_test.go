@@ -31,25 +31,15 @@ const (
 )
 
 type portsLab struct {
-	t      *testing.T
-	invite string
-	stderr string
+	*lab
 }
 
-// newPortsLab builds the three namespaces and starts the node; redirect loads
-// the node's printed rules.
-func newPortsLab(t *testing.T, redirect bool) *portsLab {
+// newRoutedLab connects the client and node through a router with a veth pair on each side.
+func newRoutedLab(t *testing.T) *lab {
 	t.Helper()
 	for _, ns := range []string{pClientNS, pRouterNS, pNodeNS} {
-		exec.Command("ip", "netns", "del", ns).Run()
-		sh(t, "ip", "netns", "add", ns)
-		sh(t, "ip", "-n", ns, "link", "set", "lo", "up")
+		addNamespace(t, ns)
 	}
-	t.Cleanup(func() {
-		for _, ns := range []string{pClientNS, pRouterNS, pNodeNS} {
-			exec.Command("ip", "netns", "del", ns).Run()
-		}
-	})
 	sh(t, "ip", "link", "add", "cvp-c", "netns", pClientNS, "type", "veth", "peer", "name", "cvp-rc", "netns", pRouterNS)
 	sh(t, "ip", "link", "add", "cvp-n", "netns", pNodeNS, "type", "veth", "peer", "name", "cvp-rn", "netns", pRouterNS)
 	for _, x := range []struct{ ns, ifc, ip4, ip6 string }{
@@ -66,7 +56,13 @@ func newPortsLab(t *testing.T, redirect bool) *portsLab {
 	sh(t, "ip", "-n", pNodeNS, "route", "add", "default", "via", pRouter4n)
 	sh(t, "ip", "-n", pNodeNS, "-6", "route", "add", "default", "via", pRouter6n)
 	sh(t, "ip", "netns", "exec", pRouterNS, "sysctl", "-q", "-w", "net.ipv4.ip_forward=1", "net.ipv6.conf.all.forwarding=1")
-	l := &portsLab{t: t}
+	return &lab{t: t, client: pClientNS}
+}
+
+// newPortsLab starts the node on the routed path; redirect loads its printed rules.
+func newPortsLab(t *testing.T, redirect bool) *portsLab {
+	t.Helper()
+	l := &portsLab{newRoutedLab(t)}
 	l.nft(pRouterNS, `add table ip nat
 add chain ip nat post { type nat hook postrouting priority srcnat; }
 add rule ip nat post oifname "cvp-rn" masquerade

@@ -190,12 +190,20 @@ func statusRules() []rule {
 		}, result.Warn, "ndt7.warning.interrupted", ""},
 		{"receive window over twenty percent", func(o *observations) { o.pair.Download.LastMeasurement.TCPInfo.RWndLimited.Value++ }, result.Warn, "ndt7.inference.receive_window", "download"},
 		{"send buffer over twenty percent", func(o *observations) { o.pair.Download.LastMeasurement.TCPInfo.SndBufLimited.Value = 2_000_001 }, result.Warn, "ndt7.inference.send_buffer", "download"},
-		{"local handshake twice server minimum", func(o *observations) { o.pair.Download.ConnectRTT = 26 * time.Millisecond }, result.Warn, "ndt7.inference.split_tcp", ""},
-		{"server minimum twice local handshake", func(o *observations) { o.pair.Upload.LastMeasurement.TCPInfo.MinRTT.Value = 30_000 }, result.Warn, "ndt7.inference.split_tcp", ""},
+		{"local handshake twice server minimum", func(o *observations) {
+			o.pair.Download.ConnectRTT, o.pair.Upload.ConnectRTT = 26*time.Millisecond, 26*time.Millisecond
+		}, result.Warn, "ndt7.inference.split_tcp", ""},
+		{"one slow handshake", func(o *observations) { o.pair.Download.ConnectRTT = 50 * time.Millisecond }, result.Pass, "", ""},
+		{"server minimum twice local handshake", func(o *observations) {
+			o.pair.Download.LastMeasurement.TCPInfo.MinRTT.Value, o.pair.Upload.LastMeasurement.TCPInfo.MinRTT.Value = 30_000, 30_000
+		}, result.Warn, "ndt7.inference.split_tcp", ""},
 		{"RTT gap exactly ten ms", func(o *observations) {
-			o.pair.Upload.ConnectRTT, o.pair.Upload.LastMeasurement.TCPInfo.MinRTT.Value = 5*time.Millisecond, 15_000
+			o.pair.Download.ConnectRTT, o.pair.Upload.ConnectRTT = 5*time.Millisecond, 5*time.Millisecond
+			o.pair.Download.LastMeasurement.TCPInfo.MinRTT.Value, o.pair.Upload.LastMeasurement.TCPInfo.MinRTT.Value = 15_000, 15_000
 		}, result.Pass, "", ""},
-		{"RTT ratio below two", func(o *observations) { o.pair.Download.ConnectRTT = 26*time.Millisecond - 1 }, result.Pass, "", ""},
+		{"RTT ratio below two", func(o *observations) {
+			o.pair.Download.ConnectRTT, o.pair.Upload.ConnectRTT = 26*time.Millisecond-1, 26*time.Millisecond-1
+		}, result.Pass, "", ""},
 		{"CPU threshold", func(o *observations) { o.down.CPU = .9 }, result.Pass, "load.not_proven.host_cpu", ""},
 		{"normal short transfer", func(o *observations) { o.pair.Download.Last, o.down.Elapsed = 2*time.Second, 3*time.Second }, result.Pass, "", ""},
 		{"limits exactly met", func(o *observations) { o.pair.Download.End = EndDuration }, result.Pass, "", ""},

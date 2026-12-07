@@ -83,8 +83,11 @@ numeric measurements. The result omits the Authorization and client-IP headers.
 ## 9. Verification
 
 In-memory HTTPS servers exercised request sizes, timing, cancellation, error
-responses and missing or partial timing headers. Controlled-link tests and
-measurements against Cloudflare's service are pending.
+responses and missing or partial timing headers. Between Linux network
+namespaces, a stand-in for the four endpoints behind a 100 Mbit/s downlink and a
+20 Mbit/s uplink gave both directions above 90% of the shaped rate and an upload
+no higher than it, `PASS`; its 401 and 429 answers gave their errors.
+Measurements against Cloudflare's service are pending.
 
 ## Status rules
 

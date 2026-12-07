@@ -36,6 +36,13 @@ const (
 var bin string
 
 func TestMain(m *testing.M) {
+	if service := os.Getenv("CVACC_FAKE"); service != "" {
+		if err := serveFakeWeb(service, os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if os.Geteuid() != 0 {
 		fmt.Println("accuracy tests need root: sudo go test -tags accuracy ./internal/accuracy")
 		os.Exit(0)
@@ -61,36 +68,45 @@ func sh(t *testing.T, args ...string) {
 	}
 }
 
-// lab is two namespaces joined by a veth pair, with a node serving in one.
+// lab runs checks from the client namespace, with an optional node invite.
 // clientAs, when set, wraps the client inside its namespace (such as setpriv),
 // and stderr holds what the last check wrote there.
 type lab struct {
 	t        *testing.T
+	client   string
 	invite   string
 	clientAs []string
 	stderr   string
 }
 
-// newLab starts a node whose invite is created with inviteArgs.
-func newLab(t *testing.T, inviteArgs ...string) *lab {
+func addNamespace(t *testing.T, ns string) {
 	t.Helper()
-	exec.Command("ip", "netns", "del", nodeNS).Run()
-	exec.Command("ip", "netns", "del", clientNS).Run()
-	sh(t, "ip", "netns", "add", nodeNS)
-	sh(t, "ip", "netns", "add", clientNS)
-	t.Cleanup(func() {
-		exec.Command("ip", "netns", "del", nodeNS).Run()
-		exec.Command("ip", "netns", "del", clientNS).Run()
-	})
+	exec.Command("ip", "netns", "del", ns).Run()
+	sh(t, "ip", "netns", "add", ns)
+	t.Cleanup(func() { exec.Command("ip", "netns", "del", ns).Run() })
+	sh(t, "ip", "-n", ns, "link", "set", "lo", "up")
+}
+
+// newVethLab joins the client and node namespaces without starting a service.
+func newVethLab(t *testing.T) *lab {
+	t.Helper()
+	addNamespace(t, nodeNS)
+	addNamespace(t, clientNS)
 	sh(t, "ip", "link", "add", nodeIf, "netns", nodeNS, "type", "veth", "peer", "name", clientIf, "netns", clientNS)
 	for _, x := range []struct{ ns, ifc, ip string }{{nodeNS, nodeIf, nodeIP}, {clientNS, clientIf, clientIP}} {
 		sh(t, "ip", "-n", x.ns, "addr", "add", x.ip+"/24", "dev", x.ifc)
 		sh(t, "ip", "-n", x.ns, "link", "set", x.ifc, "up")
-		sh(t, "ip", "-n", x.ns, "link", "set", "lo", "up")
 		// Segmentation offload hands the qdisc 64 KB super-packets; shaping and
 		// the payload ceiling below assume packets of one MTU.
 		sh(t, "ip", "netns", "exec", x.ns, "ethtool", "-K", x.ifc, "tso", "off", "gso", "off")
 	}
+	return &lab{t: t, client: clientNS}
+}
+
+// newLab starts a node whose invite is created with inviteArgs.
+func newLab(t *testing.T, inviteArgs ...string) *lab {
+	t.Helper()
+	l := newVethLab(t)
 	state := filepath.Join(t.TempDir(), "node")
 	// Ten runs of both loads at the default session grant move up to 200 GB, past the
 	// default daily quota.
@@ -100,7 +116,7 @@ func newLab(t *testing.T, inviteArgs ...string) *lab {
 	if err != nil {
 		t.Fatalf("invite create: %v", err)
 	}
-	l := &lab{t: t, invite: strings.TrimSpace(string(out))}
+	l.invite = strings.TrimSpace(string(out))
 	serve := exec.Command("ip", "netns", "exec", nodeNS, bin, "serve", "-state-dir", state)
 	if err := serve.Start(); err != nil {
 		t.Fatal(err)
@@ -200,19 +216,36 @@ var nodeChecks = []string{baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICI
 // as a CPU-limited scope).
 func (l *lab) run(args []string, prefix ...string) (result.Run, int) {
 	l.t.Helper()
-	args = append(append(append(append(prefix, "ip", "netns", "exec", clientNS), l.clientAs...),
-		bin, "check", "-format", "json", "-yes", "-no-save", "-only", strings.Join(nodeChecks, ",")), args...)
+	args = append([]string{"-only", strings.Join(nodeChecks, ",")}, args...)
+	return l.startCheck(args, prefix...)()
+}
+
+// startCheck returns a wait function so a test can change the path during a transfer.
+func (l *lab) startCheck(args []string, prefix ...string) func() (result.Run, int) {
+	l.t.Helper()
+	command := append(prefix, "ip", "netns", "exec", l.client)
+	command = append(command, l.clientAs...)
+	command = append(command, bin, "check", "-format", "json", "-yes", "-no-save")
+	args = append(command, args...)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = append(os.Environ(), "CONNVERIFIER_NODE="+l.invite)
+	if l.invite == "" {
+		dir := l.t.TempDir()
+		cmd.Env = append(cmd.Env, "XDG_CONFIG_HOME="+dir, "XDG_STATE_HOME="+dir)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.Run()
-	l.stderr = stderr.String()
-	var run result.Run
-	if err := json.Unmarshal(stdout.Bytes(), &run); err != nil {
-		l.t.Fatalf("check output: %v\n%s\n%s", err, stdout.String(), stderr.String())
+	startProcess(l.t, cmd)
+	return func() (result.Run, int) {
+		l.t.Helper()
+		err := cmd.Wait()
+		l.stderr = stderr.String()
+		var run result.Run
+		if parseErr := json.Unmarshal(stdout.Bytes(), &run); parseErr != nil {
+			l.t.Fatalf("check: %v; reading result: %v\n%s\n%s", err, parseErr, stdout.String(), l.stderr)
+		}
+		return run, cmd.ProcessState.ExitCode()
 	}
-	return run, cmd.ProcessState.ExitCode()
 }
 
 // check runs l.run and returns the UDP and TCP results and the two loads,

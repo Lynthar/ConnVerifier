@@ -53,6 +53,7 @@ func evaluate(c *result.Check, p Pair, down, up traffic.HostWindow, cpuMax float
 	if shortest > 0 {
 		c.Metrics = append(c.Metrics, result.Millis("handshake.rtt.min", shortest, 0))
 	}
+	splitTCP(c, shortest, n)
 
 	switch {
 	case interrupted && !gotDown:
@@ -218,19 +219,37 @@ func recordDirection(c *result.Check, phase string, r Result, n *result.NDT7Dire
 			infer("send_buffer", true, nil, "server.sndbuf_limited")
 		}
 	}
-	if n != nil && n.MinRTTUS != nil && *n.MinRTTUS > 0 && r.ConnectRTT > 0 {
-		server := time.Duration(*n.MinRTTUS) * time.Microsecond
-		gap := max(server, r.ConnectRTT) - min(server, r.ConnectRTT)
-		if gap >= min(server, r.ConnectRTT) && gap > 10*time.Millisecond {
-			infer("split_tcp", false, nil, "handshake.rtt", "server.rtt.min")
-		}
-	}
 	if measured {
 		m := result.Mbps(pre+"goodput", float64(count)*8/span.Seconds())
 		m.AtLeast = lower
 		c.Metrics = append(c.Metrics, m)
 	}
 	return measured
+}
+
+// splitTCP notes a proxy that may terminate TCP on the way: the shortest local
+// handshake and the server's lowest minimum RTT at least a factor of two and over
+// 10 ms apart. Minimums, because one handshake can carry an ARP lookup or a lost SYN.
+func splitTCP(c *result.Check, local time.Duration, n result.NDT7Report) {
+	var server time.Duration
+	var basis []string
+	for _, d := range []struct {
+		phase string
+		n     *result.NDT7Direction
+	}{{"download", n.Download}, {"upload", n.Upload}} {
+		if d.n == nil || d.n.MinRTTUS == nil || *d.n.MinRTTUS <= 0 {
+			continue
+		}
+		if rtt := time.Duration(*d.n.MinRTTUS) * time.Microsecond; server == 0 || rtt < server {
+			server = rtt
+		}
+		basis = append(basis, d.phase+".server.rtt.min")
+	}
+	short, gap := min(local, server), max(local, server)-min(local, server)
+	if short > 0 && gap >= short && gap > 10*time.Millisecond {
+		c.Inferences = append(c.Inferences, result.Message{Key: "ndt7.inference.split_tcp", Basis: append([]string{"handshake.rtt.min"}, basis...),
+			Params: map[string]any{"local_ms": float64(local.Microseconds()) / 1000, "server_ms": float64(server.Microseconds()) / 1000}})
+	}
 }
 
 // Bytes and microseconds are counter units. Their total is not a sample count.
