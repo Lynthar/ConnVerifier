@@ -1,0 +1,153 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-golden",
+    "go": "go1.27.0",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "golden",
+  "started": "2026-01-01T00:00:00Z",
+  "ended": "2026-01-01T00:00:20.25Z",
+  "elapsed_ms": 20250,
+  "checks": [
+    {
+      "id": "cloudflare",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "node.example",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "city": "Example City",
+        "colo": "EXA",
+        "country": "ZZ",
+        "flows_down": 4,
+        "flows_up": 4,
+        "phase_time_ms": 10000,
+        "source_class": "cloudflare"
+      },
+      "elapsed_ms": 20250,
+      "metrics": [
+        {
+          "id": "download.bytes",
+          "unit": "B",
+          "value": 100000000
+        },
+        {
+          "id": "download.duration",
+          "unit": "ms",
+          "value": 8000
+        },
+        {
+          "id": "download.flows",
+          "unit": "count",
+          "value": 4
+        },
+        {
+          "id": "download.transfer.duration",
+          "unit": "ms",
+          "value": 10000
+        },
+        {
+          "id": "download.lag.ticks",
+          "unit": "count",
+          "value": 1000
+        },
+        {
+          "id": "download.lag.over_10ms",
+          "unit": "count",
+          "value": 50
+        },
+        {
+          "id": "download.other_traffic.share",
+          "unit": "%",
+          "value": 10
+        },
+        {
+          "id": "download.goodput",
+          "unit": "Mbit/s",
+          "value": 100
+        },
+        {
+          "id": "upload.bytes",
+          "unit": "B",
+          "value": 40000000
+        },
+        {
+          "id": "upload.duration",
+          "unit": "ms",
+          "value": 8000
+        },
+        {
+          "id": "upload.flows",
+          "unit": "count",
+          "value": 4
+        },
+        {
+          "id": "upload.transfer.duration",
+          "unit": "ms",
+          "value": 10000
+        },
+        {
+          "id": "upload.lag.ticks",
+          "unit": "count",
+          "value": 1000
+        },
+        {
+          "id": "upload.lag.over_10ms",
+          "unit": "count",
+          "value": 50
+        },
+        {
+          "id": "upload.other_traffic.share",
+          "unit": "%",
+          "value": 10
+        },
+        {
+          "id": "upload.goodput",
+          "unit": "Mbit/s",
+          "value": 40
+        },
+        {
+          "id": "handshake.rtt.min",
+          "unit": "ms",
+          "value": 15
+        },
+        {
+          "id": "server.rtt.min",
+          "unit": "ms",
+          "value": 16
+        },
+        {
+          "id": "server.retrans",
+          "unit": "%",
+          "value": 1,
+          "samples": 800
+        }
+      ],
+      "not_proven": [
+        {
+          "key": "webload.note.scope",
+          "params": {
+            "flows_down": 4,
+            "flows_up": 4,
+            "phase_time_ms": 10000
+          }
+        },
+        {
+          "key": "cloudflare.note.rtt"
+        },
+        {
+          "key": "cloudflare.note.location",
+          "params": {
+            "place": "Example City"
+          }
+        }
+      ]
+    }
+  ]
+}

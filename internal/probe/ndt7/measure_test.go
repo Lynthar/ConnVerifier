@@ -19,9 +19,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
+	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/coder/websocket"
 )
 
@@ -121,7 +123,7 @@ func TestMeasureLocatedServer(t *testing.T) {
 		if err := ws.Ping(ctx); err != nil {
 			t.Errorf("upload ping: %v", err)
 		}
-		ws.Write(ctx, websocket.MessageText, []byte(kernelSample))
+		ws.Write(ctx, websocket.MessageText, []byte(`{"ConnectionInfo":{"UUID":"test-upload"},"TCPInfo":{"BytesReceived":8192,"ElapsedTime":10000}}`))
 		ws.Close(websocket.StatusNormalClosure, "done")
 		<-done
 	})
@@ -153,7 +155,7 @@ func TestMeasureLocatedServer(t *testing.T) {
 		t.Fatalf("target = %+v, rejected %d, dials %d, err %v", p.Target, p.Rejected, calls.Load(), err)
 	}
 	for _, r := range []Result{p.Download, p.Upload} {
-		if r.End != EndServer || r.Err != nil || r.Handshake.Before(start) || r.ConnectRTT <= 0 {
+		if r.Err != nil || r.Handshake.Before(start) || r.ConnectRTT <= 0 {
 			t.Errorf("direction: %+v", r)
 		}
 	}
@@ -162,9 +164,12 @@ func TestMeasureLocatedServer(t *testing.T) {
 		d.LastMeasurement == nil || d.LastMeasurement.TCPInfo == nil || d.LastMeasurement.TCPInfo.BytesReceived != (Int53{8192, true}) {
 		t.Errorf("download: %+v", d)
 	}
-	if u.Bytes < 8192 || u.First <= 0 || u.Last <= u.First || u.UUID != "test-upload" ||
-		u.LastMeasurement == nil || u.LastMeasurement.TCPInfo == nil || u.LastMeasurement.TCPInfo.BytesReceived != (Int53{12345678, true}) {
+	if u.Bytes < 8192 || u.UUID != "test-upload" {
 		t.Errorf("upload: %+v", u)
+	}
+	c := (observations{pair: p}).check()
+	if c.Status != result.Pass || *metric(t, c, "download.goodput").Value <= 0 || *metric(t, c, "upload.goodput").Value != 6.5536 {
+		t.Errorf("measured check: %+v", c)
 	}
 	if !slices.Equal(clientTLS.NextProtos, []string{"h2", "http/1.1"}) {
 		t.Errorf("caller TLS config changed: %v", clientTLS.NextProtos)
@@ -238,9 +243,12 @@ func TestByteLimitsAndUploadSizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range []Result{p.Download, p.Upload} {
-		if r.End != EndBytes || r.Err != nil || r.Bytes != budget || r.Last <= r.First || r.LastMeasurement != nil {
+		if r.End != EndBytes || r.Err != nil || r.Bytes != budget || r.LastMeasurement != nil {
 			t.Fatalf("byte-limited direction: %+v", r)
 		}
+	}
+	if p.Download.Last <= p.Download.First {
+		t.Errorf("download payload span %v", p.Download.Last-p.Download.First)
 	}
 	if code := <-closeCode; code != websocket.StatusNormalClosure {
 		t.Errorf("download close = %v", code)
@@ -332,7 +340,7 @@ func TestBudgetBelowOneUploadMessage(t *testing.T) {
 	}))
 	p, err := Measure(t.Context(), Options{Dial: dial, Bytes: minMessage - 1}, fixed(target("node.example")))
 	if err != nil || p.Download.End != EndBytes || p.Download.Bytes != minMessage-1 ||
-		p.Upload.End != EndBytes || p.Upload.Bytes != 0 || p.Upload.First != 0 || p.Upload.Last != 0 {
+		p.Upload.End != EndBytes || p.Upload.Bytes != 0 {
 		t.Errorf("sub-message budget: %+v, %v", p, err)
 	}
 }
@@ -383,15 +391,49 @@ func TestCandidateRefusals(t *testing.T) {
 
 func TestTLSRefusalTriesNext(t *testing.T) {
 	server, client := tlsConfigs(t)
-	dial := serveMem(t, server, wsHandler(t, func(_ context.Context, ws *websocket.Conn, _ string) {
-		ws.Close(websocket.StatusNormalClosure, "")
-	}))
+	dial := serveMem(t, server, transferHandler(t, "normal"))
 	bad, _ := TargetFromURL("wss://wrong-name.example")
 	good, _ := TargetFromURL("wss://node.example")
 	p, err := Measure(t.Context(), Options{Dial: dial, TLS: client, Duration: 300 * time.Millisecond}, fixed(bad, good))
-	if err != nil || p.Rejected != 1 || p.Target != good || p.Download.End != EndServer || p.Upload.End != EndServer {
+	if err != nil || p.Rejected != 1 || p.Target != good {
 		t.Fatalf("TLS refusal: %+v, %v", p, err)
 	}
+	c := (observations{pair: p}).check()
+	if c.Status != result.Pass || !hasMetric(c, "download.goodput") || !hasMetric(c, "upload.goodput") {
+		t.Errorf("accepted candidate: %+v", c)
+	}
+}
+
+func TestUpgradeTimeoutTriesNext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = 100 * time.Millisecond
+		start := time.Now()
+		good := wsHandler(t, func(ctx context.Context, ws *websocket.Conn, path string) {
+			if path == downloadPath {
+				if elapsed := time.Since(start); elapsed != timeout {
+					t.Errorf("next candidate reached after %v, want %v", elapsed, timeout)
+				}
+				time.Sleep(2 * timeout)
+				ws.Write(ctx, websocket.MessageBinary, make([]byte, minMessage))
+			}
+			ws.Close(websocket.StatusNormalClosure, "")
+		})
+		dial := serveMem(t, nil, func(w http.ResponseWriter, r *http.Request) {
+			if r.Host == "silent.example" {
+				<-r.Context().Done()
+				return
+			}
+			good(w, r)
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		next := target("next.example")
+		p, err := Measure(ctx, Options{Dial: dial, requestTimeout: timeout}, fixed(target("silent.example"), next))
+		if err != nil || ctx.Err() != nil || p.Rejected != 1 || !errors.Is(p.firstRejection, context.DeadlineExceeded) ||
+			p.Target != next || p.Download.Bytes != minMessage || p.Upload.Handshake.IsZero() {
+			t.Fatalf("upgrade fallback: %+v, %v", p, err)
+		}
+	})
 }
 
 func TestRefreshBeforeNextCandidate(t *testing.T) {

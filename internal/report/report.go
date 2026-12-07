@@ -140,7 +140,7 @@ func writeCheck(b *strings.Builder, c result.Check, cat *i18n.Catalog) {
 
 	b.WriteString(cat.Text("section.metrics", nil) + "\n")
 	for _, m := range c.Metrics {
-		field("  ", metricLabel(cat, m.ID), metricText(cat, m))
+		field("  ", metricLabel(cat, c.ID, m.ID), metricText(cat, m))
 	}
 
 	messages := func(section string, msgs []result.Message) {
@@ -162,7 +162,10 @@ func writeCheck(b *strings.Builder, c result.Check, cat *i18n.Catalog) {
 
 // metricLabel names a metric. An ID scoped to a phase, such as "download.rpm", is
 // named by the scope and the unscoped metric, so each is translated once.
-func metricLabel(cat *i18n.Catalog, id string) string {
+func metricLabel(cat *i18n.Catalog, check, id string) string {
+	if key := "metric." + check + "." + id; cat.Has(key) {
+		return cat.Text(key, nil)
+	}
 	if scope, rest, ok := strings.Cut(id, "."); ok && !cat.Has("metric."+id) && cat.Has("scope."+scope) {
 		return cat.Text("line.scoped", map[string]any{"scope": cat.Text("scope."+scope, nil), "label": cat.Text("metric."+rest, nil)})
 	}

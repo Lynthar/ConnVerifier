@@ -46,7 +46,7 @@ func hasMessage(ms []result.Message, key string) bool {
 
 type observations struct {
 	pair        Pair
-	down, up    hostWindow
+	down, up    traffic.HostWindow
 	err         error
 	interrupted bool
 }
@@ -58,15 +58,15 @@ func goodRun() observations {
 		"ElapsedTime":10000000,"MinRTT":13000,"RTT":16000,"RTTVar":2000,"BytesSent":101000000,
 		"BytesRetrans":1000000,"BytesAcked":100000000,"BytesReceived":0,"RWndLimited":2000000,
 		"SndBufLimited":0,"BusyTime":9000000}}`))
-	up := Result{Handshake: epoch.Add(10 * time.Second), ConnectRTT: 15 * time.Millisecond, First: time.Second, Last: 9 * time.Second,
+	up := Result{Handshake: epoch.Add(10 * time.Second), ConnectRTT: 15 * time.Millisecond,
 		Bytes: 60_000_000, End: EndServer, UUID: "00000000-0000-4000-8000-000000000002"}
 	up.LastMeasurement = decodeMeasurement([]byte(`{"Origin":"server","TCPInfo":{
 		"BytesReceived":50000000,"ElapsedTime":9500000,"MinRTT":14000,"RTT":17000}}`))
 	return observations{
 		pair: Pair{Target: Target{Hostname: "node.example", City: "Example City", Country: "ZZ"}, Download: down, Upload: up},
-		down: hostWindow{elapsed: 10 * time.Second, ticks: 1000, late: 50, cpuOK: true, cpu: .05, trafficOK: true,
-			own: traffic.Bytes{Received: 100_000_000}, other: traffic.Bytes{Received: 10_000_000, Sent: 20_000_000}},
-		up: hostWindow{elapsed: 10 * time.Second, ticks: 1000, cpuOK: true, cpu: .05},
+		down: traffic.HostWindow{Elapsed: 10 * time.Second, Ticks: 1000, Late: 50, CPUOK: true, CPU: .05, TrafficOK: true,
+			Own: traffic.Bytes{Received: 100_000_000}, Other: traffic.Bytes{Received: 10_000_000, Sent: 20_000_000}},
+		up: traffic.HostWindow{Elapsed: 10 * time.Second, Ticks: 1000, CPUOK: true, CPU: .05},
 	}
 }
 
@@ -159,32 +159,32 @@ func statusRules() []rule {
 		{"only download measured", func(o *observations) { o.pair.Upload = failed }, result.Warn, "ndt7.inference.failed", ""},
 		{"only upload measured", func(o *observations) { o.pair.Download.Bytes = 0 }, result.Warn, "ndt7.inference.no_data", ""},
 		{"missing server upload count", func(o *observations) { o.pair.Upload.LastMeasurement = nil }, result.Warn, "ndt7.inference.no_server_count", ""},
-		{"lag over five percent", func(o *observations) { o.down.late++ }, result.Warn, "ndt7.inference.host_lag", "download"},
-		{"other download traffic over ten percent", func(o *observations) { o.down.other.Received++ }, result.Warn, "ndt7.inference.host_traffic", "download"},
+		{"lag over five percent", func(o *observations) { o.down.Late++ }, result.Warn, "ndt7.inference.host_lag", "download"},
+		{"other download traffic over ten percent", func(o *observations) { o.down.Other.Received++ }, result.Warn, "ndt7.inference.host_traffic", "download"},
 		{"other upload traffic over ten percent", func(o *observations) {
-			o.up.trafficOK, o.up.own.Sent, o.up.other.Sent = true, 100, 11
+			o.up.TrafficOK, o.up.Own.Sent, o.up.Other.Sent = true, 100, 11
 		}, result.Warn, "ndt7.inference.host_traffic", "upload"},
 		{"byte limit", func(o *observations) { o.pair.Upload.End = EndBytes }, result.Warn, "ndt7.inference.byte_limit", "upload"},
 		{"abnormal end under five seconds", func(o *observations) {
-			o.pair.Download.Last, o.down.elapsed = 2*time.Second, 5*time.Second-1
+			o.pair.Download.Last, o.down.Elapsed = 2*time.Second, 5*time.Second-1
 			o.pair.Download.End, o.pair.Download.Err = failed.End, failed.Err
 		}, result.Warn, "ndt7.inference.cut_short", "download"},
 		{"abnormal end at five seconds", func(o *observations) {
-			o.pair.Download.Last, o.down.elapsed = 2*time.Second, 5*time.Second
+			o.pair.Download.Last, o.down.Elapsed = 2*time.Second, 5*time.Second
 			o.pair.Download.End, o.pair.Download.Err = failed.End, failed.Err
 		}, result.Warn, "ndt7.inference.failed", ""},
 		{"interrupted download under five seconds", func(o *observations) {
-			o.pair.Download.Last, o.down.elapsed = 2*time.Second, 5*time.Second-1
+			o.pair.Download.Last, o.down.Elapsed = 2*time.Second, 5*time.Second-1
 			o.pair.Download.End, o.pair.Download.Err = canceled.End, canceled.Err
 			o.pair.Upload = canceled
 		}, result.Warn, "ndt7.inference.cut_short", "download"},
 		{"interrupted upload under five seconds", func(o *observations) {
-			o.up.elapsed = 5*time.Second - 1
+			o.up.Elapsed = 5*time.Second - 1
 			o.pair.Upload.LastMeasurement.TCPInfo.ElapsedTime.Value = 4_000_000
 			o.pair.Upload.End, o.pair.Upload.Err = canceled.End, canceled.Err
 		}, result.Warn, "ndt7.inference.cut_short", "upload"},
 		{"interrupted upload at five seconds", func(o *observations) {
-			o.up.elapsed = 5 * time.Second
+			o.up.Elapsed = 5 * time.Second
 			o.pair.Upload.LastMeasurement.TCPInfo.ElapsedTime.Value = 4_000_000
 			o.pair.Upload.End, o.pair.Upload.Err = canceled.End, canceled.Err
 		}, result.Warn, "ndt7.warning.interrupted", ""},
@@ -196,8 +196,8 @@ func statusRules() []rule {
 			o.pair.Upload.ConnectRTT, o.pair.Upload.LastMeasurement.TCPInfo.MinRTT.Value = 5*time.Millisecond, 15_000
 		}, result.Pass, "", ""},
 		{"RTT ratio below two", func(o *observations) { o.pair.Download.ConnectRTT = 26*time.Millisecond - 1 }, result.Pass, "", ""},
-		{"CPU threshold", func(o *observations) { o.down.cpu = .9 }, result.Pass, "load.not_proven.host_cpu", ""},
-		{"normal short transfer", func(o *observations) { o.pair.Download.Last, o.down.elapsed = 2*time.Second, 3*time.Second }, result.Pass, "", ""},
+		{"CPU threshold", func(o *observations) { o.down.CPU = .9 }, result.Pass, "load.not_proven.host_cpu", ""},
+		{"normal short transfer", func(o *observations) { o.pair.Download.Last, o.down.Elapsed = 2*time.Second, 3*time.Second }, result.Pass, "", ""},
 		{"limits exactly met", func(o *observations) { o.pair.Download.End = EndDuration }, result.Pass, "", ""},
 	}
 }

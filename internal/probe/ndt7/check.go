@@ -12,7 +12,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
-func evaluate(c *result.Check, p Pair, down, up hostWindow, cpuMax float64, err error, interrupted bool) {
+func evaluate(c *result.Check, p Pair, down, up traffic.HostWindow, cpuMax float64, err error, interrupted bool) {
 	scope := result.Message{Key: "ndt7.note.scope", Params: map[string]any{"duration_ms": c.Params["phase_time_ms"]}}
 	if place := cmp.Or(p.Target.City, p.Target.Country); place != "" {
 		scope.Key, scope.Params["place"] = "ndt7.note.scope_location", place
@@ -144,7 +144,7 @@ func (r Result) goodputInputs(upload bool, n *result.NDT7Direction) (int64, time
 	return *n.BytesReceived, time.Duration(*n.TCPElapsedUS) * time.Microsecond, true
 }
 
-func recordDirection(c *result.Check, phase string, r Result, n *result.NDT7Direction, h hostWindow, cpuMax float64) bool {
+func recordDirection(c *result.Check, phase string, r Result, n *result.NDT7Direction, h traffic.HostWindow, cpuMax float64) bool {
 	pre := phase + "."
 	up := phase == "upload"
 	count, span, measured := r.goodputInputs(up, n)
@@ -152,8 +152,8 @@ func recordDirection(c *result.Check, phase string, r Result, n *result.NDT7Dire
 		if !up || measured {
 			c.Metrics = append(c.Metrics, result.Bytes(pre+"bytes", uint64(count)), result.Millis(pre+"duration", span, 0))
 		}
-		c.Metrics = append(c.Metrics, result.Millis(pre+"transfer.duration", h.elapsed, 0),
-			result.Count(pre+"lag.ticks", h.ticks), result.Count(pre+"lag.over_10ms", h.late))
+		c.Metrics = append(c.Metrics, result.Millis(pre+"transfer.duration", h.Elapsed, 0),
+			result.Count(pre+"lag.ticks", h.Ticks), result.Count(pre+"lag.over_10ms", h.Late))
 	}
 	if r.ConnectRTT > 0 {
 		c.Metrics = append(c.Metrics, result.Millis(pre+"handshake.rtt", r.ConnectRTT, 0))
@@ -161,18 +161,14 @@ func recordDirection(c *result.Check, phase string, r Result, n *result.NDT7Dire
 	if n != nil {
 		serverMetrics(c, pre, n, up)
 	}
-	own, other := h.own.Received, h.other.Received
-	if up {
-		own, other = h.own.Sent, h.other.Sent
-	}
-	trafficKnown := h.trafficOK && own > 0
+	own, other, trafficKnown := h.Direction(up)
 	if trafficKnown {
 		c.Metrics = append(c.Metrics, counterShare(pre+"other_traffic.share", other, own))
 	} else if !r.Handshake.IsZero() {
 		c.NotProven = append(c.NotProven, result.Message{Key: "ndt7.note.traffic_unknown", Params: map[string]any{"phase": phase}})
 	}
-	if h.cpuOK && h.cpu >= cpuMax {
-		c.NotProven = append(c.NotProven, result.Message{Key: "load.not_proven.host_cpu", Params: map[string]any{"phase": phase, "percent": math.Round(100 * h.cpu)}})
+	if h.CPUOK && h.CPU >= cpuMax {
+		c.NotProven = append(c.NotProven, result.Message{Key: "load.not_proven.host_cpu", Params: map[string]any{"phase": phase, "percent": math.Round(100 * h.CPU)}})
 	}
 	if r.End == EndCanceled && !measured {
 		return false
@@ -191,7 +187,7 @@ func recordDirection(c *result.Check, phase string, r Result, n *result.NDT7Dire
 		lower = lower || bound
 	}
 	switch {
-	case (r.End == EndError || r.End == EndCanceled) && measured && h.elapsed < 5*time.Second:
+	case (r.End == EndError || r.End == EndCanceled) && measured && h.Elapsed < 5*time.Second:
 		infer("cut_short", true, map[string]any{"cause": diagnostic(r.Err)}, "transfer.duration")
 	case r.End == EndError:
 		infer("failed", false, map[string]any{"cause": diagnostic(r.Err)})
@@ -208,8 +204,8 @@ func recordDirection(c *result.Check, phase string, r Result, n *result.NDT7Dire
 		}
 		infer("byte_limit", true, nil, basis...)
 	}
-	if h.late > h.ticks/20 {
-		infer("host_lag", true, map[string]any{"count": h.late, "ticks": h.ticks}, "lag.over_10ms", "lag.ticks")
+	if h.Lagging() {
+		infer("host_lag", true, map[string]any{"count": h.Late, "ticks": h.Ticks}, "lag.over_10ms", "lag.ticks")
 	}
 	if trafficKnown && float64(other) > traffic.Limit*float64(own) {
 		infer("host_traffic", true, nil, "other_traffic.share")

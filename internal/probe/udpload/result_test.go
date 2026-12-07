@@ -42,7 +42,7 @@ func subs(mbps ...float64) []protocol.UDPSTPSubInterval {
 func good(upstream bool) side {
 	s := side{
 		upstream: upstream, p: udpstp.Defaults, rttMin: 12, congested: true, congestedAt: 1200 * time.Millisecond,
-		subs: subs(60, 99.1, 98.7, 99.3, 98.9, 99, 99.2, 98.8, 99.1, 99), lagTicks: 1050, dropsOK: !upstream,
+		subs: subs(60, 99.1, 98.7, 99.3, 98.9, 99, 99.2, 98.8, 99.1, 99), host: traffic.HostWindow{Ticks: 1050}, dropsOK: !upstream,
 	}
 	if upstream {
 		s.sender = udpstp.SenderStats{Offered: 131_000_000, Sent: 130_900_000}
@@ -153,12 +153,12 @@ func TestStatusRules(t *testing.T) {
 			status: result.Warn, inference: "udp_load.inference.receiver_limited.host", lower: "download"},
 		{name: "3 the node's host dropped what it received", down: good(false), up: change(true, func(s *side) { s.node.Dropped = 500 }),
 			status: result.Warn, inference: "udp_load.inference.receiver_limited.node", lower: "upload"},
-		{name: "3 this host's timer ran late", down: change(false, func(s *side) { s.lagOver = 80 }), up: good(true),
+		{name: "3 this host's timer ran late", down: change(false, func(s *side) { s.host.Late = 80 }), up: good(true),
 			status: result.Warn, inference: "udp_load.inference.host_limited", lower: "download"},
-		{name: "3 this host's processors were full", down: good(false), up: change(true, func(s *side) { s.cpu, s.cpuOK = 0.95, true }),
+		{name: "3 this host's processors were full", down: good(false), up: change(true, func(s *side) { s.host.CPU, s.host.CPUOK = 0.95, true }),
 			status: result.Warn, inference: "udp_load.inference.host_limited", lower: "upload"},
 		{name: "3 other traffic on this host", down: change(false, func(s *side) {
-			s.trafficOK, s.own, s.other = true, traffic.Bytes{Received: 1000}, traffic.Bytes{Received: 150}
+			s.host.TrafficOK, s.host.Own, s.host.Other = true, traffic.Bytes{Received: 1000}, traffic.Bytes{Received: 150}
 		}), up: good(true), status: result.Warn, inference: "udp_load.inference.host_traffic", lower: "download"},
 		{name: "3 the node's budget ran out", down: change(false, func(s *side) { s.node.Ended = protocol.UDPEndedBudget }), up: good(true),
 			status: result.Warn, inference: "udp_load.inference.budget", lower: "download"},
@@ -237,8 +237,8 @@ func TestCapacityAndHeld(t *testing.T) {
 func TestTextHasNoRawKeys(t *testing.T) {
 	all := func(s side) side {
 		s.congested = false
-		s.sender.Sent, s.lagOver, s.coerced, s.ended = s.sender.Offered/2, 500, true, endQuiet
-		s.trafficOK, s.own, s.other = true, traffic.Bytes{Received: 10, Sent: 10}, traffic.Bytes{Received: 9, Sent: 9}
+		s.sender.Sent, s.host.Late, s.coerced, s.ended = s.sender.Offered/2, 500, true, endQuiet
+		s.host.TrafficOK, s.host.Own, s.host.Other = true, traffic.Bytes{Received: 10, Sent: 10}, traffic.Bytes{Received: 9, Sent: 9}
 		s.recvBufOK, s.recvBuf, s.drops = true, 200_000, 9_000
 		if s.node != nil {
 			s.node.Dropped, s.node.Sent, s.node.Ended = 9_000, s.node.Offered/2, ""

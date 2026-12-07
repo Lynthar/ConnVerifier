@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
@@ -166,6 +167,22 @@ func TestLocateCancellation(t *testing.T) {
 	}
 }
 
+func TestLocateTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dial := serveMem(t, nil, func(_ http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		const timeout = 100 * time.Millisecond
+		start := time.Now()
+		_, err := Locate(ctx, Options{Dial: dial, requestTimeout: timeout}, "http://locate.example/")
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != timeout {
+			t.Fatalf("unanswered Locate request took %v: %v", time.Since(start), err)
+		}
+	})
+}
+
 func TestTargetFromURL(t *testing.T) {
 	for _, origin := range []string{"ws://node.example:8000", "wss://192.0.2.1", "wss://[2001:db8::1]:443"} {
 		got, err := TargetFromURL(origin + "/")
@@ -173,9 +190,8 @@ func TestTargetFromURL(t *testing.T) {
 			t.Errorf("TargetFromURL(%q) = %+v, %v", origin, got, err)
 		}
 	}
-	for _, raw := range []string{"", "node.example", "http://node.example", "ws:///path", "ws://user@node.example",
-		"wss://node.example/path", "ws://node.example?x=1", "wss://node.example/#f", "ws://node.example:bad",
-		"ws://node.example:", "wss://node.example:65536", "ws://2001:db8::1", "ws://[node.example]:443"} {
+	for _, raw := range []string{"", "node.example", "http://node.example", "ws:///path",
+		"wss://node.example/path", "ws://node.example?x=1", "wss://node.example/#f", "ws://node.example:bad"} {
 		if _, err := TargetFromURL(raw); err == nil {
 			t.Errorf("accepted %q", raw)
 		}

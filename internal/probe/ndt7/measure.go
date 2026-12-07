@@ -7,15 +7,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/Lynthar/ConnVerifier/internal/clock"
+	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/coder/websocket"
 )
 
@@ -35,7 +33,7 @@ const (
 	EndCanceled
 )
 
-// Result is one direction. First and Last are payload times relative to Handshake.
+// Result is one direction. First and Last are download-only payload times relative to Handshake.
 type Result struct {
 	Bytes           int64
 	First, Last     time.Duration
@@ -143,18 +141,9 @@ func direction(ctx context.Context, o Options, endpoint string, upload bool) Res
 	var raw net.Conn
 	var rtt atomic.Int64
 	client, closeClient := o.client(ctx, func(dialCtx context.Context, network, addr string) (net.Conn, error) {
-		start := clock.Now()
-		// Time the chosen address's connect attempt even when IPv4 and IPv6 race.
-		var starts sync.Map
-		dialCtx = httptrace.WithClientTrace(dialCtx, &httptrace.ClientTrace{
-			ConnectStart: func(_, addr string) { starts.Store(addr, clock.Now()) },
-		})
-		c, err := o.Dial(dialCtx, network, addr)
+		c, elapsed, err := netx.TimedDial(dialCtx, o.Dial, network, addr)
 		if err == nil {
-			if t, ok := starts.Load(c.RemoteAddr().String()); ok {
-				start = t.(time.Time)
-			}
-			rtt.Store(int64(clock.Since(start)))
+			rtt.Store(int64(elapsed))
 			raw = c
 		}
 		return c, err

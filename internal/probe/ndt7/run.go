@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
@@ -89,7 +88,7 @@ func Run(ctx context.Context, cfg Config, family, version string) (result.Check,
 		c.Params["source_class"], c.Path.Node = "custom", t.Hostname
 		find = func(context.Context) ([]Target, error) { return []Target{t}, nil }
 	}
-	var down, up hostWindow
+	var down, up traffic.HostWindow
 	o.OnTransfer = func(upload bool, remote net.Addr) func() {
 		h := &down
 		if upload {
@@ -99,7 +98,7 @@ func Run(ctx context.Context, cfg Config, family, version string) (result.Check,
 		if cfg.link != nil {
 			link = cfg.link(ctx, remote.String())
 		}
-		return h.start(cfg.lagPeriod, link, own)
+		return h.Start(cfg.lagPeriod, echo.DefaultSlipLimit, link, own)
 	}
 	p, err := Measure(ctx, o, find)
 	evaluate(&c, p, down, up, cfg.cpuMax, err, ctx.Err() != nil)
@@ -133,31 +132,6 @@ func (cfg Config) locate(ctx context.Context, o Options) ([]Target, error) {
 		return nil, locateError{err}
 	}
 	return targets, err
-}
-
-type hostWindow struct {
-	elapsed          time.Duration
-	ticks, late      uint64
-	cpu              float64
-	cpuOK, trafficOK bool
-	other, own       traffic.Bytes
-}
-
-func (h *hostWindow) start(period time.Duration, link traffic.Reader, own *traffic.Tally) func() {
-	before := traffic.Take(link, own)
-	cpu0, cpuOK := netenv.ProcessCPU()
-	lag := netenv.StartLag(period, echo.DefaultSlipLimit)
-	start := time.Now()
-	return func() {
-		h.elapsed = time.Since(start)
-		cpu1, ok := netenv.ProcessCPU()
-		after := traffic.Take(link, own)
-		h.ticks, h.late = lag.Stop()
-		if cpuOK && ok && h.elapsed > 0 {
-			h.cpu, h.cpuOK = (cpu1-cpu0).Seconds()/(h.elapsed.Seconds()*float64(runtime.GOMAXPROCS(0))), true
-		}
-		h.other, h.own, _, h.trafficOK = traffic.Window(before, after, 0)
-	}
 }
 
 func serverName(t Target) string {

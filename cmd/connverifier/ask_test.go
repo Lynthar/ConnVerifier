@@ -63,12 +63,12 @@ func TestMLabOfferAfterEmptyInvite(t *testing.T) {
 			if got := askMLab(in, &out, cat, notices); got != (answer == "y") {
 				t.Errorf("%s: M-Lab answer %q gave %v", lang, answer, got)
 			}
-			lines := strings.Split(out.String(), "\n")
-			if len(lines) != 3 || !strings.Contains(lines[0], "6500") || !strings.Contains(lines[0], "12000") || lines[2] != cat.Text("mlab.ask", nil) {
-				t.Fatalf("%s: traffic and disclosure must precede the question: %s", lang, out.String())
+			notice, after, asked := strings.Cut(out.String(), cat.Text("mlab.ask", nil))
+			if !asked || after != "" {
+				t.Fatalf("%s: the M-Lab question must come last: %s", lang, out.String())
 			}
-			for _, want := range []string{"3250", "6000", "CC0", "https://www.measurementlab.net/privacy/", "https://github.com/Lynthar/ConnVerifier/blob/main/PRIVACY.md"} {
-				if !strings.Contains(lines[1], want) {
+			for _, want := range []string{"6500", "12000", "3250", "6000", "CC0", "https://www.measurementlab.net/privacy/", "https://github.com/Lynthar/ConnVerifier/blob/main/PRIVACY.md"} {
+				if !strings.Contains(notice, want) {
 					t.Errorf("%s: M-Lab disclosure lacks %q", lang, want)
 				}
 			}

@@ -1,0 +1,152 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-golden",
+    "go": "go1.27.0",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "golden",
+  "started": "2026-01-01T00:00:00Z",
+  "ended": "2026-01-01T00:00:20.25Z",
+  "elapsed_ms": 20250,
+  "checks": [
+    {
+      "id": "librespeed",
+      "method_version": 1,
+      "status": "WARN",
+      "path": {
+        "node": "node.example",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "flows_down": 6,
+        "flows_up": 3,
+        "phase_time_ms": 10000,
+        "server_name": "Example Server",
+        "source_class": "librespeed_public",
+        "sponsor": "Example Sponsor"
+      },
+      "elapsed_ms": 20250,
+      "metrics": [
+        {
+          "id": "download.bytes",
+          "unit": "B",
+          "value": 150000000
+        },
+        {
+          "id": "download.duration",
+          "unit": "ms",
+          "value": 8000
+        },
+        {
+          "id": "download.flows",
+          "unit": "count",
+          "value": 6
+        },
+        {
+          "id": "download.transfer.duration",
+          "unit": "ms",
+          "value": 10000
+        },
+        {
+          "id": "download.lag.ticks",
+          "unit": "count",
+          "value": 1000
+        },
+        {
+          "id": "download.lag.over_10ms",
+          "unit": "count",
+          "value": 50
+        },
+        {
+          "id": "download.other_traffic.share",
+          "unit": "%",
+          "value": 10
+        },
+        {
+          "id": "download.goodput",
+          "unit": "Mbit/s",
+          "value": 150
+        },
+        {
+          "id": "upload.bytes",
+          "unit": "B",
+          "value": 20000000
+        },
+        {
+          "id": "upload.duration",
+          "unit": "ms",
+          "value": 8000
+        },
+        {
+          "id": "upload.flows",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "upload.transfer.duration",
+          "unit": "ms",
+          "value": 10000
+        },
+        {
+          "id": "upload.lag.ticks",
+          "unit": "count",
+          "value": 1000
+        },
+        {
+          "id": "upload.lag.over_10ms",
+          "unit": "count",
+          "value": 50
+        },
+        {
+          "id": "upload.other_traffic.share",
+          "unit": "%",
+          "value": 10
+        },
+        {
+          "id": "upload.goodput",
+          "unit": "Mbit/s",
+          "value": 20,
+          "at_least": true
+        },
+        {
+          "id": "handshake.rtt.min",
+          "unit": "ms",
+          "value": 15
+        }
+      ],
+      "inferences": [
+        {
+          "key": "webload.inference.flows",
+          "params": {
+            "opened": 2,
+            "phase": "upload",
+            "wanted": 3
+          },
+          "basis": [
+            "upload.flows"
+          ]
+        }
+      ],
+      "not_proven": [
+        {
+          "key": "webload.note.scope",
+          "params": {
+            "flows_down": 6,
+            "flows_up": 3,
+            "phase_time_ms": 10000
+          }
+        },
+        {
+          "key": "librespeed.note.server",
+          "params": {
+            "place": "Example Server"
+          }
+        }
+      ]
+    }
+  ]
+}

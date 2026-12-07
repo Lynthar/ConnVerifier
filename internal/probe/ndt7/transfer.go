@@ -48,21 +48,16 @@ func transfer(ctx context.Context, ws *websocket.Conn, raw net.Conn, o Options, 
 		stopSampling()
 	}
 	cause := context.Cause(running)
-	var closeErr error
 	if cause == durationLimit || cause == byteLimit {
 		// Canceling a WebSocket I/O context tears down TCP before Close can send its frame.
 		force := time.AfterFunc(closeWait, func() { raw.Close() })
-		closeErr = ws.Close(websocket.StatusNormalClosure, "")
+		ws.Close(websocket.StatusNormalClosure, "")
 		force.Stop()
 	}
 	raw.Close()
 	ws.CloseNow()
 	workers.Wait()
 
-	// A peer close already acknowledged by the reader can still be waiting for TLS shutdown.
-	if cause == durationLimit && errors.Is(closeErr, net.ErrClosed) && websocket.CloseStatus(readErr) != -1 {
-		cause = readErr
-	}
 	switch {
 	case ctx.Err() != nil:
 		r.End, r.Err = EndCanceled, ctx.Err()
@@ -183,13 +178,9 @@ func send(ctx, running context.Context, ws *websocket.Conn, r *Result, limit int
 			if running.Err() != nil {
 				return context.Cause(running)
 			}
-			want := min(len(data), chunkSize)
-			if r.Bytes == 0 {
-				want = 1 // Stamp the first successful payload write within the first message.
-			}
-			written, err := w.Write(data[:want])
+			written, err := w.Write(data[:min(len(data), chunkSize)])
 			if written > 0 && running.Err() == nil {
-				r.payload(written)
+				r.Bytes += int64(written)
 			}
 			if err != nil {
 				return err
@@ -202,7 +193,6 @@ func send(ctx, running context.Context, ws *websocket.Conn, r *Result, limit int
 		if running.Err() != nil {
 			return context.Cause(running)
 		}
-		r.Last = time.Since(r.Handshake)
 		if r.Bytes == limit {
 			return byteLimit
 		}

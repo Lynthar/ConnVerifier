@@ -19,9 +19,9 @@ var update = flag.Bool("update", false, "rewrite golden files")
 
 // goldenChecks reads the checks of a probe package's golden result: the names and
 // shapes that package really emits.
-func goldenChecks(t *testing.T, pkg string) []result.Check {
+func goldenChecks(t *testing.T, pkg string, fixture ...string) []result.Check {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "probe", pkg, "testdata", "run.json"))
+	data, err := os.ReadFile(filepath.Join("..", "probe", pkg, "testdata", filepath.Join(fixture...), "run.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +63,9 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	bare = append(bare, result.Check{ID: "ndt7", Status: result.Skip, Path: result.Path{Family: "ipv6", Protocol: "tcp"},
 		Warnings: []result.Message{{Key: "check.open_no_family", Params: map[string]any{"family": "ipv6"}}}})
 	noNode := envelope(bare)
+	for _, id := range []string{"cloudflare", "librespeed"} {
+		noNode.Checks = append(noNode.Checks, goldenChecks(t, "webload", id)...)
+	}
 	noNode.Interrupted = true
 
 	return map[string]result.Run{

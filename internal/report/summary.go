@@ -177,12 +177,14 @@ var placeholder = regexp.MustCompile(`\{[a-z0-9_.]+\}`)
 func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool, shared bool) string {
 	params := checkParams(cat, c)
 	name := checkName(cat, c.ID, params)
-	if c.ID == "ndt7" && params["source_class"] != nil && c.Path.Node != "" {
-		key := "summary.ndt7.server"
+	if params["source_class"] != nil && c.Path.Node != "" {
+		key := "summary." + c.ID + ".server"
 		city, _ := c.Params["city"].(string)
 		country, _ := c.Params["country"].(string)
-		if place := cmp.Or(city, country); !shared && place != "" {
-			key, params["place"] = "summary.ndt7.server_location", place
+		server, _ := c.Params["server_name"].(string)
+		colo, _ := c.Params["colo"].(string)
+		if place := cmp.Or(city, country, server, colo); !shared && place != "" {
+			key, params["place"] = key+"_location", place
 		}
 		name = cat.Text(key, params)
 	}

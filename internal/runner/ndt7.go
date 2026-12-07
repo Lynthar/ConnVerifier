@@ -132,10 +132,8 @@ func (p Plan) RunsMLab() bool { return p.cfg.ndt.ServerURL == "" && p.ndt7Runs()
 func (p Plan) OffersMLab() bool { return p.RunsMLab() && !p.cfg.Selected(ndt7.ID) }
 
 // DeclineMLab skips the offered checks while preserving reasons for unavailable families.
+// Call it only when OffersMLab is true.
 func (p *Plan) DeclineMLab() {
-	if !p.OffersMLab() {
-		return
-	}
 	for _, f := range p.families {
 		if _, skipped := p.ndt7Skips[f]; !skipped {
 			p.ndt7Skips[f] = result.Message{Key: "check.mlab_declined"}

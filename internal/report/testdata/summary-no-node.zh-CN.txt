@@ -14,6 +14,8 @@ ConnVerifier · 2026-01-02 03:04 · 用时 4 分 12 秒
   UDP 跑满：跳过
   ndt7 到 M-Lab 的服务器（Example City）（IPv4）：注意，下行 ≥ 100 Mbit/s、上行 42.1 Mbit/s，单连接；接收窗口限制了下行
   ndt7（IPv6）：跳过，没有跑：本机没有 IPv6 的出口路由。
+  到 Cloudflare 的服务器（Example City）（IPv4）：通过，下行 100 Mbit/s、上行 40 Mbit/s，每个方向 4 条连接
+  到公共 LibreSpeed 服务器（Example Server）（IPv4）：注意，下行 150 Mbit/s（6 条连接）、上行 ≥ 20 Mbit/s（3 条连接）；上行仅 2/3 条连接收到响应
 
 要知道的
   - 上面列出的带宽是到开放测速服务器测得的。要测到节点的时延和丢包，判断视频会议、游戏和下载用起来怎样，请再运行一次，粘贴节点的邀请串，或用 -node 给出。

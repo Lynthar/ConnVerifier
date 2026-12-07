@@ -1,0 +1,36 @@
+Cloudflare TCP goodput: pass (PASS)
+Node: node.example · IPv4 · TCP
+Method version: 1
+Elapsed: 20.2 s
+Parameters
+  Server city: Example City
+  Cloudflare data center: EXA
+  Server country: ZZ
+  Download connections requested: 4
+  Upload connections requested: 4
+  Longest time per phase: 10 s
+  Test server source: Cloudflare server
+Observed
+  Download · Traffic: 100 MB
+  Download · Time used for goodput: 8 s
+  Download · Connections that received a response: 4
+  Download · Time spent transferring: 10 s
+  Download · This host's 10 ms timer: wake-ups: 1000
+  Download · This host's 10 ms timer: wake-ups more than 10 ms late: 50
+  Download · Other traffic on this host, of this check's own in the direction loaded: 10%
+  Download · Goodput: 100 Mbit/s
+  Upload · Traffic: 40 MB
+  Upload · Time used for goodput: 8 s
+  Upload · Connections that received a response: 4
+  Upload · Time spent transferring: 10 s
+  Upload · This host's 10 ms timer: wake-ups: 1000
+  Upload · This host's 10 ms timer: wake-ups more than 10 ms late: 50
+  Upload · Other traffic on this host, of this check's own in the direction loaded: 10%
+  Upload · Goodput: 40 Mbit/s
+  Shortest local TCP handshake: 15 ms
+  Minimum RTT reported by the server: 16 ms
+  Retransmitted share of packets sent by the server: 1% (800 samples)
+Not proven
+  - The check requests 4 download connections and 4 upload connections. Each direction starts requests for up to 10 s. Outstanding uploads have another 5 s to finish.
+  - Cloudflare's RTT describes only the TCP connection that carried the request.
+  - Cloudflare reported the data center location as Example City.

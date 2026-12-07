@@ -2,6 +2,7 @@
 package ndt7
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -10,9 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -24,10 +23,11 @@ const Subprotocol = "net.measurementlab.ndt.v7"
 const LocateURL = "https://locate.measurementlab.net/v2/nearest/ndt/ndt7"
 
 const (
-	downloadPath  = "/ndt/v7/download"
-	uploadPath    = "/ndt/v7/upload"
-	maxCandidates = 4
-	maxJSON       = 64 << 10
+	downloadPath          = "/ndt/v7/download"
+	uploadPath            = "/ndt/v7/upload"
+	maxCandidates         = 4
+	maxJSON               = 64 << 10
+	defaultRequestTimeout = 10 * time.Second
 )
 
 // ErrNoCapacity is Locate's HTTP 204 response.
@@ -40,14 +40,15 @@ type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 // Options applies to both discovery and measurement. Dial is required.
 type Options struct {
 	Dial      DialFunc
-	TLS       *tls.Config   // nil uses the system roots.
-	UserAgent string        // Defaults to "connverifier".
+	TLS       *tls.Config // nil uses the system roots.
+	UserAgent string
 	Duration  time.Duration // Per direction. The default and maximum are 13 seconds.
 	Bytes     int64         // Per direction. The default and maximum are 3 GB.
 	// OnTransfer starts sampling after an upgrade and returns a function to stop
 	// sampling at the local transfer limit or when the transfer ends.
-	OnTransfer func(upload bool, remote net.Addr) func()
-	network    string // A check pins its HTTP connections to tcp4 or tcp6.
+	OnTransfer     func(upload bool, remote net.Addr) func()
+	network        string // A check pins its HTTP connections to tcp4 or tcp6.
+	requestTimeout time.Duration
 }
 
 func (o Options) limits() Options {
@@ -69,7 +70,7 @@ type Target struct {
 // TargetFromURL expands a ws or wss origin into the two test endpoints.
 func TargetFromURL(raw string) (Target, error) {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || !validHost(u) ||
+	if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Hostname() == "" ||
 		(u.EscapedPath() != "" && u.EscapedPath() != "/") || strings.ContainsAny(raw, "?#") {
 		return Target{}, errors.New("ndt7: expected a ws:// or wss:// origin")
 	}
@@ -80,33 +81,8 @@ func TargetFromURL(raw string) (Target, error) {
 	return t, nil
 }
 
-func validHost(u *url.URL) bool {
-	if u.User != nil || u.Hostname() == "" {
-		return false
-	}
-	if strings.HasPrefix(u.Host, "[") {
-		addr, err := netip.ParseAddr(u.Hostname())
-		if err != nil || !addr.Is6() {
-			return false
-		}
-	}
-	if !strings.Contains(u.Host, ":") || strings.HasSuffix(u.Host, "]") {
-		return true
-	}
-	_, port, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		return false
-	}
-	n, err := strconv.ParseUint(port, 10, 16)
-	return err == nil && n > 0
-}
-
 func (o Options) headers() http.Header {
-	ua := o.UserAgent
-	if ua == "" {
-		ua = "connverifier"
-	}
-	return http.Header{"User-Agent": {ua}}
+	return http.Header{"User-Agent": {o.UserAgent}}
 }
 
 func (o Options) client(ctx context.Context, dial DialFunc) (*http.Client, func()) {
@@ -131,7 +107,7 @@ func (o Options) client(ctx context.Context, dial DialFunc) (*http.Client, func(
 		TLSClientConfig:    cfg,
 		DisableCompression: true,
 	}
-	return &http.Client{Transport: tr}, func() {
+	return &http.Client{Transport: tr, Timeout: cmp.Or(o.requestTimeout, defaultRequestTimeout)}, func() {
 		cancel()
 		tr.CloseIdleConnections()
 	}
@@ -204,7 +180,7 @@ func Locate(ctx context.Context, o Options, endpoint string) ([]Target, error) {
 
 func locatedURL(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "wss" && validHost(u) && !strings.Contains(raw, "#")
+	return err == nil && u.Scheme == "wss" && u.Hostname() != ""
 }
 
 func requestError(ctx context.Context, err error) error {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/udpstp"
@@ -18,10 +19,7 @@ const (
 	sentShare    = 0.95  // of what the rates asked for, below which the sender fell behind
 	refusedShare = 0.01  // of the datagrams sent, above which the sender's own system held it back
 	dropShare    = 0.001 // of the datagrams received, above which the receiver's own drops count
-	otherShare   = 0.10  // other traffic on this host, of the test's own, above which it counts
 )
-
-func lagging(late, n uint64) bool { return late*20 > n }
 
 // evaluate turns the two directions into the check's metrics, inferences and
 // status. udpAnswers says the idle UDP check reached the node on this family.
@@ -35,7 +33,7 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 	var lagOver uint64
 	for _, s := range sides {
 		dir := s.name()
-		lagOver += s.lagOver
+		lagOver += s.host.Late
 		if s.retried {
 			c.Warnings = append(c.Warnings, result.Message{Key: "udp_load.note.retried", Params: map[string]any{"phase": dir}})
 		}
@@ -176,16 +174,11 @@ func direction(c *result.Check, cfg Config, s side, header int) (warned bool) {
 	case s.upstream && n != nil && n.DroppedKnown && n.Dropped > 0 && float64(n.Dropped) > dropShare*float64(datagrams):
 		infer("udp_load.inference.receiver_limited.node", map[string]any{"count": n.Dropped}, true, pre+"load.dropped")
 	}
-	if lagging(s.lagOver, s.lagTicks) || (s.cpuOK && s.cpu >= cfg.cpuMax) {
-		infer("udp_load.inference.host_limited", map[string]any{"count": s.lagOver, "ticks": s.lagTicks}, true, "lag.over_10ms")
+	if s.host.Lagging() || (s.host.CPUOK && s.host.CPU >= cfg.cpuMax) {
+		infer("udp_load.inference.host_limited", map[string]any{"count": s.host.Late, "ticks": s.host.Ticks}, true, "lag.over_10ms")
 	}
-	if own, other := s.own.Received, s.other.Received; s.trafficOK {
-		if s.upstream {
-			own, other = s.own.Sent, s.other.Sent
-		}
-		if own > 0 && float64(other) > otherShare*float64(own) {
-			infer("udp_load.inference.host_traffic", map[string]any{"percent": percent(other, own)}, true)
-		}
+	if own, other, ok := s.host.Direction(s.upstream); ok && float64(other) > traffic.Limit*float64(own) {
+		infer("udp_load.inference.host_traffic", map[string]any{"percent": percent(other, own)}, true)
 	}
 	switch n := s.node; {
 	case n != nil && n.Ended == protocol.UDPEndedBudget:

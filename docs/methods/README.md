@@ -15,6 +15,8 @@ document below with that id is the one that version follows.
 | `quic-load` | 6 | [quic-load.md](quic-load.md) |
 | `udp-load` | 1 | [udp-load.md](udp-load.md) |
 | `ndt7` | 1 | [ndt7.md](ndt7.md) |
+| `cloudflare` | 1 | [cloudflare.md](cloudflare.md) |
+| `librespeed` | 1 | [librespeed.md](librespeed.md) |
 | `tcp-ports` | 3 | [tcp-ports.md](tcp-ports.md) |
 | `udp-ports` | 3 | [udp-ports.md](udp-ports.md) |
 | the `uses` of a run | 1 | [uses.md](uses.md) |

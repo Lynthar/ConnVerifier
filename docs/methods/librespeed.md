@@ -1,0 +1,97 @@
+# `librespeed` — TCP goodput to a LibreSpeed server
+
+Method version **1**.
+
+## 1. Question
+
+How much HTTP payload reaches this host over six download connections, and the
+selected LibreSpeed server over three upload connections, on one address family?
+
+## 2. Out of scope
+
+The measurement covers this server and route. It does not locate a bottleneck
+or characterize latency under load.
+
+## 3. Procedure
+
+Read the [public server list](https://librespeed.org/backend-servers/servers.php)
+as a JSON array of up to 64 KiB. Resolve each candidate on the requested family.
+Send three consecutive GET requests to its ping endpoint with a 2 s deadline
+each. Time each request until its response headers arrive. Select the server
+with the shortest successful round trip. Resolve the listed paths relative to
+the server's backend directory.
+
+A custom HTTP or HTTPS backend bypasses the list. Probe `garbage.php?ckSize=4`
+and close the response after its headers. HTTP 404 selects a second probe at
+`garbage?ckSize=4` and the corresponding `empty` upload endpoint.
+
+Use separate HTTP/1.1 connections on the requested family. Six connections
+repeatedly GET the download endpoint with `ckSize=100` for 10 s, then cancel
+outstanding downloads. Three connections POST random binary bodies to the
+upload endpoint. Each starts at 1 MB and doubles its next request after a
+completion in less than 0.5 s, up to 20 MB. Start requests for 10 s and allow
+outstanding uploads to finish until 15 s from the start of the upload phase.
+
+## 4. Definitions
+
+Download goodput divides all response-body bytes read by the span from first
+to last payload across the flows. Upload goodput divides completed request-body
+bytes by the span from the first upload request sent to the last completion.
+Count the body only after a full write and a 2xx response. A flow counts as
+opened once it receives response headers.
+
+## 5. Validity
+
+Sample the host timer, process CPU and interface counters per direction.
+Subtract the check's own TCP traffic from the interface total in the loaded
+direction. Unavailable counters or zero own traffic leave the comparison
+unknown. CPU use within half a core of all available cores adds a note.
+
+## 6. Influences
+
+TCP startup, the server's capacity and its upload-size limit can influence
+the average. A short ping selects for response time and says little about the
+capacity of the selected server.
+
+## 7. Statistics
+
+Report a whole-transfer average in decimal Mbit/s without an overhead correction.
+Each direction carries its own lower bound where applicable. The shortest local
+TCP handshake is reported separately.
+
+## 8. Data
+
+Public servers are run by volunteers. Each contacted server sees the source IP
+and its logging practices are unknown. The client uses the list, ping and load
+endpoints. It sends no telemetry and makes no client-IP lookup. The local result
+can name the server and sponsor. Sharing removes both names and the hostname,
+and preserves whether the source was public or custom.
+
+## 9. Verification
+
+In-memory HTTP and HTTPS backends exercised selection, directory resolution,
+the PHP and Go endpoints, upload completion, deadlines and failures.
+Controlled-link tests and measurements against live servers are pending.
+
+## Status rules
+
+| Condition | Status | Effect |
+|---|---|---|
+| Interrupted before download goodput is available, including during discovery | `INVALID` | Report interruption |
+| Interrupted after download goodput is available | `WARN` | Keep measured rates |
+| The list request fails, exceeds 64 KiB or supplies invalid JSON | `ERROR` | Identify the discovery error |
+| No listed candidate answers on this family, or the custom backend probe fails | `ERROR` | Report the failed selection or probe |
+| Neither direction yields a rate | `ERROR` | Give the first transfer failure when available |
+| A request fails, or only one direction yields a rate | `WARN` | Keep available rates. An upload HTTP 413 identifies the server's body-size limit |
+| No upload completes | `WARN` if download yielded a rate | Omit upload goodput |
+| A measured direction fails or is interrupted before 5 s | `WARN` | Lower bound for that direction |
+| Fewer than six download flows or three upload flows receive a response | `WARN` | Lower bound for the affected direction if measured |
+| Over 5% of host timer wake-ups are more than 10 ms late | `WARN` | Lower bound for that direction |
+| Other host traffic exceeds 10% of the check's own in the loaded direction | `WARN` | Lower bound for that direction |
+| Both rates are available and no warning condition applies | `PASS` | Report both rates |
+
+## Method version changes
+
+| Version | Change |
+|---|---|
+| 1 | First version. |

@@ -41,14 +41,16 @@ Run after the node checks, IPv4 before IPv6 unless `-family` selects one.
 Wait for the previous load to drain before starting the next family.
 
 For an M-Lab test, request the nearest ndt7 servers from Locate v2 just before
-testing a family. Follow redirects. If the TCP dial fails, ask once more over
+testing a family. Allow 10 s per Locate request, including redirects and reading
+the response body. If the TCP dial fails, ask once more over
 either family. Try up to four candidates in order, using their signed download
 and upload URLs. Locate tokens last 60 s. Refresh the list before trying another
 candidate if the list is over 55 s old. A custom `ws://` or `wss://` origin
 supplies both endpoints directly.
 
 Every test connection uses the requested family. Upgrade an HTTP/1.1 connection
-to WebSocket with the ndt7 subprotocol `net.measurementlab.ndt.v7`. After the
+to WebSocket with the ndt7 subprotocol `net.measurementlab.ndt.v7`. Each
+upgrade has a 10 s deadline covering TCP, TLS and the HTTP response. After the
 first successful upgrade, receive binary payload, then open one upload connection
 to the same server. The upload sends random payload starting at 8 KiB per message
 and grows the message size as data is sent, up to 16 MiB. Each transfer ends on

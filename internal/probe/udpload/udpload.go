@@ -346,12 +346,7 @@ type side struct {
 	recvBufOK   bool
 	drops       uint64 // datagrams this host dropped for full buffers during a downstream test
 	dropsOK     bool
-	lagTicks    uint64
-	lagOver     uint64
-	cpu         float64
-	cpuOK       bool
-	other, own  traffic.Bytes
-	trafficOK   bool
+	host        traffic.HostWindow
 	node        *protocol.UDPTest
 }
 
@@ -479,31 +474,21 @@ func (r *run) attempt(ctx context.Context, upstream bool) (s side) {
 	s.p = got
 
 	conn = r.own.UDP(conn)
-	lag := netenv.StartLag(lagPeriod, r.cfg.slipLimit)
-	cpu0, cpuOK := netenv.ProcessCPU()
 	drops0, dropsOK := r.cfg.drops()
 	sendErrs0, sendOK := r.cfg.sendErrs()
-	before := traffic.Take(r.link, r.own)
-	began := time.Now()
+	stop := s.host.Start(lagPeriod, r.cfg.slipLimit, r.link, r.own)
 	if upstream {
 		r.up(ctx, conn, keys, act.Rate, &s)
 	} else {
 		r.down(ctx, conn, keys, &s)
 	}
-	after := traffic.Take(r.link, r.own)
-	s.other, s.own, _, s.trafficOK = traffic.Window(before, after, 0)
+	stop()
 	if drops1, ok := r.cfg.drops(); ok && dropsOK && drops1 >= drops0 && !upstream {
 		s.drops, s.dropsOK = drops1-drops0, true
 	}
 	if n, ok := r.cfg.sendErrs(); ok && sendOK && n >= sendErrs0 && upstream {
 		s.sender.Refused = max(s.sender.Refused, n-sendErrs0) // a refusal the sender saw is in the count too
 	}
-	if cpu1, ok := netenv.ProcessCPU(); ok && cpuOK {
-		if wall := time.Since(began).Seconds() * float64(runtime.GOMAXPROCS(0)); wall > 0 {
-			s.cpu, s.cpuOK = (cpu1-cpu0).Seconds()/wall, true
-		}
-	}
-	s.lagTicks, s.lagOver = lag.Stop()
 	return s
 }
 
