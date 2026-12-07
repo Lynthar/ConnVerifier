@@ -44,6 +44,7 @@ func wsHandler(t *testing.T, test func(context.Context, *websocket.Conn, string)
 			return
 		}
 		defer ws.CloseNow()
+		ws.SetReadLimit(maxMessage) // the most ndt7 allows, as a real server takes; the library's default is 32 KiB
 		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 		defer cancel()
 		test(ctx, ws, r.URL.Path)
@@ -278,7 +279,6 @@ func TestUploadSizeCeiling(t *testing.T) {
 func TestDurationSendsNormalClose(t *testing.T) {
 	codes := make(chan websocket.StatusCode, 2)
 	dial := serveMem(t, nil, wsHandler(t, func(ctx context.Context, ws *websocket.Conn, path string) {
-		ws.SetReadLimit(maxMessage)
 		codes <- websocket.CloseStatus(drain(ctx, ws))
 	}))
 	const duration = 100 * time.Millisecond
