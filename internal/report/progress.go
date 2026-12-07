@@ -28,11 +28,10 @@ type Progress struct {
 	cat  *i18n.Catalog
 	live bool
 
-	prefix    string
-	family    string
-	remaining []string
-	line      string
-	rates     map[string]checkRates
+	prefix string
+	begin  progress.Event // checks of the current step that have yet to end
+	line   string
+	rates  map[string]checkRates
 }
 
 type timedRate struct {
@@ -93,74 +92,107 @@ func (p *Progress) render(e progress.Event) {
 	switch e.Kind {
 	case progress.Begin:
 		clear(p.rates)
-		p.prefix = p.cat.Text("progress.step", map[string]any{"step": e.Step, "steps": e.Steps})
-		text := p.beginText(e.Family, e.Checks)
+		text := ProgressText(p.cat, e)
 		if !p.live {
 			fmt.Fprintln(p.w, text)
 			return
 		}
-		p.family, p.remaining = e.Family, slices.Clone(e.Checks)
+		p.prefix = stepPrefix(p.cat, e)
+		p.begin = e
+		p.begin.Checks = slices.Clone(e.Checks)
 		p.redraw(text)
 	case progress.End:
 		delete(p.rates, e.Check)
 		p.clear()
-		fmt.Fprintln(p.w, p.cat.Text("progress.end", map[string]any{
-			"check": p.names(e.Family, e.Check), "status": p.cat.Text("status."+string(e.Status), nil),
-		}))
-		if i := slices.Index(p.remaining, e.Check); i >= 0 {
-			p.remaining = slices.Delete(p.remaining, i, i+1)
+		fmt.Fprintln(p.w, ProgressText(p.cat, e))
+		if i := slices.Index(p.begin.Checks, e.Check); i >= 0 {
+			p.begin.Checks = slices.Delete(p.begin.Checks, i, i+1)
 		}
-		if len(p.remaining) > 0 {
-			p.redraw(p.beginText(p.family, p.remaining))
+		if len(p.begin.Checks) > 0 {
+			p.redraw(ProgressText(p.cat, p.begin))
 		}
 	case progress.Rate:
 		p.redraw(p.rateLine(e))
+	case progress.Hold, progress.Scan:
+		p.redraw(p.prefix + ProgressText(p.cat, e))
+	}
+}
+
+// ProgressText renders a Begin, End, Hold or Scan event in the reader's language.
+func ProgressText(cat *i18n.Catalog, e progress.Event) string {
+	switch e.Kind {
+	case progress.Begin:
+		return stepPrefix(cat, e) + cat.Text("progress.begin", map[string]any{"checks": progressNames(cat, e.Family, e.Checks...)})
+	case progress.End:
+		return cat.Text("progress.end", map[string]any{
+			"check": progressNames(cat, e.Family, e.Check), "status": cat.Text("status."+string(e.Status), nil),
+		})
 	case progress.Hold:
-		p.redraw(p.prefix + p.cat.Text("progress.hold", map[string]any{
-			"check": p.names(e.Family, e.Check), "target": e.Target, "active": e.Active, "drops": e.Drops,
-		}))
+		return cat.Text("progress.hold", map[string]any{
+			"check": progressNames(cat, e.Family, e.Check), "target": e.Target, "active": e.Active, "drops": e.Drops,
+		})
 	case progress.Scan:
 		paused := ""
 		if e.Paused {
-			paused = p.cat.Text("progress.scan.paused", nil)
+			paused = cat.Text("progress.scan.paused", nil)
 		}
-		p.redraw(p.prefix + p.cat.Text("progress.scan", map[string]any{
-			"check": p.names(e.Family, e.Check), "pass": e.Pass, "done": e.Done,
+		return cat.Text("progress.scan", map[string]any{
+			"check": progressNames(cat, e.Family, e.Check), "pass": e.Pass, "done": e.Done,
 			"total": e.Total, "reached": e.Reached, "paused": paused,
-		}))
+		})
 	}
+	return ""
+}
+
+// ProgressName names the checks of a Begin event, or the check of any other, with
+// its family.
+func ProgressName(cat *i18n.Catalog, e progress.Event) string {
+	if e.Kind == progress.Begin {
+		return progressNames(cat, e.Family, e.Checks...)
+	}
+	return progressNames(cat, e.Family, e.Check)
+}
+
+func rateParts(cat *i18n.Catalog, e progress.Event) (check, direction, number string) {
+	return progressNames(cat, e.Family, e.Check), cat.Text("summary.dir."+e.Direction, nil), sig3(*result.Mbps("", e.BitsPerSecond).Value)
+}
+
+// ProgressRate renders a Rate event as a check and direction label and a value with its unit.
+func ProgressRate(cat *i18n.Catalog, e progress.Event) (label, value string) {
+	check, dir, n := rateParts(cat, e)
+	return cat.Text("progress.rate.label", map[string]any{"check": check, "dir": dir}), n + " " + result.UnitMbps
 }
 
 func (p *Progress) rateLine(e progress.Event) string {
 	r := p.rates[e.Check]
-	latest := timedRate{value: sig3(*result.Mbps("", e.BitsPerSecond).Value), at: time.Now()}
+	check, dir, n := rateParts(p.cat, e)
+	latest := timedRate{value: n, at: time.Now()}
 	if e.Direction == "download" {
 		r.down = latest
 	} else {
 		r.up = latest
 	}
 	p.rates[e.Check] = r
-	check := p.names(e.Family, e.Check)
 	if latest.at.Sub(r.down.at) <= 2*time.Second && latest.at.Sub(r.up.at) <= 2*time.Second {
 		return p.prefix + p.cat.Text("progress.rate.both", map[string]any{
 			"check": check, "down": r.down.value, "up": r.up.value,
 		})
 	}
 	return p.prefix + p.cat.Text("progress.rate", map[string]any{
-		"check": check, "dir": p.cat.Text("summary.dir."+e.Direction, nil), "rate": latest.value,
+		"check": check, "dir": dir, "rate": latest.value,
 	})
 }
 
-func (p *Progress) beginText(family string, ids []string) string {
-	return p.prefix + p.cat.Text("progress.begin", map[string]any{"checks": p.names(family, ids...)})
+func stepPrefix(cat *i18n.Catalog, e progress.Event) string {
+	return cat.Text("progress.step", map[string]any{"step": e.Step, "steps": e.Steps})
 }
 
-func (p *Progress) names(family string, ids ...string) string {
+func progressNames(cat *i18n.Catalog, family string, ids ...string) string {
 	names := make([]string, len(ids))
 	for i, id := range ids {
-		names[i] = checkName(p.cat, id, nil)
+		names[i] = checkName(cat, id, nil)
 	}
-	return nameWithFamily(p.cat, strings.Join(names, p.cat.Text("progress.join", nil)), family)
+	return nameWithFamily(cat, strings.Join(names, cat.Text("progress.join", nil)), family)
 }
 
 // Write queues log output in order with the events; it appears above any live

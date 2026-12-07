@@ -18,6 +18,31 @@ import (
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
+func TestListLine(t *testing.T) {
+	r := result.Run{
+		Started: time.Date(2026, 1, 2, 3, 4, 5, 0, zone),
+		Checks:  []result.Check{{Status: result.Skip}, {Status: result.Pass}, {Status: result.Pass}},
+	}
+	for _, tc := range []struct{ lang, counts, node string }{
+		{"en", "pass: 2, skipped: 1", "node Example"},
+		{"zh-CN", "通过 2，跳过 1", "节点 Example"},
+	} {
+		cat, err := i18n.Load(tc.lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const prefix = "file.json · 2026-01-02 03:04 · "
+		r.Checks[1].Node = nil
+		if got := ListLine(cat, "file.json", r); got != prefix+tc.counts {
+			t.Fatalf("%s without node: %s", tc.lang, got)
+		}
+		r.Checks[1].Node = &result.NodeReport{Label: "Example"}
+		if got := ListLine(cat, "file.json", r); got != prefix+tc.node+" · "+tc.counts {
+			t.Fatalf("%s with node: %s", tc.lang, got)
+		}
+	}
+}
+
 // goldenChecks reads the checks of a probe package's golden result: the names and
 // shapes that package really emits.
 func goldenChecks(t *testing.T, pkg string, fixture ...string) []result.Check {

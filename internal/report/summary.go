@@ -409,25 +409,31 @@ func summaryNotes(cat *i18n.Catalog, r result.Run) []string {
 // ListLine is a saved result in one line: its file, when the run started, its
 // node, and how many checks ended in each status.
 func ListLine(cat *i18n.Catalog, file string, r result.Run) string {
-	var counts []string
-	for _, st := range []result.Status{result.Pass, result.Warn, result.Fail, result.Invalid, result.Error, result.Unsupported, result.Skip} {
-		n := 0
-		for _, c := range r.Checks {
-			if c.Status == st {
-				n++
-			}
-		}
-		if n > 0 {
-			counts = append(counts, cat.Text("report.list.status", map[string]any{"status": cat.Text("status."+string(st), nil), "count": n}))
-		}
+	v := NewListView(r, cat)
+	counts := make([]string, len(v.Counts))
+	for i, count := range v.Counts {
+		counts[i] = count.Text
 	}
-	p := map[string]any{
-		"file": file, "time": r.Started.In(zone).Format("2006-01-02 15:04"),
-		"statuses": strings.Join(counts, cat.Text("summary.join", nil)),
-	}
-	if label := nodeLabel(r.Checks, ""); label != "" {
-		p["node"] = label
+	p := map[string]any{"file": file, "time": v.Time, "statuses": strings.Join(counts, cat.Text("summary.join", nil))}
+	if v.Node != "" {
+		p["node"] = v.Node
 		return cat.Text("report.list.line.node", p)
 	}
 	return cat.Text("report.list.line", p)
+}
+
+// NewListView gives the start time, node label and nonzero check counts in display order.
+func NewListView(r result.Run, cat *i18n.Catalog) ListView {
+	v := ListView{Time: r.Started.In(zone).Format("2006-01-02 15:04"), Node: nodeLabel(r.Checks, ""), Counts: []StatusCount{}}
+	counts := make(map[result.Status]int)
+	for _, c := range r.Checks {
+		counts[c.Status]++
+	}
+	for _, st := range []result.Status{result.Pass, result.Warn, result.Fail, result.Invalid, result.Error, result.Unsupported, result.Skip} {
+		if n := counts[st]; n > 0 {
+			text := cat.Text("report.list.status", map[string]any{"status": cat.Text("status."+string(st), nil), "count": n})
+			v.Counts = append(v.Counts, StatusCount{Status: st, Text: text})
+		}
+	}
+	return v
 }

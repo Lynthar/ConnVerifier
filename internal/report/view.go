@@ -2,6 +2,18 @@ package report
 
 import "github.com/Lynthar/ConnVerifier/internal/result"
 
+// ListView is the localized content of one saved result's ListLine.
+type ListView struct {
+	Time   string        `json:"time"`
+	Node   string        `json:"node"`
+	Counts []StatusCount `json:"counts"`
+}
+
+type StatusCount struct {
+	Status result.Status `json:"status"`
+	Text   string        `json:"text"`
+}
+
 // SummaryView holds the localized content of Summary, grouped in reading order.
 type SummaryView struct {
 	Header      string      `json:"header"`

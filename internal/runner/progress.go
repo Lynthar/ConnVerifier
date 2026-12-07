@@ -11,8 +11,8 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
-// stepCount counts probe calls after the plan's selections and skips are settled.
-func (p Plan) stepCount() int {
+// Steps counts probe calls after the plan's selections and skips are settled.
+func (p Plan) Steps() int {
 	n := p.Loads() + p.UDPLoads()
 	for _, id := range []string{gateway.ID, dns.ID} {
 		if p.cfg.Selected(id) {

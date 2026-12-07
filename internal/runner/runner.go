@@ -387,7 +387,7 @@ func Confirm(in io.Reader, out io.Writer, interactive, yes bool, notice, prompt 
 // returns reports its status through the progress receiver on ctx.
 func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) {
 	cfg := p.cfg
-	steps := runSteps{total: p.stepCount()}
+	steps := runSteps{total: p.Steps()}
 	var checks []result.Check
 	for _, h := range []struct {
 		id            string
