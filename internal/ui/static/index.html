@@ -1,1 +1,32 @@
-<!doctype html><meta charset="utf-8"><title>ConnVerifier</title>界面在第 5 步
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ConnVerifier</title>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="mark" href="#/" aria-label="ConnVerifier">
+    <span class="mark-glyph" aria-hidden="true"></span><span class="mark-word">ConnVerifier</span>
+  </a>
+  <nav class="tabs" aria-label="">
+    <a href="#/" data-route="check" data-t="ui.nav.check"></a>
+    <a href="#/more" data-route="more" data-t="ui.nav.more"></a>
+    <a href="#/history" data-route="history" data-t="ui.nav.history"></a>
+  </nav>
+  <div class="bar-end">
+    <a class="live-pill" href="#/run" hidden><span class="pulse" aria-hidden="true"></span><span data-t="ui.nav.running"></span></a>
+    <button class="lang" type="button" data-lang></button>
+  </div>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<footer class="foot"><span data-version></span><span data-t="ui.foot.local"></span></footer>
+<div class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

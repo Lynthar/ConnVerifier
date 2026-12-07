@@ -1,0 +1,865 @@
+// The page of connverifier ui. Every text it shows comes from the server, which
+// renders the catalogs; anything a node or a result supplies is set as text,
+// never parsed as markup.
+
+const S = {
+  token: null,
+  lang: null,
+  text: {},
+  state: null,     // GET /api/state
+  plan: null,      // the plan awaiting confirmation, with its command
+  run: null,       // the run being followed
+  editingNode: false,
+  forms: {
+    check: { family: '', mlab: false, cloudflare: false, librespeed: false, ookla: false, iperf3: '' },
+    capacity: { clients: 1000, heartbeat_s: 30, duration_s: 0 },
+    ports: { only: '', family: '', ports: '' },
+  },
+};
+
+const TRACE_SPAN = 60e3; // ms of readings a trace shows
+
+// ---- text -----------------------------------------------------------------
+
+function t(key, params) {
+  let s = S.text[key];
+  if (s === undefined) return key;
+  if (params) s = s.replace(/\{([a-z0-9_]+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+  return s;
+}
+
+function applyStatic() {
+  document.documentElement.lang = S.lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  document.querySelector('.tabs').setAttribute('aria-label', t('ui.nav.label'));
+  document.querySelector('[data-lang]').textContent = t('ui.lang.other');
+  document.querySelector('[data-version]').textContent = S.state ? 'ConnVerifier ' + S.state.version : '';
+}
+
+// ---- DOM ------------------------------------------------------------------
+
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'checked' || k === 'disabled' || k === 'value') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+// add appends children to el, skipping null, undefined and false.
+function add(el, ...children) {
+  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c);
+  return el;
+}
+
+function button(label, kind, onclick, attrs) {
+  return h('button', { type: 'button', class: 'btn ' + kind, onclick, ...attrs }, label);
+}
+
+function statusChip(status, word) {
+  return h('span', { class: 'chip s-' + status }, h('i', { 'aria-hidden': 'true' }), word);
+}
+
+function toast(msg) {
+  const el = document.querySelector('.toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+function showError(el, err) {
+  el.textContent = err.message;
+  el.hidden = false;
+}
+
+// ---- server ---------------------------------------------------------------
+
+class TokenError extends Error {}
+
+function url(path, params) {
+  const u = new URL(path, location.origin);
+  u.searchParams.set('lang', S.lang);
+  for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, v);
+  return u;
+}
+
+async function request(path, opts = {}) {
+  const headers = { Authorization: 'Bearer ' + S.token };
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  let res;
+  try {
+    res = await fetch(url(path, opts.params), {
+      method: opts.method || 'GET', headers, signal: opts.signal,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new Error(t('ui.error.network'));
+  }
+  if (res.status === 401) throw new TokenError();
+  if (!res.ok) {
+    let msg = t('ui.error.http', { code: res.status });
+    try { msg = (await res.json()).error || msg; } catch { /* not JSON */ }
+    throw new Error(msg);
+  }
+  return res;
+}
+
+async function api(path, opts) {
+  const res = await request(path, opts);
+  return res.status === 204 ? null : res.json();
+}
+
+async function loadText() {
+  const res = await fetch(url('/api/text'));
+  S.text = await res.json();
+  applyStatic();
+}
+
+async function refreshState() {
+  S.state = await api('/api/state');
+  document.querySelector('[data-version]').textContent = 'ConnVerifier ' + S.state.version;
+  const live = document.querySelector('.live-pill');
+  live.hidden = !(S.state.run && S.state.run.running) || route().name === 'run';
+}
+
+// ---- routes ---------------------------------------------------------------
+
+function route() {
+  const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  return { name: name || 'check', arg: rest.join('/') };
+}
+
+const views = { check: viewCheck, more: viewMore, run: viewRun, result: viewResult, history: viewHistory };
+
+let renderSeq = 0;
+
+async function render() {
+  const seq = ++renderSeq;
+  const r = route();
+  const view = views[r.name] || viewCheck;
+  for (const a of document.querySelectorAll('.tabs a')) {
+    a.classList.toggle('on', a.dataset.route === r.name || (r.name === 'result' && a.dataset.route === 'history'));
+  }
+  if (r.name !== 'run') stopTicker();
+  let node;
+  try {
+    node = await view(r.arg);
+  } catch (e) {
+    if (e instanceof TokenError) return tokenScreen();
+    node = page('', h('section', { class: 'panel' }, h('p', { class: 'error' }, e.message)));
+  }
+  if (seq !== renderSeq) return; // a later navigation won
+  const main = document.getElementById('view');
+  main.replaceChildren(node);
+  document.querySelector('.live-pill').hidden = !(S.state && S.state.run && S.state.run.running) || r.name === 'run';
+  if (r.name === 'run') drawRun();
+}
+
+function page(kind, ...children) {
+  return h('div', { class: 'page ' + kind }, ...children);
+}
+
+function hero(kicker, title, lede) {
+  return h('header', { class: 'hero' },
+    h('div', { class: 'kicker' }, kicker),
+    h('h1', {}, title),
+    lede ? h('p', { class: 'lede' }, lede) : null);
+}
+
+function busy() {
+  return S.state && S.state.run && S.state.run.running;
+}
+
+// ---- token ----------------------------------------------------------------
+
+// readToken takes the token from the address, where ConnVerifier puts it, into
+// this tab's storage and off the address bar. It reports whether there was one.
+function readToken() {
+  const m = location.hash.match(/(?:^#|&)t=([A-Za-z0-9_-]+)/);
+  if (m) {
+    sessionStorage.setItem('cv.token', m[1]);
+    history.replaceState(null, '', location.pathname + '#/');
+  }
+  S.token = sessionStorage.getItem('cv.token');
+  return !!m;
+}
+
+function tokenScreen() {
+  document.querySelector('.tabs').hidden = true;
+  document.getElementById('view').replaceChildren(page('token',
+    h('section', { class: 'panel lock' },
+      h('div', { class: 'kicker' }, t('ui.token.kicker')),
+      h('h1', {}, t('ui.token.title')),
+      h('p', { class: 'lede' }, t('ui.token.body')))));
+}
+
+// ---- node -----------------------------------------------------------------
+
+function nodePanel(required) {
+  const n = S.state.node;
+  const box = h('section', { class: 'panel node' }, h('div', { class: 'label' }, t('ui.node.title')));
+  if (n && !S.editingNode) {
+    add(box, 
+      h('div', { class: 'node-id' },
+        h('span', { class: 'node-name' }, n.label),
+        h('span', { class: 'tag' }, t('ui.node.source.' + n.source))),
+      h('div', { class: 'row' },
+        button(t('ui.node.change'), 'ghost', () => { S.editingNode = true; render(); }),
+        n.source === 'env' ? null : button(t('ui.node.forget'), 'ghost', forgetInvite)));
+    if (n.source === 'env') add(box, h('p', { class: 'hint' }, t('ui.node.env')));
+    return box;
+  }
+  const area = h('textarea', { rows: '3', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', placeholder: 'cvi1_…', 'aria-label': t('ui.node.paste') });
+  const remember = h('input', { type: 'checkbox', checked: true });
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  const use = async () => {
+    err.hidden = true;
+    try {
+      S.state.node = await api('/api/invite', { method: 'PUT', body: { invite: area.value.trim(), remember: remember.checked } });
+      S.editingNode = false;
+      S.plan = null;
+      render();
+    } catch (e) {
+      if (e instanceof TokenError) return tokenScreen();
+      showError(err, e);
+    }
+  };
+  add(box, 
+    h('p', { class: 'hint' }, t(required ? 'ui.node.required' : 'ui.node.optional')),
+    area,
+    h('label', { class: 'tick' }, remember, h('span', {}, t('ui.node.remember'))),
+    h('div', { class: 'row' },
+      button(t('ui.node.use'), 'solid', use),
+      S.editingNode ? button(t('ui.cancel'), 'ghost', () => { S.editingNode = false; render(); }) : null),
+    err);
+  return box;
+}
+
+async function forgetInvite() {
+  try {
+    const r = await api('/api/invite', { method: 'DELETE' });
+    S.state.node = r && r.label ? r : null;
+    S.plan = null;
+    toast(t('ui.node.forgotten'));
+    render();
+  } catch (e) {
+    if (e instanceof TokenError) return tokenScreen();
+    toast(e.message);
+  }
+}
+
+// ---- forms ----------------------------------------------------------------
+
+function radios(name, value, options, onchange) {
+  return h('div', { class: 'seg', role: 'radiogroup' }, options.map(([v, label]) =>
+    h('label', {},
+      h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => onchange(v) }),
+      h('span', {}, label))));
+}
+
+function tick(label, checked, onchange, note) {
+  return h('label', { class: 'tick' },
+    h('input', { type: 'checkbox', checked, onchange: (e) => onchange(e.target.checked) }),
+    h('span', {}, label, note ? h('small', {}, note) : null));
+}
+
+function field(label, input, note) {
+  return h('label', { class: 'field' }, h('span', { class: 'label' }, label), input, note ? h('small', {}, note) : null);
+}
+
+function familyRadios(form) {
+  return radios('family-' + Math.random().toString(36).slice(2), form.family, [
+    ['', t('ui.family.both')], ['4', t('ui.family.v4')], ['6', t('ui.family.v6')],
+  ], (v) => { form.family = v; });
+}
+
+async function makePlan(command, err) {
+  err.hidden = true;
+  try {
+    const body = { command, ...S.forms[command] };
+    const p = await api('/api/plan', { method: 'POST', body });
+    S.plan = { ...p, command };
+    render();
+  } catch (e) {
+    if (e instanceof TokenError) return tokenScreen();
+    showError(err, e);
+  }
+}
+
+function confirmPanel() {
+  const p = S.plan;
+  const consent = h('input', { type: 'checkbox' });
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  const go = async (ev) => {
+    ev.target.disabled = true;
+    err.hidden = true;
+    try {
+      await api('/api/start', { method: 'POST', body: { plan_id: p.plan_id, mlab: consent.checked } });
+      S.plan = null;
+      S.run = newRun(p.command);
+      await refreshState();
+      location.hash = '#/run';
+      follow(0);
+    } catch (e) {
+      ev.target.disabled = false;
+      if (e instanceof TokenError) return tokenScreen();
+      showError(err, e);
+    }
+  };
+  const box = h('section', { class: 'panel confirm' },
+    h('div', { class: 'label' }, t('ui.confirm.kicker')),
+    h('h2', {}, t('ui.confirm.title.' + p.command)),
+    p.steps ? h('p', { class: 'count' }, t('ui.confirm.steps', { steps: p.steps })) : null);
+  if (p.notices && p.notices.length) {
+    add(box, h('div', { class: 'notice' + (p.stress ? ' stress' : '') }, p.notices.map((n) => h('p', {}, n))));
+  }
+  if (p.mlab && p.mlab.offered) {
+    add(box, h('div', { class: 'consent' },
+      h('div', { class: 'label' }, t('ui.confirm.mlab')),
+      (p.mlab.notice || []).map((n) => h('p', {}, n)),
+      h('label', { class: 'tick' }, consent, h('span', {}, t('ui.confirm.mlab.agree')))));
+  }
+  add(box, 
+    h('div', { class: 'row' },
+      button(t('ui.confirm.start'), 'go', go, { disabled: busy() }),
+      button(t('ui.confirm.back'), 'ghost', () => { S.plan = null; render(); })),
+    busy() ? h('p', { class: 'hint' }, t('ui.busy')) : null,
+    err);
+  return box;
+}
+
+// ---- check ----------------------------------------------------------------
+
+async function viewCheck() {
+  await refreshState();
+  document.title = t('ui.check.title') + ' · ConnVerifier';
+  const f = S.forms.check;
+  const head = hero(t('ui.check.kicker'), t('ui.check.title'), t('ui.check.lede'));
+  if (S.plan && S.plan.command === 'check') return page('check', head, h('div', { class: 'cols' }, nodePanel(false), confirmPanel()));
+
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  const more = h('details', { class: 'more' },
+    h('summary', {}, t('ui.check.options')),
+    h('div', { class: 'opts' },
+      field(t('ui.family.label'), familyRadios(f)),
+      h('div', { class: 'label' }, t('ui.check.open')),
+      S.state.node ? tick(t('ui.check.mlab'), f.mlab, (v) => { f.mlab = v; }, t('ui.check.mlab.note')) : null,
+      tick(t('ui.check.cloudflare'), f.cloudflare, (v) => { f.cloudflare = v; }, t('ui.check.cloudflare.note')),
+      tick(t('ui.check.librespeed'), f.librespeed, (v) => { f.librespeed = v; }),
+      h('div', { class: 'label' }, t('ui.check.tools')),
+      tick(t('ui.check.ookla'), f.ookla, (v) => { f.ookla = v; }, t('ui.check.ookla.note')),
+      field(t('ui.check.iperf3'), h('input', { type: 'text', value: f.iperf3, placeholder: 'iperf.example:5201', spellcheck: 'false', oninput: (e) => { f.iperf3 = e.target.value.trim(); } }))));
+  const form = h('section', { class: 'panel plan' },
+    h('div', { class: 'label' }, t('ui.check.what')),
+    h('ol', { class: 'seq' },
+      ['ui.check.seq.local', 'ui.check.seq.idle', 'ui.check.seq.load', 'ui.check.seq.open'].map((k) => h('li', {}, t(k)))),
+    more,
+    h('div', { class: 'row' }, button(t('ui.check.prepare'), 'go', () => makePlan('check', err), { disabled: busy() })),
+    busy() ? h('p', { class: 'hint' }, t('ui.busy')) : null,
+    err);
+  return page('check', head, h('div', { class: 'cols' }, nodePanel(false), form));
+}
+
+// ---- more -----------------------------------------------------------------
+
+async function viewMore() {
+  await refreshState();
+  document.title = t('ui.more.title') + ' · ConnVerifier';
+  const head = hero(t('ui.more.kicker'), t('ui.more.title'), t('ui.more.lede'));
+  const pane = (command, body) => {
+    if (S.plan && S.plan.command === command) return confirmPanel();
+    const err = h('p', { class: 'error', role: 'alert', hidden: true });
+    return h('section', { class: 'panel plan' },
+      h('div', { class: 'label' }, t('ui.' + command + '.kicker')),
+      h('h2', {}, t('ui.' + command + '.title')),
+      h('p', { class: 'hint' }, t('ui.' + command + '.what')),
+      body,
+      h('div', { class: 'row' }, button(t('ui.check.prepare'), 'go', () => makePlan(command, err), { disabled: busy() || !S.state.node })),
+      S.state.node ? null : h('p', { class: 'hint' }, t('ui.more.needs_node')),
+      err);
+  };
+  const c = S.forms.capacity;
+  const num = (form, key, min) => h('input', { type: 'number', min: String(min), step: '1', inputmode: 'numeric', value: String(form[key]), oninput: (e) => { form[key] = Number(e.target.value) || 0; } });
+  const capacity = pane('capacity', h('div', { class: 'opts' },
+    field(t('ui.capacity.clients'), num(c, 'clients', 1)),
+    field(t('ui.capacity.heartbeat'), num(c, 'heartbeat_s', 1), t('ui.capacity.heartbeat.note')),
+    field(t('ui.capacity.duration'), num(c, 'duration_s', 0), t('ui.capacity.duration.note'))));
+  const p = S.forms.ports;
+  const ports = pane('ports', h('div', { class: 'opts' },
+    field(t('ui.ports.protocols'), radios('ports-only', p.only, [['', t('ui.ports.both')], ['tcp-ports', 'TCP'], ['udp-ports', 'UDP']], (v) => { p.only = v; })),
+    field(t('ui.family.label'), familyRadios(p)),
+    field(t('ui.ports.range'), h('input', { type: 'text', value: p.ports, placeholder: t('ui.ports.range.all'), spellcheck: 'false', oninput: (e) => { p.ports = e.target.value.trim(); } }), t('ui.ports.range.note'))));
+  return page('more', head, nodePanel(true), h('div', { class: 'cols' }, capacity, ports));
+}
+
+// ---- run ------------------------------------------------------------------
+
+function newRun(command) {
+  return { command, seq: 0, steps: [], current: null, live: new Map(), hold: null, held: [], scan: null, done: null, began: Date.now(), stopping: false };
+}
+
+let stream = null;
+
+async function follow(after) {
+  if (stream) stream.abort();
+  const ctrl = new AbortController();
+  stream = ctrl;
+  let res;
+  try {
+    res = await request('/api/run/events', { params: { after }, signal: ctrl.signal });
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    if (e instanceof TokenError) return tokenScreen();
+    setTimeout(() => { if (stream === ctrl) follow(S.run ? S.run.seq : 0); }, 1500);
+    return;
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (line) onEvent(JSON.parse(line));
+      }
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+  }
+  if (stream === ctrl && S.run && !S.run.done) {
+    setTimeout(() => { if (stream === ctrl) follow(S.run.seq); }, 1000);
+  }
+}
+
+function onEvent(e) {
+  const r = S.run;
+  if (!r) return;
+  r.seq = Math.max(r.seq, e.seq || 0);
+  switch (e.kind) {
+    case 'begin':
+      r.current = { step: e.step, steps: e.steps, text: e.text, checks: e.checks || [], family: e.family, ends: [] };
+      r.steps.push(r.current);
+      r.live.clear();
+      r.hold = null;
+      r.held = [];
+      r.scan = null;
+      break;
+    case 'end': {
+      const s = [...r.steps].reverse().find((x) => x.checks.includes(e.check) && (!e.family || !x.family || x.family === e.family)) || r.current;
+      if (s) s.ends.push(e);
+      break;
+    }
+    case 'rate': {
+      const key = e.check + '|' + e.family + '|' + e.direction;
+      const series = r.live.get(key) || { direction: e.direction, label: e.label, points: [] };
+      series.label = e.label;
+      series.value = e.value;
+      series.at = Date.now();
+      series.points.push({ at: series.at, v: e.bps });
+      while (series.points[0].at < series.at - TRACE_SPAN) series.points.shift();
+      r.live.set(key, series);
+      break;
+    }
+    case 'hold':
+      r.hold = e;
+      r.held.push({ at: Date.now(), v: e.active });
+      while (r.held[0].at < Date.now() - TRACE_SPAN) r.held.shift();
+      break;
+    case 'scan': r.scan = e; break;
+    case 'done':
+      r.done = e;
+      if (stream) stream.abort();
+      stream = null;
+      setTimeout(() => {
+        if (route().name === 'run') location.hash = '#/result/' + (e.run_id || 'last');
+      }, 900);
+      break;
+  }
+  if (route().name === 'run') drawRun();
+}
+
+let ticker = null;
+
+function stopTicker() {
+  clearInterval(ticker);
+  ticker = null;
+}
+
+async function viewRun() {
+  await refreshState();
+  document.title = t('ui.run.title') + ' · ConnVerifier';
+  const live = S.state.run;
+  if (!S.run && live) {
+    S.run = newRun(live.command);
+    follow(0);
+  }
+  if (!S.run) {
+    return page('run', hero(t('ui.run.kicker'), t('ui.run.none'), null), h('p', {}, h('a', { href: '#/', class: 'btn ghost' }, t('ui.nav.check'))));
+  }
+  const r = S.run;
+  const stop = button(t('ui.run.stop'), 'stop', async (ev) => {
+    ev.target.disabled = true;
+    r.stopping = true;
+    drawRun();
+    try { await api('/api/stop', { method: 'POST' }); } catch (e) { toast(e.message); }
+  }, { 'data-stop': '' });
+  const el = page('run',
+    h('header', { class: 'hero run-head' },
+      h('div', { class: 'kicker' }, t('ui.run.kicker'), ' · ', t('ui.command.' + r.command)),
+      h('h1', { 'data-step': '' }),
+      h('div', { class: 'run-meta' }, h('span', { 'data-elapsed': '' }), stop)),
+    h('div', { class: 'run-grid' },
+      h('section', { class: 'panel instrument', 'aria-live': 'off' },
+        h('div', { class: 'what', 'data-what': '' }),
+        h('div', { class: 'readout', 'data-readout': '' }),
+        h('div', { class: 'trace-wrap' }, h('canvas', { class: 'trace', 'data-trace': '' }), h('span', { class: 'trace-max', 'data-max': '' })),
+        h('div', { class: 'meter', 'data-meter': '', hidden: true }, h('i', {})),
+        h('p', { class: 'sub', 'data-sub': '' })),
+      h('section', { class: 'panel steps' },
+        h('div', { class: 'label' }, t('ui.run.sequence')),
+        h('ol', { class: 'timeline', 'data-steps': '', 'aria-live': 'polite' }))));
+  stopTicker();
+  ticker = setInterval(() => drawElapsed(), 1000);
+  return el;
+}
+
+function drawElapsed() {
+  const el = document.querySelector('[data-elapsed]');
+  if (!el || !S.run) return;
+  const s = Math.floor((Date.now() - S.run.began) / 1000);
+  el.textContent = t('ui.run.elapsed', { time: Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') });
+}
+
+function drawRun() {
+  const r = S.run;
+  const root = document.querySelector('.page.run');
+  if (!r || !root) return;
+  drawElapsed();
+  const stepEl = root.querySelector('[data-step]');
+  if (r.done) stepEl.textContent = r.done.interrupted ? t('ui.run.stopped') : t('ui.run.finished');
+  else if (r.current) stepEl.textContent = t('ui.run.step', { step: r.current.step, steps: r.current.steps });
+  else stepEl.textContent = t('ui.run.starting');
+  const stop = root.querySelector('[data-stop]');
+  if (stop) {
+    stop.disabled = r.stopping || !!r.done;
+    if (r.stopping && !r.done) stop.textContent = t('ui.run.stopping');
+  }
+  if (r.done && r.done.error) {
+    root.querySelector('[data-sub]').textContent = r.done.error;
+  }
+
+  // the sequence
+  const list = root.querySelector('[data-steps]');
+  list.replaceChildren(...r.steps.map((s) => {
+    const open = s === r.current && !r.done && s.ends.length < s.checks.length;
+    const single = s.ends.length === 1 && s.ends[0].text === s.text;
+    return h('li', { class: open ? 'open' : 'closed' },
+      h('span', { class: 'num' }, String(s.step).padStart(2, '0')),
+      h('div', { class: 'step' },
+        h('div', { class: 'name' }, s.text, single ? statusChip(s.ends[0].status, t('status.' + s.ends[0].status)) : null),
+        s.ends.length && !single ? h('ul', { class: 'ends' }, s.ends.map((e) => h('li', {}, statusChip(e.status, t('status.' + e.status)), h('span', {}, e.text)))) : null));
+  }));
+  if (r.current && !r.done) {
+    for (let k = r.current.step + 1; k <= r.current.steps; k++) {
+      list.append(h('li', { class: 'pending' }, h('span', { class: 'num' }, String(k).padStart(2, '0')), h('div', { class: 'step' }, h('div', { class: 'name' }, '—'))));
+    }
+  }
+
+  // the instrument
+  const what = root.querySelector('[data-what]');
+  const readout = root.querySelector('[data-readout]');
+  const meter = root.querySelector('[data-meter]');
+  const sub = root.querySelector('[data-sub]');
+  const canvas = root.querySelector('[data-trace]');
+  const wrap = canvas.parentElement;
+  const maxEl = root.querySelector('[data-max]');
+  meter.hidden = true;
+  wrap.hidden = true;
+  if (!r.done) sub.textContent = '';
+  const fresh = [...r.live.values()].filter((x) => Date.now() - x.at < 2500);
+  if (r.done) {
+    what.textContent = t('ui.run.saving');
+    readout.replaceChildren(h('span', { class: 'idle' }, '✓'));
+  } else if (fresh.length) {
+    fresh.sort((a, b) => (a.direction === 'download' ? -1 : 1) - (b.direction === 'download' ? -1 : 1));
+    what.textContent = r.current ? r.current.text : '';
+    wrap.hidden = false;
+    readout.replaceChildren(...fresh.map((x, i) => {
+      const [num, unit] = splitValue(x.value);
+      return h('span', { class: 'figure' + (i ? ' second' : '') }, h('b', {}, num), h('small', {}, unit), h('em', {}, t('ui.dir.' + x.direction)));
+    }));
+    drawTrace(canvas, maxEl, [...r.live.values()]);
+  } else if (r.hold) {
+    what.textContent = r.current ? r.current.text : '';
+    wrap.hidden = false;
+    drawTrace(canvas, maxEl, [{ direction: 'download', points: r.held }], { top: r.hold.target, label: String(r.hold.target) });
+    readout.replaceChildren(h('span', { class: 'figure' }, h('b', {}, String(r.hold.active)), h('small', {}, '/ ' + r.hold.target), h('em', {}, t('ui.run.active'))),
+      h('span', { class: 'figure second' }, h('b', {}, String(r.hold.drops)), h('em', {}, t('ui.run.drops'))));
+  } else if (r.scan) {
+    const pct = r.scan.total ? Math.floor((r.scan.done / r.scan.total) * 100) : 0;
+    what.textContent = r.current ? r.current.text : '';
+    readout.replaceChildren(h('span', { class: 'figure' }, h('b', {}, String(pct)), h('small', {}, '%'), h('em', {}, t('ui.run.pass', { pass: r.scan.pass }))),
+      h('span', { class: 'figure second' }, h('b', {}, String(r.scan.reached)), h('em', {}, t('ui.run.reached'))));
+    meter.hidden = false;
+    meter.firstChild.style.width = pct + '%';
+  } else {
+    what.textContent = t('ui.run.now');
+    readout.replaceChildren(h('div', { class: 'now' }, r.current ? r.current.text : t('ui.run.starting')), h('span', { class: 'sweep' }, h('i', {})));
+  }
+}
+
+function splitValue(v) {
+  const m = /^(\S+)\s+(.+)$/.exec(v || '');
+  return m ? [m[1], m[2]] : [v || '', ''];
+}
+
+function niceCeil(x) {
+  if (x <= 0) return 1e6;
+  const p = Math.pow(10, Math.floor(Math.log10(x)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= x) return m * p;
+  return 10 * p;
+}
+
+function rateText(bps) {
+  const m = bps / 1e6;
+  return (m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)) + ' Mbit/s';
+}
+
+// drawTrace plots the readings of the last TRACE_SPAN on one time axis, now at
+// the right edge; scale gives a fixed top and its label, else the top fits the rates.
+function drawTrace(canvas, maxEl, series, scale) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const hgt = canvas.clientHeight;
+  if (!w || !hgt) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(hgt * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, hgt);
+  const css = getComputedStyle(document.documentElement);
+  const grid = css.getPropertyValue('--trace-grid').trim();
+  const colors = { download: css.getPropertyValue('--accent').trim(), upload: css.getPropertyValue('--ink-2').trim() };
+  ctx.strokeStyle = grid;
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = Math.round((hgt * i) / 4) + 0.5;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  for (let i = 1; i < 9; i++) {
+    const x = Math.round((w * i) / 9) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, hgt); ctx.stroke();
+  }
+  const top = scale ? scale.top : niceCeil(Math.max(1, ...series.flatMap((s) => s.points.map((p) => p.v))) * 1.1);
+  maxEl.textContent = scale ? scale.label : rateText(top);
+  const now = Date.now();
+  const x = (at) => w - ((now - at) / TRACE_SPAN) * w;
+  const y = (v) => hgt - (v / top) * (hgt - 4) - 2;
+  for (const s of series) {
+    const pts = s.points;
+    if (!pts.length) continue;
+    ctx.strokeStyle = colors[s.direction] || colors.download;
+    ctx.lineWidth = s.direction === 'upload' ? 1.5 : 2;
+    ctx.setLineDash(s.direction === 'upload' ? [4, 3] : []);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(x(p.at), y(p.v)); else ctx.lineTo(x(p.at), y(p.v));
+    });
+    ctx.stroke();
+    const last = pts[pts.length - 1];
+    ctx.setLineDash([]);
+    ctx.fillStyle = colors[s.direction] || colors.download;
+    ctx.beginPath();
+    ctx.arc(x(last.at), y(last.v), 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ---- result ---------------------------------------------------------------
+
+async function viewResult(id) {
+  await refreshState();
+  const data = await api('/api/runs/' + encodeURIComponent(id));
+  const v = data.summary;
+  document.title = t('ui.result.title') + ' · ConnVerifier';
+  const el = page('result', h('header', { class: 'hero' },
+    h('div', { class: 'kicker' }, t('ui.result.kicker')),
+    h('p', { class: 'meta' }, v.header)));
+  if (v.interrupted) add(el, h('p', { class: 'banner' }, v.interrupted));
+
+  for (const p of v.paths || []) {
+    add(el, h('section', { class: 'uses' },
+      h('h2', { class: 'path' }, p.heading),
+      h('div', { class: 'plates' }, p.uses.map(useCard))));
+  }
+
+  const rows = h('div', { class: 'checks' }, (v.checks || []).map((c) => checkRow(c, data.detail)));
+  add(el, h('section', { class: 'panel' }, h('div', { class: 'label' }, v.checks_title), rows));
+
+  const notes = [...(v.notes || [])];
+  if (v.open_flags) notes.push(t('ui.result.open_flags'));
+  if (notes.length) {
+    add(el, h('section', { class: 'panel notes' },
+      h('div', { class: 'label' }, v.notes_title),
+      h('ul', {}, notes.map((n) => h('li', {}, n)))));
+  }
+
+  add(el, h('section', { class: 'actions' },
+    button(t('ui.result.copy_share'), 'solid', () => copyShare(id)),
+    button(t('ui.result.save_share'), 'ghost', () => download('/api/runs/' + encodeURIComponent(id) + '/share.json', 'connverifier-share-' + id + '.json')),
+    button(t('ui.result.save_full'), 'ghost', () => download('/api/runs/' + encodeURIComponent(id) + '/json', 'connverifier-' + id + '.json')),
+    h('a', { class: 'btn ghost', href: '#/' }, t('ui.result.again')),
+    h('p', { class: 'hint' }, t('ui.result.share_note'))));
+  return el;
+}
+
+function useCard(u) {
+  const [first, ...rest] = u.conditions;
+  return h('article', { class: 'plate s-' + first.status },
+    h('div', { class: 'plate-name' }, u.name),
+    h('div', { class: 'plate-verdict' }, t('use.status.' + first.status)),
+    first.why ? h('p', { class: 'plate-why' }, first.why) : null,
+    rest.length ? h('ul', { class: 'plate-more' }, rest.map((c) =>
+      h('li', { class: 's-' + c.status },
+        h('span', { class: 'when' }, c.scenario),
+        statusChip(c.status, t('use.status.' + c.status)),
+        c.why ? h('span', { class: 'why' }, c.why) : null))) : null);
+}
+
+function checkRow(c, detail) {
+  const block = detail && detail.checks ? detail.checks[c.index] : null;
+  const row = h('details', { class: 'check s-' + c.status },
+    h('summary', {},
+      statusChip(c.status, t('status.' + c.status)),
+      h('span', { class: 'check-name' }, c.name),
+      c.detail ? h('span', { class: 'check-detail' }, c.detail) : null));
+  if (block) row.append(detailBlock(block));
+  return row;
+}
+
+function detailBlock(b) {
+  const out = h('div', { class: 'detail' });
+  let dl = null;
+  for (const line of b.lines) {
+    switch (line.kind) {
+      case 'header': break;
+      case 'section':
+        dl = null;
+        out.append(h('div', { class: 'label' }, line.text));
+        break;
+      case 'field':
+        if (!dl) { dl = h('dl', {}); out.append(dl); }
+        dl.append(h('dt', {}, line.label), h('dd', {}, line.value));
+        break;
+      default:
+        dl = null;
+        out.append(h('p', { class: 'item' }, line.text.replace(/^\s*-\s*/, '')));
+    }
+  }
+  return out;
+}
+
+async function copyShare(id) {
+  try {
+    const res = await request('/api/runs/' + encodeURIComponent(id) + '/share.txt');
+    await navigator.clipboard.writeText(await res.text());
+    toast(t('ui.result.copied'));
+  } catch (e) {
+    if (e instanceof TokenError) return tokenScreen();
+    toast(e.message);
+  }
+}
+
+async function download(path, fallback) {
+  try {
+    const res = await request(path);
+    const m = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') || '');
+    const blob = await res.blob();
+    const a = h('a', { href: URL.createObjectURL(blob), download: m ? m[1] : fallback });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) {
+    if (e instanceof TokenError) return tokenScreen();
+    toast(e.message);
+  }
+}
+
+// ---- history --------------------------------------------------------------
+
+async function viewHistory() {
+  await refreshState();
+  document.title = t('ui.history.title') + ' · ConnVerifier';
+  const runs = await api('/api/runs');
+  const head = hero(t('ui.history.kicker'), t('ui.history.title'), t('ui.history.lede'));
+  if (!runs.length) return page('history', head, h('section', { class: 'panel' }, h('p', { class: 'hint' }, t('ui.history.none'))));
+  return page('history', head, h('ol', { class: 'ledger' }, runs.map((r) =>
+    h('li', {},
+      h('a', { href: '#/result/' + encodeURIComponent(r.id) },
+        h('span', { class: 'when' }, r.time),
+        h('span', { class: 'cmd' }, t('ui.command.' + r.command)),
+        h('span', { class: 'who' }, r.node || t('ui.history.no_node')),
+        h('span', { class: 'tally' }, r.counts.map((c) => statusChip(c.status, c.text))),
+        r.interrupted ? h('span', { class: 'tag' }, t('ui.history.interrupted')) : null)))));
+}
+
+// ---- start ----------------------------------------------------------------
+
+async function switchLang() {
+  S.lang = S.lang === 'en' ? 'zh-CN' : 'en';
+  sessionStorage.setItem('cv.lang', S.lang);
+  await loadText();
+  if (S.run && !S.run.done) {
+    S.run = newRun(S.run.command);
+    follow(0);
+  }
+  render();
+}
+
+async function boot() {
+  readToken();
+  document.querySelector('[data-lang]').addEventListener('click', switchLang);
+  window.addEventListener('hashchange', () => {
+    // a new address pasted into this tab, after ConnVerifier restarted
+    if (readToken()) location.reload();
+    else if (S.token) render();
+  });
+  S.lang = sessionStorage.getItem('cv.lang');
+  if (!S.token) {
+    S.lang = S.lang || (navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en');
+    await loadText();
+    return tokenScreen();
+  }
+  try {
+    const st = await (await fetch(new URL('/api/state', location.origin), { headers: { Authorization: 'Bearer ' + S.token } })).json();
+    S.lang = S.lang || st.lang;
+  } catch {
+    S.lang = S.lang || 'zh-CN';
+  }
+  await loadText();
+  await render();
+  if (busy() && route().name !== 'run' && !S.run) {
+    S.run = newRun(S.state.run.command);
+    follow(0);
+  }
+}
+
+boot();
