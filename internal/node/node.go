@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -55,41 +56,41 @@ type Config struct {
 
 // RegisterFlags binds cfg to fs under the command-line names and defaults.
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&cfg.listen, "listen", ":7443", "TCP address to listen on (control plane and data plane share it)")
-	fs.StringVar(&cfg.listenUDP, "listen-udp", "", "UDP address for STAMP (default: the -listen address)")
-	fs.StringVar(&cfg.listenQUIC, "listen-quic", "", `UDP address for HTTP/3 load, or "off" (default: the -listen host, port + 1)`)
-	fs.IntVar(&cfg.quicPort, "quic-port", 0, "UDP port clients are told to reach HTTP/3 on, when a port mapping changes it (default: the -listen-quic port)")
-	fs.StringVar(&cfg.listenSpeed, "listen-udpstp", "", `UDP address for UDP speed tests (RFC 9946), or "off" (default: the -listen host, port + 2)`)
-	fs.IntVar(&cfg.speedPort, "udpstp-port", 0, "UDP port clients are told to reach UDP speed tests on, when a port mapping changes it (default: the -listen-udpstp port)")
-	fs.StringVar(&cfg.stateDir, "state-dir", DefaultStateDir(), "directory holding the node key and invites")
-	fs.IntVar(&cfg.maxConns, "max-conns", 20000, "live data-plane connections across all sessions")
-	fs.IntVar(&cfg.maxSessions, "max-sessions", 64, "sessions across all invites")
-	fs.IntVar(&cfg.maxLoadSessions, "max-load-sessions", 1, "sessions running the load check at once (0: offer no load); more than one share this node's bandwidth")
-	fs.BoolVar(&cfg.logConnections, "log-connections", false, "log each session with its invite label and client address")
-	fs.StringVar(&cfg.listenPorts, "listen-ports", "", "address for port checks, TCP and UDP, that every other port of this host is redirected to by the rules -print-ports-rules prints (Linux; default: no port checks)")
-	fs.StringVar(&cfg.portsExclude, "ports-exclude", "22", "ports, comma-separated, ranges as 8000-8100, not redirected to -listen-ports: this host's other services, SSH first")
-	fs.BoolVar(&cfg.printPortsRules, "print-ports-rules", false, "print the nftables rules that redirect every other port to -listen-ports, and exit")
+	fs.StringVar(&cfg.listen, "listen", ":7443", "")
+	fs.StringVar(&cfg.listenUDP, "listen-udp", "", "")
+	fs.StringVar(&cfg.listenQUIC, "listen-quic", "", "")
+	fs.IntVar(&cfg.quicPort, "quic-port", 0, "")
+	fs.StringVar(&cfg.listenSpeed, "listen-udpstp", "", "")
+	fs.IntVar(&cfg.speedPort, "udpstp-port", 0, "")
+	fs.StringVar(&cfg.stateDir, "state-dir", DefaultStateDir(), "")
+	fs.IntVar(&cfg.maxConns, "max-conns", 20000, "")
+	fs.IntVar(&cfg.maxSessions, "max-sessions", 64, "")
+	fs.IntVar(&cfg.maxLoadSessions, "max-load-sessions", 1, "")
+	fs.BoolVar(&cfg.logConnections, "log-connections", false, "")
+	fs.StringVar(&cfg.listenPorts, "listen-ports", "", "")
+	fs.StringVar(&cfg.portsExclude, "ports-exclude", "22", "")
+	fs.BoolVar(&cfg.printPortsRules, "print-ports-rules", false, "")
 }
 
 // Validate reports the first setting that is out of range.
 func (cfg Config) Validate() error {
 	switch {
 	case cfg.listen == "":
-		return errors.New("listen must not be empty")
+		return i18n.Errorf("config.node.listen", nil)
 	case cfg.stateDir == "":
-		return errors.New("state-dir must not be empty")
+		return i18n.Errorf("config.node.state_dir", nil)
 	case cfg.maxConns < 1 || cfg.maxConns > protocol.MaxConnections:
-		return fmt.Errorf("max-conns must be 1 to %d", protocol.MaxConnections)
+		return i18n.Errorf("config.node.max_conns", map[string]any{"max": protocol.MaxConnections})
 	case cfg.maxSessions < 1:
-		return errors.New("max-sessions must be positive")
+		return i18n.Errorf("config.node.max_sessions", nil)
 	case cfg.maxLoadSessions < 0:
-		return errors.New("max-load-sessions must not be negative")
+		return i18n.Errorf("config.node.max_load_sessions", nil)
 	case cfg.quicPort < 0 || cfg.quicPort > 65535:
-		return errors.New("quic-port must be 0 to 65535")
+		return i18n.Errorf("config.node.quic_port", nil)
 	case cfg.speedPort < 0 || cfg.speedPort > 65535:
-		return errors.New("udpstp-port must be 0 to 65535")
+		return i18n.Errorf("config.node.udpstp_port", nil)
 	case cfg.printPortsRules && cfg.listenPorts == "":
-		return errors.New("print-ports-rules needs listen-ports")
+		return i18n.Errorf("config.node.ports_rules", nil)
 	}
 	if _, err := cfg.quicAddr(); err != nil {
 		return err
@@ -99,14 +100,14 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.listenPorts != "" {
 		if p := portOf(cfg.listenPorts); p < 1 {
-			return errors.New("listen-ports must name a port from 1 to 65535")
+			return i18n.Errorf("config.node.listen_ports", nil)
 		}
 		ex, err := parsePortList(cfg.portsExclude)
 		if err != nil {
-			return fmt.Errorf("ports-exclude: %w", err)
+			return err
 		}
 		if len(ex) > protocol.MaxPortRanges-3 {
-			return fmt.Errorf("ports-exclude: at most %d ranges", protocol.MaxPortRanges-3)
+			return i18n.Errorf("config.node.exclude_count", map[string]any{"max": protocol.MaxPortRanges - 3})
 		}
 	}
 	return nil
@@ -164,11 +165,11 @@ func (cfg Config) besideListen(set string, offset int, name string) (string, err
 	}
 	host, port, err := net.SplitHostPort(cfg.listen)
 	if err != nil {
-		return "", fmt.Errorf("listen: %w", err)
+		return "", i18n.Errorf("config.node.listen_address", map[string]any{"error": err})
 	}
 	p, err := strconv.Atoi(port)
 	if err != nil || p < 1 || p > 65535-offset {
-		return "", fmt.Errorf("listen port must be 1 to %d to derive -%s; set it explicitly", 65535-offset, name)
+		return "", i18n.Errorf("config.node.adjacent_port", map[string]any{"max": 65535 - offset, "flag": name})
 	}
 	return net.JoinHostPort(host, strconv.Itoa(p+offset)), nil
 }

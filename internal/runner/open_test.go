@@ -440,7 +440,8 @@ func TestIperf3Flag(t *testing.T) {
 			t.Errorf("accepted -iperf3 %q", addr)
 		}
 	}
-	if err := parsed(t, true, "-only", "iperf3").Validate(); err == nil || !strings.Contains(err.Error(), "-iperf3 HOST") {
+	var config *i18n.Error
+	if err := parsed(t, true, "-only", "iperf3").Validate(); !errors.As(err, &config) || config.Key != "config.runner.iperf_server" {
 		t.Errorf("missing server: %v", err)
 	}
 	for arg, want := range map[string]string{

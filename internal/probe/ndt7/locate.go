@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
 )
 
@@ -75,7 +76,7 @@ func TargetFromURL(raw string) (Target, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Hostname() == "" ||
 		(u.EscapedPath() != "" && u.EscapedPath() != "/") || strings.ContainsAny(raw, "?#") {
-		return Target{}, errors.New("ndt7: expected a ws:// or wss:// origin")
+		return Target{}, i18n.Errorf("config.ndt7.server", nil)
 	}
 	u.Path = downloadPath
 	t := Target{Hostname: u.Hostname(), Download: u.String()}

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
@@ -58,7 +59,7 @@ type Config struct {
 // RegisterFlags binds cfg to fs under the command-line names and defaults; the
 // probe rate and the dial timeout are the check command's, given by Use.
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.DurationVar(&cfg.duration, "duration", 20*time.Second, "how long each probe stream runs")
+	fs.DurationVar(&cfg.duration, "duration", 20*time.Second, "")
 	cfg.tmax = defaultTmax
 }
 
@@ -71,11 +72,11 @@ func (cfg *Config) Use(rate int, dialTimeout time.Duration) {
 func (cfg Config) Validate() error {
 	switch {
 	case cfg.rate < 1 || cfg.rate > maxRate:
-		return fmt.Errorf("rate must be 1 to %d", maxRate)
+		return i18n.Errorf("config.baseline.rate", map[string]any{"max": maxRate})
 	case cfg.duration < time.Second || cfg.duration > maxDuration:
-		return fmt.Errorf("duration must be 1s to %v", maxDuration)
+		return i18n.Errorf("config.baseline.duration", map[string]any{"max": maxDuration})
 	case cfg.dialTimeout <= 0:
-		return errors.New("dial-timeout must be positive")
+		return i18n.Errorf("config.baseline.dial_timeout", nil)
 	}
 	return nil
 }

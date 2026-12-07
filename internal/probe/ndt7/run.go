@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
@@ -53,10 +54,10 @@ func Run(ctx context.Context, cfg Config, family, version string) (result.Check,
 	case "ipv6":
 		o.network = "tcp6"
 	default:
-		return result.Check{}, errors.New("ndt7: family must be ipv4 or ipv6")
+		return result.Check{}, i18n.Errorf("config.ndt7.family", nil)
 	}
 	if cfg.DialTimeout < 0 {
-		return result.Check{}, errors.New("ndt7: negative dial timeout")
+		return result.Check{}, i18n.Errorf("config.ndt7.dial_timeout", nil)
 	}
 	if cfg.DialTimeout == 0 {
 		cfg.DialTimeout = 5 * time.Second

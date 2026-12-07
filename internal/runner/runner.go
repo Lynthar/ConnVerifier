@@ -13,9 +13,11 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
@@ -38,6 +40,9 @@ var (
 // checkIDs lists the check command's checks in their running order.
 var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID, udpload.ID,
 	ndt7.ID, webload.CloudflareID, webload.LibreSpeedID, extern.OoklaID, extern.Iperf3ID}
+
+// CheckNames lists the comma-separated names accepted by check -only.
+func CheckNames() string { return strings.Join(checkIDs, ", ") }
 
 // families are the address families, in the order the checks run on them.
 var families = []string{"ipv4", "ipv6"}
@@ -87,19 +92,19 @@ type Config struct {
 }
 
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&cfg.only, "only", "", "run only these checks, comma-separated: "+strings.Join(checkIDs, ", "))
-	fs.StringVar(&cfg.family, "family", "", "run on one address family only: 4 or 6 (default: both, IPv4 first; Ookla chooses its own)")
-	fs.StringVar(&cfg.node, "node", "", "invite of the node to test, or @FILE to read it from a file (default: $"+nodeclient.InviteEnv+")")
-	fs.BoolVar(&cfg.mlab, "mlab", false, "also measure bandwidth to the nearest M-Lab server, which permanently publishes this host's public IP address")
-	fs.StringVar(&cfg.ndt.ServerURL, "ndt7-server", "", "measure ndt7 bandwidth against this ws:// or wss:// server `URL` instead of M-Lab")
-	fs.BoolVar(&cfg.cloudflare, "cloudflare", false, "measure bandwidth to Cloudflare using the Network Quality account token in $"+webload.CloudflareTokenEnv)
-	fs.BoolVar(&cfg.librespeed, "librespeed", false, "measure bandwidth to a server from the public LibreSpeed list")
-	fs.StringVar(&cfg.libre.ServerURL, "librespeed-server", "", "measure bandwidth to this LibreSpeed backend directory `URL` (http:// or https://)")
-	fs.BoolVar(&cfg.ookla, "ookla", false, "report a test from the installed Ookla Speedtest CLI")
-	fs.Var(&cfg.iperf3, "iperf3", "run the installed iperf3 client against `HOST[:PORT]` (default port 5201)")
+	fs.StringVar(&cfg.only, "only", "", "")
+	fs.StringVar(&cfg.family, "family", "", "")
+	fs.StringVar(&cfg.node, "node", "", "")
+	fs.BoolVar(&cfg.mlab, "mlab", false, "")
+	fs.StringVar(&cfg.ndt.ServerURL, "ndt7-server", "", "")
+	fs.BoolVar(&cfg.cloudflare, "cloudflare", false, "")
+	fs.BoolVar(&cfg.librespeed, "librespeed", false, "")
+	fs.StringVar(&cfg.libre.ServerURL, "librespeed-server", "", "")
+	fs.BoolVar(&cfg.ookla, "ookla", false, "")
+	fs.Var(&cfg.iperf3, "iperf3", "")
 	cfg.cf.Token = os.Getenv(webload.CloudflareTokenEnv)
-	fs.IntVar(&cfg.rate, "rate", 50, "probe packets per second, for each of UDP and TCP")
-	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "timeout for reaching the node or test server")
+	fs.IntVar(&cfg.rate, "rate", 50, "")
+	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "")
 	cfg.base.RegisterFlags(fs)
 	cfg.load.RegisterFlags(fs)
 }
@@ -121,20 +126,20 @@ func (cfg Config) shared() Config {
 func (cfg Config) Validate() error {
 	for _, id := range cfg.ids() {
 		if !slices.Contains(checkIDs, id) {
-			return fmt.Errorf("-only: no check %q (the checks are %s)", id, strings.Join(checkIDs, ", "))
+			return i18n.Errorf("config.runner.only", map[string]any{"value": strconv.Quote(id), "checks": CheckNames()})
 		}
 	}
 	if cfg.family != "" && cfg.family != "4" && cfg.family != "6" {
-		return fmt.Errorf("-family must be 4 or 6, got %q", cfg.family)
+		return i18n.Errorf("config.runner.family", map[string]any{"value": strconv.Quote(cfg.family)})
 	}
 	if cfg.mlab && cfg.ndt.ServerURL != "" {
-		return errors.New("-mlab and -ndt7-server cannot be used together")
+		return i18n.Errorf("config.runner.mlab_server", nil)
 	}
 	if cfg.Selected(webload.CloudflareID) && cfg.cf.Token == "" {
-		return errors.New("set " + webload.CloudflareTokenEnv + " to a Cloudflare Network Quality account token")
+		return i18n.Errorf("config.runner.cloudflare_token", map[string]any{"env": webload.CloudflareTokenEnv})
 	}
 	if cfg.Selected(extern.Iperf3ID) && cfg.iperf3.Host() == "" {
-		return errors.New("iperf3 needs a server: supply -iperf3 HOST[:PORT]")
+		return i18n.Errorf("config.runner.iperf_server", nil)
 	}
 	if _, _, err := cfg.openServerHosts(); err != nil {
 		return err
@@ -238,7 +243,7 @@ func (cfg Config) Plan(ctx context.Context, interactive bool) (Plan, error) {
 		}
 		p.groups, p.lookupErr = groupsFor(ctx, p.inv, p.families, cfg.family, cfg.lookup, route)
 		if missingFamily(p.groups) && !cfg.nodeFree() {
-			return Plan{}, fmt.Errorf("-family %s: the invite has no IPv%s address", cfg.family, cfg.family)
+			return Plan{}, i18n.Errorf("config.runner.missing_family", map[string]any{"family": cfg.family})
 		}
 	}
 	if err := p.planOpen(ctx); err != nil {

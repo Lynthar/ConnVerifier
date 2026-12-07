@@ -3,12 +3,13 @@ package runner
 import (
 	"context"
 	"flag"
-	"fmt"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
@@ -18,6 +19,9 @@ import (
 
 // portIDs are the ports command's checks in the order they run on a family.
 var portIDs = []string{ports.TCPID, ports.UDPID}
+
+// PortCheckNames lists the comma-separated names accepted by ports -only.
+func PortCheckNames() string { return strings.Join(portIDs, ", ") }
 
 // PortsConfig selects what the ports command runs. Every check of it is a stress
 // check: it fills connection tables on the way.
@@ -32,10 +36,10 @@ type PortsConfig struct {
 }
 
 func (cfg *PortsConfig) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&cfg.only, "only", "", "run only these checks, comma-separated: "+strings.Join(portIDs, ", "))
-	fs.StringVar(&cfg.family, "family", "", "run on one address family only: 4 or 6 (default: both, IPv4 first)")
-	fs.StringVar(&cfg.node, "node", "", "invite of the node to test, or @FILE to read it from a file (default: $"+nodeclient.InviteEnv+")")
-	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "timeout for reaching the node's control plane")
+	fs.StringVar(&cfg.only, "only", "", "")
+	fs.StringVar(&cfg.family, "family", "", "")
+	fs.StringVar(&cfg.node, "node", "", "")
+	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "")
 	cfg.ports.RegisterFlags(fs)
 }
 
@@ -61,11 +65,11 @@ func (cfg PortsConfig) ids() []string {
 func (cfg PortsConfig) Validate() error {
 	for want := range strings.SplitSeq(cfg.only, ",") {
 		if want = strings.TrimSpace(want); want != "" && !slices.Contains(portIDs, want) {
-			return fmt.Errorf("-only: no check %q (the checks are %s)", want, strings.Join(portIDs, ", "))
+			return i18n.Errorf("config.runner.only", map[string]any{"value": strconv.Quote(want), "checks": PortCheckNames()})
 		}
 	}
 	if cfg.family != "" && cfg.family != "4" && cfg.family != "6" {
-		return fmt.Errorf("-family must be 4 or 6, got %q", cfg.family)
+		return i18n.Errorf("config.runner.family", map[string]any{"value": strconv.Quote(cfg.family)})
 	}
 	pc := cfg.ports
 	pc.Use(cfg.dialTimeout)
@@ -107,7 +111,7 @@ func (cfg PortsConfig) Plan(ctx context.Context) (PortsPlan, error) {
 		return p, nil
 	}
 	if missingFamily(p.groups) {
-		return PortsPlan{}, fmt.Errorf("-family %s: the invite has no IPv%s address", cfg.family, cfg.family)
+		return PortsPlan{}, i18n.Errorf("config.runner.missing_family", map[string]any{"family": cfg.family})
 	}
 	return p, nil
 }

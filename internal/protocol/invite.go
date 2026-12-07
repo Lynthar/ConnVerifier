@@ -3,17 +3,19 @@ package protocol
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net"
 	"net/netip"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 )
 
 const (
-	invitePrefix = "cvi1_"
+	// InvitePrefix identifies an encoded invite, including in text that must hide it.
+	InvitePrefix = "cvi1_"
 	// MaxInviteLen bounds a pasted invite, prefix included.
 	MaxInviteLen   = 2048
 	maxInviteAddrs = 4
@@ -51,7 +53,7 @@ func (inv Invite) Encode() string {
 		Token:   base64.RawURLEncoding.EncodeToString(inv.Token[:]),
 		UDPPort: inv.UDPPort,
 	})
-	return invitePrefix + base64.RawURLEncoding.EncodeToString(data)
+	return InvitePrefix + base64.RawURLEncoding.EncodeToString(data)
 }
 
 // ParseInvite decodes and validates an invite string; surrounding whitespace from
@@ -60,26 +62,26 @@ func (inv Invite) Encode() string {
 func ParseInvite(s string) (Invite, error) {
 	s = strings.TrimSpace(s)
 	if len(s) > MaxInviteLen {
-		return Invite{}, fmt.Errorf("invite longer than %d characters", MaxInviteLen)
+		return Invite{}, i18n.Errorf("config.protocol.invite_length", map[string]any{"max": MaxInviteLen})
 	}
-	body, ok := strings.CutPrefix(s, invitePrefix)
+	body, ok := strings.CutPrefix(s, InvitePrefix)
 	if !ok {
-		return Invite{}, fmt.Errorf("not an invite: missing %q prefix", invitePrefix)
+		return Invite{}, i18n.Errorf("config.protocol.invite_prefix", map[string]any{"prefix": strconv.Quote(InvitePrefix)})
 	}
 	data, err := base64.RawURLEncoding.DecodeString(body)
 	if err != nil {
-		return Invite{}, fmt.Errorf("invite: %w", err)
+		return Invite{}, i18n.Errorf("config.protocol.invite_data", map[string]any{"error": err})
 	}
 	var j inviteJSON
 	if err := json.Unmarshal(data, &j); err != nil {
-		return Invite{}, fmt.Errorf("invite: %w", err)
+		return Invite{}, i18n.Errorf("config.protocol.invite_data", map[string]any{"error": err})
 	}
 	inv := Invite{Label: j.Label, Addrs: j.Addrs, UDPPort: j.UDPPort}
 	if err := decodeFixed(j.Pin, inv.Pin[:]); err != nil {
-		return Invite{}, fmt.Errorf("invite pin: %w", err)
+		return Invite{}, i18n.Errorf("config.protocol.invite_pin", map[string]any{"error": err})
 	}
 	if err := decodeFixed(j.Token, inv.Token[:]); err != nil {
-		return Invite{}, fmt.Errorf("invite token: %w", err)
+		return Invite{}, i18n.Errorf("config.protocol.invite_token", map[string]any{"error": err})
 	}
 	if err := inv.Validate(); err != nil {
 		return Invite{}, err
@@ -93,7 +95,7 @@ func (inv Invite) Validate() error {
 		return err
 	}
 	if len(inv.Addrs) == 0 || len(inv.Addrs) > maxInviteAddrs {
-		return fmt.Errorf("invite needs 1 to %d addresses, has %d", maxInviteAddrs, len(inv.Addrs))
+		return i18n.Errorf("config.protocol.invite_addresses", map[string]any{"max": maxInviteAddrs, "count": len(inv.Addrs)})
 	}
 	for _, a := range inv.Addrs {
 		if err := ValidateHostPort(a); err != nil {
@@ -101,7 +103,7 @@ func (inv Invite) Validate() error {
 		}
 	}
 	if inv.UDPPort < 0 || inv.UDPPort > 65535 {
-		return fmt.Errorf("invite UDP port must be 1 to 65535")
+		return i18n.Errorf("config.protocol.invite_udp_port", nil)
 	}
 	return nil
 }
@@ -119,11 +121,11 @@ func (inv Invite) UDPAddr(tcpAddr string) (addr string, ok bool) {
 // ValidateLabel accepts 1 to 64 bytes of printable UTF-8.
 func ValidateLabel(l string) error {
 	if l == "" || len(l) > maxLabelLen || !utf8.ValidString(l) {
-		return fmt.Errorf("label must be 1 to %d bytes of UTF-8", maxLabelLen)
+		return i18n.Errorf("config.protocol.label", map[string]any{"max": maxLabelLen})
 	}
 	for _, r := range l {
 		if unicode.IsControl(r) {
-			return fmt.Errorf("label contains a control character")
+			return i18n.Errorf("config.protocol.label_control", nil)
 		}
 	}
 	return nil
@@ -133,16 +135,16 @@ func ValidateLabel(l string) error {
 func ValidateHostPort(s string) error {
 	host, port, err := net.SplitHostPort(s)
 	if err != nil {
-		return fmt.Errorf("address %q: %w", s, err)
+		return i18n.Errorf("config.protocol.address", map[string]any{"addr": strconv.Quote(s), "error": err})
 	}
 	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 {
-		return fmt.Errorf("address %q: port must be 1 to 65535", s)
+		return i18n.Errorf("config.protocol.port", map[string]any{"addr": strconv.Quote(s)})
 	}
 	if _, err := netip.ParseAddr(host); err == nil {
 		return nil
 	}
 	if !validHostname(host) {
-		return fmt.Errorf("address %q: host is neither an IP address nor a host name", s)
+		return i18n.Errorf("config.protocol.host", map[string]any{"addr": strconv.Quote(s)})
 	}
 	return nil
 }
@@ -171,7 +173,7 @@ func decodeFixed(s string, dst []byte) error {
 		return err
 	}
 	if len(b) != len(dst) {
-		return fmt.Errorf("want %d bytes, got %d", len(dst), len(b))
+		return i18n.Errorf("config.protocol.decoded_length", map[string]any{"want": len(dst), "got": len(b)})
 	}
 	copy(dst, b)
 	return nil

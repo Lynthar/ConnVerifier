@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
@@ -279,7 +280,7 @@ func parsePortList(s string) ([][2]int, error) {
 			b, err2 = strconv.Atoi(hi)
 		}
 		if err1 != nil || err2 != nil || a < 1 || b < a || b > 65535 {
-			return nil, fmt.Errorf("%q is not a port or a range of ports", item)
+			return nil, i18n.Errorf("config.node.exclude_range", map[string]any{"value": strconv.Quote(item)})
 		}
 		out = append(out, [2]int{a, b})
 	}

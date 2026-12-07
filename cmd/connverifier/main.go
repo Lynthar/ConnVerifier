@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -29,38 +30,6 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/store"
 	"golang.org/x/term"
 )
-
-const usage = `usage: connverifier [<command> [flags]]
-
-With no command, in a terminal, it runs check: against the node whose invite
-it remembers, or after asking for one.
-
-commands:
-  check      measure round trip and loss to the default gateway and the DNS
-             resolvers, then round trip, its variation and UDP loss to a node,
-             idle and with the path loaded over TCP and over QUIC, and the
-             goodput of each load. In a terminal, the default check offers a
-             bandwidth test to M-Lab when there is no invite. Use -mlab to
-             request it explicitly. Use -cloudflare or -librespeed to test
-             bandwidth to either service.
-  capacity   hold N long-lived TCP connections against a node and report drops
-  ports      probe every TCP and UDP port of a node and report which a probe
-             reaches and comes back from
-  report     print a saved result again: the latest, or the file named
-  share      print a saved result without addresses and names, to give to
-             someone else
-  forget     forget the invite that was remembered
-  serve      run a node that clients measure against
-  invite     create, list or revoke the invites a node accepts
-  version    print the build version
-
-Run "connverifier <command> -h" for the flags of a command.
-
-Exit status: 0 when the run completed, 1 when a check obtained no valid
-measurement or the tool failed, 2 when nothing ran: invalid flags, or a
-stress check that was not confirmed. With -fail-on, 3 when the run completed
-and a check or a use ended in one of the statuses it names.
-`
 
 // atExit runs before the process ends: on Windows it keeps a console window that
 // is this process's own open until the user has read it.
@@ -88,7 +57,7 @@ func main() {
 	bare := len(os.Args) < 2
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
 	if bare && !(interactive && term.IsTerminal(int(os.Stdout.Fd()))) {
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, detectedCatalog().Text("usage.text", nil))
 		exit(2)
 	}
 	cmd, args := "check", []string(nil)
@@ -109,10 +78,10 @@ func main() {
 			cfg.RegisterFlags(fs)
 			out.register(fs)
 			out.registerSave(fs)
-			fs.BoolVar(&yes, "yes", false, "start the load checks without the confirmation prompt (required when stdin is not a terminal)")
+			fs.BoolVar(&yes, "yes", false, "")
 		})
-		invalidIf(cfg.Validate())
-		invalidIf(out.resolve())
+		invalidIf(nil, out.resolve())
+		invalidIf(out.cat, cfg.Validate())
 		if bare && os.Getenv(nodeclient.InviteEnv) == "" {
 			if invite := askInvite(stdin, os.Stderr, out.cat); invite != "" {
 				os.Setenv(nodeclient.InviteEnv, invite)
@@ -120,9 +89,9 @@ func main() {
 			}
 		}
 		plan, err := cfg.Plan(ctx, interactive)
-		invalidIf(err)
+		invalidIf(out.cat, err)
 		if out.noSave && plan.NeedsSave() {
-			invalidIf(errors.New(out.cat.Text("mlab.needs_save", nil)))
+			invalidIf(out.cat, i18n.Errorf("mlab.needs_save", nil))
 		}
 		if plan.OffersMLab() && !askMLab(stdin, os.Stderr, out.cat, plan.Notice()) {
 			plan.DeclineMLab()
@@ -135,7 +104,7 @@ func main() {
 		checks, err := runner.Check(ctx, plan, buildVersion())
 		pw.Close()
 		if err != nil {
-			log.Fatal(err)
+			log.Fatal(i18n.Text(out.cat, err))
 		}
 		out.deliver(ctx, stop, started, plan.Families(), checks...)
 	case "capacity":
@@ -146,17 +115,17 @@ func main() {
 			cfg.RegisterFlags(fs)
 			out.register(fs)
 			out.registerSave(fs)
-			fs.BoolVar(&yes, "yes", false, "start without the confirmation prompt (required when stdin is not a terminal)")
+			fs.BoolVar(&yes, "yes", false, "")
 		})
-		invalidIf(cfg.Validate())
-		invalidIf(out.resolve())
+		invalidIf(nil, out.resolve())
+		invalidIf(out.cat, cfg.Validate())
 		confirm(stdin, out.cat, interactive, yes, cfg.Notice())
 		ctx, pw := out.startProgress(ctx)
 		started := time.Now()
 		check, err := runner.Capacity(ctx, cfg, buildVersion())
 		pw.Close()
 		if err != nil {
-			log.Fatal(err)
+			log.Fatal(i18n.Text(out.cat, err))
 		}
 		var families []string // empty when the invite names its node by host name
 		if f := check.Path.Family; f != "" {
@@ -171,12 +140,12 @@ func main() {
 			cfg.RegisterFlags(fs)
 			out.register(fs)
 			out.registerSave(fs)
-			fs.BoolVar(&yes, "yes", false, "start without the confirmation prompt (required when stdin is not a terminal)")
+			fs.BoolVar(&yes, "yes", false, "")
 		})
-		invalidIf(cfg.Validate())
-		invalidIf(out.resolve())
+		invalidIf(nil, out.resolve())
+		invalidIf(out.cat, cfg.Validate())
 		plan, err := cfg.Plan(ctx)
-		invalidIf(err)
+		invalidIf(out.cat, err)
 		if plan.Runs() > 0 {
 			confirm(stdin, out.cat, interactive, yes, plan.Notice())
 		}
@@ -185,7 +154,7 @@ func main() {
 		checks, err := runner.Ports(ctx, plan, buildVersion())
 		pw.Close()
 		if err != nil {
-			log.Fatal(err)
+			log.Fatal(i18n.Text(out.cat, err))
 		}
 		out.deliver(ctx, stop, started, plan.Families(), checks...)
 	case "report":
@@ -193,9 +162,9 @@ func main() {
 		var list bool
 		files := parseArgs(cmd, args, 1, func(fs *flag.FlagSet) {
 			out.register(fs)
-			fs.BoolVar(&list, "list", false, "list the saved results, newest first, instead of printing one")
+			fs.BoolVar(&list, "list", false, "")
 		})
-		invalidIf(out.resolve())
+		invalidIf(nil, out.resolve())
 		dir, err := store.Dir()
 		if err != nil {
 			log.Fatal(err)
@@ -212,9 +181,9 @@ func main() {
 		var to string
 		files := parseArgs(cmd, args, 1, func(fs *flag.FlagSet) {
 			out.register(fs)
-			fs.StringVar(&to, "o", "", "write the copy to this file instead of stdout")
+			fs.StringVar(&to, "o", "", "")
 		})
-		invalidIf(out.resolve())
+		invalidIf(nil, out.resolve())
 		dir, err := store.Dir()
 		if err != nil {
 			log.Fatal(err)
@@ -238,10 +207,10 @@ func main() {
 	case "forget":
 		var out output
 		parse(cmd, args, func(fs *flag.FlagSet) {
-			fs.StringVar(&out.lang, "lang", "", "message language: "+strings.Join(i18n.Supported, " or "))
+			fs.StringVar(&out.lang, "lang", "", "")
 		})
 		out.format = "text"
-		invalidIf(out.resolve())
+		invalidIf(nil, out.resolve())
 		path, err := nodeclient.SavedInvitePath()
 		if err != nil {
 			log.Fatal(err)
@@ -258,7 +227,7 @@ func main() {
 	case "serve":
 		var cfg node.Config
 		parse(cmd, args, cfg.RegisterFlags)
-		invalidIf(cfg.Validate())
+		invalidIf(nil, cfg.Validate())
 		if cfg.PrintPortsRules() {
 			fmt.Print(cfg.PortsRules())
 			return
@@ -272,9 +241,10 @@ func main() {
 		parse(cmd, args, func(*flag.FlagSet) {})
 		fmt.Printf("connverifier %s %s %s/%s quic-go %s\n", buildVersion(), runtime.Version(), runtime.GOOS, runtime.GOARCH, load.QUICGoVersion())
 	case "help", "-h", "-help", "--help":
-		fmt.Fprint(os.Stdout, usage)
+		fmt.Fprint(os.Stdout, detectedCatalog().Text("usage.text", nil))
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", cmd, usage)
+		cat := detectedCatalog()
+		fmt.Fprintf(os.Stderr, "%s\n\n%s", cat.Text("usage.unknown_command", map[string]any{"command": strconv.Quote(cmd)}), cat.Text("usage.text", nil))
 		exit(2)
 	}
 }
@@ -289,9 +259,11 @@ func parse(name string, args []string, register func(*flag.FlagSet)) {
 func parseArgs(name string, args []string, max int, register func(*flag.FlagSet)) []string {
 	fs := flag.NewFlagSet("connverifier "+name, flag.ExitOnError)
 	register(fs)
+	cat := detectedCatalog()
+	localizeFlags(fs, name, cat)
 	fs.Parse(args)
 	if fs.NArg() > max {
-		fmt.Fprintf(os.Stderr, "unexpected argument %q\n", fs.Arg(max))
+		fmt.Fprintln(os.Stderr, cat.Text("usage.unexpected_argument", map[string]any{"arg": strconv.Quote(fs.Arg(max))}))
 		fs.Usage()
 		exit(2)
 	}
@@ -363,11 +335,15 @@ func confirm(stdin *bufio.Reader, cat *i18n.Catalog, interactive, yes bool, noti
 	exit(2)
 }
 
-func invalidIf(err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "invalid configuration: %v\n", err)
-		exit(2)
+func invalidIf(cat *i18n.Catalog, err error) {
+	if err == nil {
+		return
 	}
+	if cat == nil {
+		cat = detectedCatalog()
+	}
+	fmt.Fprintln(os.Stderr, cat.Text("config.invalid", map[string]any{"error": i18n.Text(cat, err)}))
+	exit(2)
 }
 
 // output holds the flags that choose how a result is written and whether it is kept.
@@ -389,8 +365,8 @@ func (o *output) startProgress(ctx context.Context) (context.Context, *report.Pr
 
 // registerSave adds the flags of the commands that produce a result.
 func (o *output) registerSave(fs *flag.FlagSet) {
-	fs.BoolVar(&o.noSave, "no-save", false, "do not keep the result among this host's saved results")
-	fs.StringVar(&o.failOn, "fail-on", "", "exit with status 3 when a check or a use ends in one of these statuses, comma-separated: WARN, FAIL, INVALID")
+	fs.BoolVar(&o.noSave, "no-save", false, "")
+	fs.StringVar(&o.failOn, "fail-on", "", "")
 }
 
 // deliver wraps checks into a run, writes it to stdout, keeps it unless told not
@@ -425,35 +401,25 @@ func (o *output) keep(run result.Run) {
 }
 
 func (o *output) register(fs *flag.FlagSet) {
-	fs.StringVar(&o.format, "format", "text", "result format: text or json")
-	fs.BoolVar(&o.detail, "detail", false, "with -format text, every metric of every check instead of the summary")
-	fs.StringVar(&o.lang, "lang", "", "report language: "+strings.Join(i18n.Supported, " or ")+" (default: from LC_ALL, LC_MESSAGES or LANG, else the macOS or Windows setting, else "+i18n.Default+")")
+	fs.StringVar(&o.format, "format", "text", "")
+	fs.BoolVar(&o.detail, "detail", false, "")
+	fs.StringVar(&o.lang, "lang", "", "")
 }
 
 // resolve rejects unknown values rather than ignoring them and loads the catalog.
 func (o *output) resolve() error {
 	if o.format != "text" && o.format != "json" {
-		return fmt.Errorf("format must be text or json, got %q", o.format)
+		return i18n.Errorf("config.cmd.format", map[string]any{"value": strconv.Quote(o.format)})
 	}
 	if o.detail && o.format != "text" {
-		return errors.New("-detail applies to -format text: json always holds every metric")
+		return i18n.Errorf("config.cmd.detail", nil)
 	}
 	var err error
 	if o.fail, err = runner.FailStatuses(o.failOn); err != nil {
 		return err
 	}
-	lang, ok := i18n.Normalize(o.lang)
-	if o.lang == "" {
-		lang = i18n.Detect(os.Getenv, i18n.SystemLanguage)
-	} else if !ok {
-		return fmt.Errorf("lang must be %s, got %q", strings.Join(i18n.Supported, " or "), o.lang)
-	}
-	cat, lerr := i18n.Load(lang)
-	if lerr != nil {
-		return lerr
-	}
-	o.cat = cat
-	return nil
+	o.cat, err = catalogFor(o.lang)
+	return err
 }
 
 func (o *output) write(w io.Writer, run result.Run) error {

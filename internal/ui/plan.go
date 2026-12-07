@@ -6,14 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
+	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/runner"
@@ -69,14 +71,31 @@ type flagConfig interface {
 	Validate() error
 }
 
-func parseOptions(cfg flagConfig, invite string, args ...string) error {
+type option struct {
+	name, value string
+}
+
+func parseOptions(cfg flagConfig, invite string, options ...option) error {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
 	cfg.RegisterFlags(fs)
-	if err := fs.Parse(append(args, "-node="+invite)); err != nil {
-		return err
+	// Set uses the same flag parser as the CLI and returns the value's original error.
+	for _, o := range append(options, option{"node", invite}) {
+		if err := fs.Set(o.name, o.value); err != nil {
+			return err
+		}
 	}
 	return cfg.Validate()
+}
+
+func planError(err error, fallback string) error {
+	if errors.Is(err, nodeclient.ErrNoInvite) {
+		return i18n.Errorf("ui.error.need_invite", nil)
+	}
+	var config *i18n.Error
+	if errors.As(err, &config) {
+		return err
+	}
+	return i18n.Errorf(fallback, nil)
 }
 
 func (s *server) makePlan(q request) {
@@ -97,9 +116,15 @@ func (s *server) makePlan(q request) {
 	p := &plan{command: in.Command}
 	view := planView{Notices: []string{}}
 	view.MLab.Notice = []string{}
-	notices, problem := p.prepare(q.Context(), raw, invite, &view)
-	if problem != "" {
-		q.fail(http.StatusBadRequest, problem)
+	notices, err := p.prepare(q.Context(), raw, invite, &view)
+	if err != nil {
+		message := i18n.Text(q.cat, err)
+		// A rejected option may quote the invite it was given, which never goes back to the page.
+		if strings.Contains(message, protocol.InvitePrefix) {
+			q.fail(http.StatusBadRequest, "ui.error."+p.command+"_options")
+			return
+		}
+		q.json(http.StatusBadRequest, map[string]string{"error": message})
 		return
 	}
 	for _, m := range notices {
@@ -118,75 +143,72 @@ func (s *server) makePlan(q request) {
 	q.json(http.StatusOK, view)
 }
 
-func (p *plan) prepare(ctx context.Context, raw json.RawMessage, invite string, v *planView) ([]result.Message, string) {
+func (p *plan) prepare(ctx context.Context, raw json.RawMessage, invite string, v *planView) ([]result.Message, error) {
 	switch p.command {
 	case "check":
 		var in checkOptions
 		if !decodeObject(raw, &in) {
-			return nil, "ui.error.body"
+			return nil, i18n.Errorf("ui.error.body", nil)
 		}
-		args := []string{"-family=" + in.Family, "-mlab=" + strconv.FormatBool(in.MLab),
-			"-cloudflare=" + strconv.FormatBool(in.Cloudflare), "-librespeed=" + strconv.FormatBool(in.LibreSpeed), "-ookla=" + strconv.FormatBool(in.Ookla)}
+		args := []option{
+			{"family", in.Family}, {"mlab", strconv.FormatBool(in.MLab)},
+			{"cloudflare", strconv.FormatBool(in.Cloudflare)}, {"librespeed", strconv.FormatBool(in.LibreSpeed)},
+			{"ookla", strconv.FormatBool(in.Ookla)},
+		}
 		if in.Iperf3 != "" {
-			args = append(args, "-iperf3="+in.Iperf3)
+			args = append(args, option{"iperf3", in.Iperf3})
 		}
 		var cfg runner.Config
 		if err := parseOptions(&cfg, invite, args...); err != nil {
-			return nil, "ui.error.check_options"
+			return nil, planError(err, "ui.error.check_options")
 		}
 		check, err := cfg.Plan(ctx, true)
 		if err != nil {
-			return nil, "ui.error.check_plan"
+			return nil, planError(err, "ui.error.check_plan")
 		}
 		p.check = check
 		v.MLab.Offered, v.Stress, v.Steps = check.OffersMLab(), check.Stress(), check.Steps()
-		return check.Notice(), ""
+		return check.Notice(), nil
 	case "capacity":
 		var in capacityOptions
 		if !decodeObject(raw, &in) {
-			return nil, "ui.error.body"
+			return nil, i18n.Errorf("ui.error.body", nil)
 		}
-		var args []string
+		var args []option
 		if in.Clients != nil {
-			args = append(args, "-clients="+strconv.Itoa(*in.Clients))
+			args = append(args, option{"clients", strconv.Itoa(*in.Clients)})
 		}
 		if in.Heartbeat != 0 {
-			args = append(args, "-heartbeat="+strconv.Itoa(in.Heartbeat)+"s")
+			args = append(args, option{"heartbeat", strconv.Itoa(in.Heartbeat) + "s"})
 		}
 		if in.Duration != 0 {
-			args = append(args, "-duration="+strconv.Itoa(in.Duration)+"s")
+			args = append(args, option{"duration", strconv.Itoa(in.Duration) + "s"})
 		}
 		if err := parseOptions(&p.capacity, invite, args...); err != nil {
-			if errors.Is(err, nodeclient.ErrNoInvite) {
-				return nil, "ui.error.need_invite"
-			}
-			return nil, "ui.error.capacity_options"
+			return nil, planError(err, "ui.error.capacity_options")
 		}
 		v.Stress, v.Steps = 1, 1
-		return []result.Message{p.capacity.Notice()}, ""
+		return []result.Message{p.capacity.Notice()}, nil
 	case "ports":
 		var in portsOptions
 		if !decodeObject(raw, &in) {
-			return nil, "ui.error.body"
+			return nil, i18n.Errorf("ui.error.body", nil)
 		}
 		if in.Only != "" && in.Only != ports.TCPID && in.Only != ports.UDPID {
-			return nil, "ui.error.ports_options"
+			return nil, i18n.Errorf("ui.error.ports_options", nil)
 		}
 		var cfg runner.PortsConfig
-		if err := parseOptions(&cfg, invite, "-only="+in.Only, "-family="+in.Family, "-ports="+in.Ports); err != nil {
-			if errors.Is(err, nodeclient.ErrNoInvite) {
-				return nil, "ui.error.need_invite"
-			}
-			return nil, "ui.error.ports_options"
+		if err := parseOptions(&cfg, invite, option{"only", in.Only}, option{"family", in.Family}, option{"ports", in.Ports}); err != nil {
+			return nil, planError(err, "ui.error.ports_options")
 		}
 		pp, err := cfg.Plan(ctx)
 		if err != nil {
-			return nil, "ui.error.ports_family"
+			return nil, planError(err, "ui.error.ports_family")
 		}
 		p.ports = pp
 		v.Stress, v.Steps = pp.Runs(), pp.Runs()
-		return []result.Message{pp.Notice()}, ""
+		return []result.Message{pp.Notice()}, nil
 	default:
-		return nil, "ui.error.command"
+		return nil, i18n.Errorf("ui.error.command", nil)
 	}
 }

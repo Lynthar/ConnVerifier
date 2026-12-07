@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
@@ -60,9 +61,9 @@ type Config struct {
 }
 
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.IntVar(&cfg.rate, "rate", 400, "probes per second at most")
-	fs.IntVar(&cfg.states, "states", 4000, "connection states the probes may hold on routers on the way at once")
-	fs.StringVar(&cfg.ports, "ports", "", "ports to probe, comma-separated, ranges as 1-1024 (default: every port)")
+	fs.IntVar(&cfg.rate, "rate", 400, "")
+	fs.IntVar(&cfg.states, "states", 4000, "")
+	fs.StringVar(&cfg.ports, "ports", "", "")
 }
 
 // Use gives the checks the command's dial timeout and one states budget for
@@ -74,13 +75,13 @@ func (cfg *Config) Use(dialTimeout time.Duration) {
 // Validate reports the first setting that is out of range.
 func (cfg Config) Validate() error {
 	if cfg.rate < 1 || cfg.rate > protocol.MaxPortRate-2 {
-		return fmt.Errorf("-rate must be 1 to %d", protocol.MaxPortRate-2)
+		return i18n.Errorf("config.ports.rate", map[string]any{"max": protocol.MaxPortRate - 2})
 	}
 	if cfg.states < 16 {
-		return errors.New("-states must be at least 16")
+		return i18n.Errorf("config.ports.states", nil)
 	}
 	if cfg.dialTimeout <= 0 {
-		return errors.New("dial timeout must be positive")
+		return i18n.Errorf("config.ports.dial_timeout", nil)
 	}
 	_, err := parsePorts(cfg.ports)
 	return err

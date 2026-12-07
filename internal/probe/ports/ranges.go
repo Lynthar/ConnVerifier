@@ -1,9 +1,10 @@
 package ports
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 )
 
 // portSet is a set of ports 0–65535.
@@ -40,7 +41,7 @@ func parsePorts(spec string) (portSet, error) {
 			b, err2 = strconv.Atoi(strings.TrimSpace(hi))
 		}
 		if err1 != nil || err2 != nil || a < 1 || b < a || b > 65535 {
-			return s, fmt.Errorf("-ports: %q is not a port or a range of ports from 1 to 65535", item)
+			return s, i18n.Errorf("config.ports.range", map[string]any{"value": strconv.Quote(item)})
 		}
 		s.addRange(a, b)
 	}

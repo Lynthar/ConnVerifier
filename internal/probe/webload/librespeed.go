@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -39,10 +40,9 @@ func RunLibreSpeed(ctx context.Context, cfg LibreSpeedConfig, family, version st
 
 // LibreSpeedBaseURL parses an HTTP or HTTPS backend URL and gives it a directory path.
 func LibreSpeedBaseURL(raw string) (*url.URL, error) {
-	bad := errors.New("librespeed: expected an http:// or https:// backend directory")
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(raw, "?#") {
-		return nil, bad
+		return nil, i18n.Errorf("config.webload.librespeed_server", nil)
 	}
 	if !strings.HasSuffix(u.EscapedPath(), "/") {
 		u.Path += "/"

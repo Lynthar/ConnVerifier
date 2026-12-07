@@ -348,13 +348,27 @@ func TestPlanOptions(t *testing.T) {
 	a.call("POST", "/api/plan", `{"command":"capacity"}`, 400)
 	a.call("POST", "/api/plan", `{"command":"ports"}`, 400)
 	a.putInvite(inviteFor("Test node"), false)
-	for _, invalid := range []string{
-		`{"command":"check","family":"ipv4"}`, `{"command":"check","iperf3":"--help"}`,
-		`{"command":"capacity","clients":0}`, `{"command":"capacity","heartbeat_s":-1}`,
-		`{"command":"ports","ports":"65536"}`, `{"command":"ports","family":"6"}`,
-		`{"command":"ports","only":"tcp-ports,udp-ports"}`,
+	for _, tc := range []struct {
+		body, key string
+		params    map[string]any
+	}{
+		{`{"command":"check","family":"ipv4"}`, "config.runner.family", map[string]any{"value": `"ipv4"`}},
+		{`{"command":"check","iperf3":"--help"}`, "config.extern.iperf_host", nil},
+		{`{"command":"check","iperf3":"["}`, "config.extern.iperf_address", nil},
+		{`{"command":"capacity","clients":0}`, "config.capacity.clients", map[string]any{"max": 1000000}},
+		{`{"command":"capacity","heartbeat_s":-1}`, "config.capacity.heartbeat", nil},
+		{`{"command":"ports","ports":"65536"}`, "config.ports.range", map[string]any{"value": `"65536"`}},
+		{`{"command":"ports","family":"6"}`, "config.runner.missing_family", map[string]any{"family": "6"}},
+		{`{"command":"ports","only":"tcp-ports,udp-ports"}`, "ui.error.ports_options", nil},
+		{`{"command":"ports","ports":"` + inviteFor("Test node") + `"}`, "ui.error.ports_options", nil},
 	} {
-		a.call("POST", "/api/plan", invalid, 400)
+		for lang, cat := range a.catalogs {
+			w := a.call("POST", "/api/plan?lang="+lang, tc.body, 400)
+			got := decoded[map[string]string](t, w)["error"]
+			if want := cat.Text(tc.key, tc.params); !cat.Has(tc.key) || got != want {
+				t.Errorf("%s %s: got %q, want %q", lang, tc.body, got, want)
+			}
+		}
 	}
 	c := a.planFor(`{"command":"capacity","clients":17,"heartbeat_s":1,"duration_s":37}`)
 	if len(c.Notices) != 1 || !strings.Contains(c.Notices[0], "17") || !strings.Contains(c.Notices[0], "37") {

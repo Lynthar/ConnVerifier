@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/netip"
 	"time"
 
@@ -52,14 +51,14 @@ func (cfg Config) openServerHosts() (ndtHost, libreHost string, err error) {
 	if cfg.ndt.ServerURL != "" {
 		target, err := ndt7.TargetFromURL(cfg.ndt.ServerURL)
 		if err != nil {
-			return "", "", fmt.Errorf("-ndt7-server: %w", err)
+			return "", "", err
 		}
 		ndtHost = target.Hostname
 	}
 	if cfg.libre.ServerURL != "" {
 		base, err := webload.LibreSpeedBaseURL(cfg.libre.ServerURL)
 		if err != nil {
-			return "", "", fmt.Errorf("-librespeed-server: %w", err)
+			return "", "", err
 		}
 		libreHost = base.Hostname()
 	}

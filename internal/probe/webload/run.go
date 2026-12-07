@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
@@ -83,10 +84,10 @@ func (o options) probe(family, version string, timeout time.Duration) (*probe, e
 	case "ipv6":
 		network = "tcp6"
 	default:
-		return nil, errors.New("webload: family must be ipv4 or ipv6")
+		return nil, i18n.Errorf("config.webload.family", nil)
 	}
 	if timeout < 0 {
-		return nil, errors.New("webload: negative dial timeout")
+		return nil, i18n.Errorf("config.webload.dial_timeout", nil)
 	}
 	if timeout == 0 {
 		timeout = 5 * time.Second

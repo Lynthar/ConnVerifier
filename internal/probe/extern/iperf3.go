@@ -5,7 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -34,7 +35,7 @@ func (s IperfServer) String() string {
 
 func (s *IperfServer) Set(addr string) error {
 	if strings.ContainsFunc(addr, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
-		return errors.New("iperf3 server address contains whitespace or a control character")
+		return i18n.Errorf("config.extern.iperf_space", nil)
 	}
 	host, port := addr, ""
 	if strings.HasPrefix(addr, "[") && strings.HasSuffix(addr, "]") {
@@ -42,18 +43,18 @@ func (s *IperfServer) Set(addr string) error {
 	} else if _, err := netip.ParseAddr(addr); err != nil && strings.ContainsAny(addr, "[]:") {
 		host, port, err = net.SplitHostPort(addr)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", i18n.Errorf("config.extern.iperf_address", nil), err)
 		}
 		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-			return errors.New("iperf3 port must be 1 to 65535")
+			return i18n.Errorf("config.extern.iperf_port", nil)
 		}
 	}
 	if host == "" || host[0] == '-' {
-		return errors.New("iperf3 needs a host without a leading dash")
+		return i18n.Errorf("config.extern.iperf_host", nil)
 	}
 	if strings.HasPrefix(addr, "[") {
 		if ip, err := netip.ParseAddr(host); err != nil || !ip.Is6() {
-			return errors.New("expected an IPv6 address inside brackets")
+			return i18n.Errorf("config.extern.iperf_ipv6", nil)
 		}
 	}
 	*s = IperfServer{host, port}
@@ -92,7 +93,7 @@ func parseIperf3(b []byte) (iperfResult, error) {
 // RunIperf3 reports the receiver's rate for an upload followed by a reverse download.
 func RunIperf3(ctx context.Context, server IperfServer, family string) (result.Check, error) {
 	if server.host == "" || (family != "ipv4" && family != "ipv6") {
-		return result.Check{}, errors.New("iperf3 requires a server and an ipv4 or ipv6 family")
+		return result.Check{}, i18n.Errorf("config.extern.iperf_family", nil)
 	}
 	path := result.Path{Node: server.String(), Protocol: "tcp", Family: family}
 	c := iperf3.run(ctx, path, func(exe string, c *result.Check) error {

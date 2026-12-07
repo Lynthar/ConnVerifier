@@ -241,7 +241,8 @@ func TestSelection(t *testing.T) {
 func TestCloudflareNeedsToken(t *testing.T) {
 	t.Setenv(webload.CloudflareTokenEnv, "")
 	for _, args := range [][]string{{"-cloudflare"}, {"-only", "cloudflare"}} {
-		if err := parsed(t, true, args...).Validate(); err == nil || !strings.Contains(err.Error(), webload.CloudflareTokenEnv) {
+		var config *i18n.Error
+		if err := parsed(t, true, args...).Validate(); !errors.As(err, &config) || config.Key != "config.runner.cloudflare_token" || config.Params["env"] != webload.CloudflareTokenEnv {
 			t.Errorf("%v: got %v, want the name of the missing token variable", args, err)
 		}
 	}

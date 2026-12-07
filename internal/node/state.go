@@ -13,8 +13,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/privfile"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
@@ -63,25 +65,25 @@ var DefaultInviteLimits = InviteLimits{
 func (l InviteLimits) Validate() error {
 	switch {
 	case l.MaxSessions < 1:
-		return errors.New("max sessions must be at least 1")
+		return i18n.Errorf("config.node.invite_sessions", nil)
 	case l.MaxConnections < 1 || l.MaxConnections > protocol.MaxConnections:
-		return fmt.Errorf("max connections must be 1 to %d", protocol.MaxConnections)
+		return i18n.Errorf("config.node.invite_connections", map[string]any{"max": protocol.MaxConnections})
 	case l.MaxDialRate < 1 || l.MaxDialRate > protocol.MaxDialRate:
-		return fmt.Errorf("max dial rate must be 1 to %d", protocol.MaxDialRate)
+		return i18n.Errorf("config.node.invite_dial_rate", map[string]any{"max": protocol.MaxDialRate})
 	case l.MaxDurationS < 1 || l.MaxDurationS > protocol.MaxDurationS:
-		return fmt.Errorf("max duration must be 1s to %ds", protocol.MaxDurationS)
+		return i18n.Errorf("config.node.invite_duration", map[string]any{"max": protocol.MaxDurationS})
 	case l.MaxIdleTimeoutS < 1 || l.MaxIdleTimeoutS > protocol.MaxIdleTimeoutS:
-		return fmt.Errorf("max idle timeout must be 1s to %ds", protocol.MaxIdleTimeoutS)
+		return i18n.Errorf("config.node.invite_idle", map[string]any{"max": protocol.MaxIdleTimeoutS})
 	case l.MaxStampRate < 0 || l.MaxStampRate > protocol.MaxStampRate:
-		return fmt.Errorf("max STAMP rate must be 0 to %d", protocol.MaxStampRate)
+		return i18n.Errorf("config.node.invite_stamp_rate", map[string]any{"max": protocol.MaxStampRate})
 	case l.MaxLoadBytes < 0 || l.MaxLoadBytes > protocol.MaxLoadBytes:
-		return fmt.Errorf("max load bytes must be 0 to %d", int64(protocol.MaxLoadBytes))
+		return i18n.Errorf("config.node.invite_load_bytes", map[string]any{"max": int64(protocol.MaxLoadBytes)})
 	case l.MaxLoadBytes > 0 && l.MaxLoadBytesPerDay < 1:
-		return errors.New("max load bytes per day must be positive when load is allowed")
+		return i18n.Errorf("config.node.invite_daily_bytes", nil)
 	case l.MaxLoadBytes > 0 && (l.MaxLoadConnections < 1 || l.MaxLoadConnections > protocol.MaxLoadConns):
-		return fmt.Errorf("max load connections must be 1 to %d", protocol.MaxLoadConns)
+		return i18n.Errorf("config.node.invite_load_connections", map[string]any{"max": protocol.MaxLoadConns})
 	case l.MaxPortRate < 0 || l.MaxPortRate > protocol.MaxPortRate:
-		return fmt.Errorf("max port rate must be 0 to %d", protocol.MaxPortRate)
+		return i18n.Errorf("config.node.invite_port_rate", map[string]any{"max": protocol.MaxPortRate})
 	}
 	return nil
 }
@@ -197,7 +199,7 @@ func CreateInvite(dir, label string, addrs []string, udpPort int, limits InviteL
 	}
 	for _, r := range invites {
 		if r.Label == label {
-			return protocol.Invite{}, fmt.Errorf("an invite labelled %q already exists", label)
+			return protocol.Invite{}, i18n.Errorf("config.node.invite_exists", map[string]any{"label": strconv.Quote(label)})
 		}
 	}
 	invites = append(invites, InviteRecord{
@@ -224,5 +226,5 @@ func RevokeInvite(dir, label string) error {
 			return saveInvites(dir, append(invites[:i], invites[i+1:]...))
 		}
 	}
-	return fmt.Errorf("no invite labelled %q", label)
+	return i18n.Errorf("config.node.invite_missing", map[string]any{"label": strconv.Quote(label)})
 }

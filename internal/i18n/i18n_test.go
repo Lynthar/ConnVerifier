@@ -1,6 +1,8 @@
 package i18n
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -77,5 +79,33 @@ func TestText(t *testing.T) {
 	}
 	if got := c.Text("missing.key", nil); got != "missing.key" {
 		t.Fatalf("missing key rendered as %q, want the key itself", got)
+	}
+}
+
+func TestErrorText(t *testing.T) {
+	err := Errorf("config.baseline.rate", map[string]any{"max": 50})
+	if got := err.Error(); got != "rate must be 1 to 50" {
+		t.Fatalf("Error() = %q", got)
+	}
+	cat, loadErr := Load("zh-CN")
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{err, "rate 必须在 1 到 50 之间"},
+		{fmt.Errorf("validation: %w", err), "rate 必须在 1 到 50 之间"},
+		{errors.New("ordinary error"), "ordinary error"},
+	} {
+		if got := Text(cat, tc.err); got != tc.want {
+			t.Errorf("Text(%v) = %q, want %q", tc.err, got, tc.want)
+		}
+	}
+	cause := Errorf("config.protocol.decoded_length", map[string]any{"want": 32, "got": 31})
+	pin := Errorf("config.protocol.invite_pin", map[string]any{"error": cause})
+	if got := Text(cat, pin); got != "邀请串中的公钥指纹有误（需要 32 字节，实际为 31 字节）" || !errors.Is(pin, cause) {
+		t.Errorf("invite diagnostic lost its localized cause: %q", got)
 	}
 }

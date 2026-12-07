@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
@@ -140,7 +141,7 @@ func (cfg Config) checkParams() map[string]any {
 // checks run before it on the same path. It returns an error only when cfg is invalid.
 func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, earlier []result.Check) (c result.Check, err error) {
 	if cfg.dirMB < 0 {
-		return result.Check{}, errors.New("invalid configuration: negative traffic limit")
+		return result.Check{}, i18n.Errorf("config.udpload.traffic_limit", nil)
 	}
 	if cfg.slipLimit <= 0 {
 		cfg.slipLimit = echo.DefaultSlipLimit

@@ -2,7 +2,6 @@ package webload
 
 import (
 	"context"
-	"errors"
 	"mime"
 	"net/http"
 	"net/url"
@@ -10,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -19,7 +19,7 @@ const CloudflareTokenEnv = "CONNVERIFIER_CLOUDFLARE_TOKEN"
 // RunCloudflare measures one address family. Only invalid settings return a Go error.
 func RunCloudflare(ctx context.Context, cfg CloudflareConfig, family, version string) (result.Check, error) {
 	if cfg.Token == "" || strings.ContainsFunc(cfg.Token, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return result.Check{}, errors.New("cloudflare: a valid Network Quality token is required")
+		return result.Check{}, i18n.Errorf("config.webload.cloudflare_token", nil)
 	}
 	p, err := cfg.options.probe(family, version, cfg.DialTimeout)
 	if err != nil {

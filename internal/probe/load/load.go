@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
@@ -88,9 +89,9 @@ type Config struct {
 // RegisterFlags binds the load flags to fs; the probe rate and the dial timeout are
 // the check command's, given by Use.
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.DurationVar(&cfg.interval, "load-interval", defaultInterval, "interval at which the load check adds a connection and tests for a settled value (the draft's ID)")
-	fs.DurationVar(&cfg.phaseTime, "load-time", defaultPhaseTime, "longest each of the three load phases runs")
-	fs.Int64Var(&cfg.dirMB, "load-mb", defaultDirMB, "most traffic each direction of a load phase moves, in MB")
+	fs.DurationVar(&cfg.interval, "load-interval", defaultInterval, "")
+	fs.DurationVar(&cfg.phaseTime, "load-time", defaultPhaseTime, "")
+	fs.Int64Var(&cfg.dirMB, "load-mb", defaultDirMB, "")
 }
 
 // Use takes the settings the check command's checks share.
@@ -106,11 +107,11 @@ func (cfg Config) DirMB() int64 { return cfg.dirMB }
 func (cfg Config) Validate() error {
 	switch {
 	case cfg.interval < 100*time.Millisecond || cfg.interval > 10*time.Second:
-		return errors.New("load-interval must be 100ms to 10s")
+		return i18n.Errorf("config.load.interval", nil)
 	case cfg.phaseTime < cfg.interval || cfg.phaseTime > 10*time.Minute:
-		return errors.New("load-time must be from load-interval to 10m")
+		return i18n.Errorf("config.load.time", nil)
 	case cfg.dirMB < 1 || cfg.dirMB > 100_000:
-		return errors.New("load-mb must be 1 to 100000")
+		return i18n.Errorf("config.load.mb", nil)
 	}
 	return nil
 }

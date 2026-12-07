@@ -11,6 +11,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -55,16 +56,16 @@ type Config struct {
 
 // RegisterFlags binds cfg to fs under the command-line names and defaults.
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&cfg.node, "node", "", "invite of the node to test, or @FILE to read it from a file (default: $"+nodeclient.InviteEnv+")")
-	fs.IntVar(&cfg.targetConnections, "clients", 1000, "target number of concurrent connections")
-	fs.IntVar(&cfg.startRate, "start-rate", 100, "max new connections started per second")
-	fs.DurationVar(&cfg.heartbeat, "heartbeat", 30*time.Second, "heartbeat interval")
-	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "TCP dial timeout")
-	fs.DurationVar(&cfg.ioTimeout, "io-timeout", 5*time.Second, "deadline for the node's answer to a ticket or heartbeat")
-	fs.DurationVar(&cfg.minBackoff, "min-backoff", 500*time.Millisecond, "initial reconnect backoff")
-	fs.DurationVar(&cfg.maxBackoff, "max-backoff", time.Minute, "maximum reconnect backoff")
-	fs.DurationVar(&cfg.duration, "duration", 0, "stop after this long; <=0 runs until interrupted or the node's session ends")
-	fs.BoolVar(&cfg.logDrops, "log-drops", false, "log every connection drop with its reason")
+	fs.StringVar(&cfg.node, "node", "", "")
+	fs.IntVar(&cfg.targetConnections, "clients", 1000, "")
+	fs.IntVar(&cfg.startRate, "start-rate", 100, "")
+	fs.DurationVar(&cfg.heartbeat, "heartbeat", 30*time.Second, "")
+	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "")
+	fs.DurationVar(&cfg.ioTimeout, "io-timeout", 5*time.Second, "")
+	fs.DurationVar(&cfg.minBackoff, "min-backoff", 500*time.Millisecond, "")
+	fs.DurationVar(&cfg.maxBackoff, "max-backoff", time.Minute, "")
+	fs.DurationVar(&cfg.duration, "duration", 0, "")
+	fs.BoolVar(&cfg.logDrops, "log-drops", false, "")
 }
 
 // invite resolves -node: an invite string, @FILE, or the environment variable.
@@ -77,21 +78,21 @@ func (cfg Config) Validate() error {
 	}
 	switch {
 	case cfg.targetConnections <= 0 || cfg.targetConnections > maxClients:
-		return fmt.Errorf("clients must be 1 to %d", maxClients)
+		return i18n.Errorf("config.capacity.clients", map[string]any{"max": maxClients})
 	case cfg.startRate <= 0 || cfg.startRate > maxStartRate:
-		return fmt.Errorf("start-rate must be 1 to %d", maxStartRate)
+		return i18n.Errorf("config.capacity.start_rate", map[string]any{"max": maxStartRate})
 	case cfg.heartbeat <= 0:
-		return errors.New("heartbeat must be positive")
+		return i18n.Errorf("config.capacity.heartbeat", nil)
 	case cfg.dialTimeout <= 0:
-		return errors.New("dial-timeout must be positive")
+		return i18n.Errorf("config.capacity.dial_timeout", nil)
 	case cfg.ioTimeout <= 0:
-		return errors.New("io-timeout must be positive")
+		return i18n.Errorf("config.capacity.io_timeout", nil)
 	case cfg.minBackoff <= 0:
-		return errors.New("min-backoff must be positive")
+		return i18n.Errorf("config.capacity.min_backoff", nil)
 	case cfg.maxBackoff < cfg.minBackoff:
-		return errors.New("max-backoff must be >= min-backoff")
+		return i18n.Errorf("config.capacity.max_backoff", nil)
 	case cfg.heartbeat+cfg.ioTimeout > time.Duration(protocol.MaxIdleTimeoutS)*time.Second:
-		return fmt.Errorf("heartbeat plus io-timeout must stay under %ds, the longest idle period a node can grant", protocol.MaxIdleTimeoutS)
+		return i18n.Errorf("config.capacity.idle_timeout", map[string]any{"max": protocol.MaxIdleTimeoutS})
 	}
 	return nil
 }

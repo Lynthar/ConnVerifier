@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -26,7 +27,7 @@ import (
 const InviteEnv = "CONNVERIFIER_NODE"
 
 // ErrNoInvite is ResolveInvite's answer when neither -node nor InviteEnv is set.
-var ErrNoInvite = errors.New("no node given: use -node INVITE, -node @FILE or set " + InviteEnv)
+var ErrNoInvite = i18n.Errorf("config.nodeclient.no_invite", map[string]any{"env": InviteEnv})
 
 // ResolveInvite reads a -node value: an invite, @FILE holding one, or empty for
 // the InviteEnv variable.

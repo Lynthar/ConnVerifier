@@ -2,11 +2,12 @@ package runner
 
 import (
 	"crypto/rand"
-	"fmt"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
@@ -46,7 +47,7 @@ func FailStatuses(s string) (map[result.Status]bool, error) {
 		case result.Warn, result.Fail, result.Invalid:
 			set[st] = true
 		default:
-			return nil, fmt.Errorf("-fail-on takes WARN, FAIL and INVALID, got %q", name)
+			return nil, i18n.Errorf("config.runner.fail_on", map[string]any{"value": strconv.Quote(name)})
 		}
 	}
 	return set, nil

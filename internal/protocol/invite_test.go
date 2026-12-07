@@ -20,7 +20,7 @@ func testInvite() Invite {
 func TestInviteRoundTrip(t *testing.T) {
 	inv := testInvite()
 	s := inv.Encode()
-	if !strings.HasPrefix(s, invitePrefix) || len(s) > MaxInviteLen {
+	if !strings.HasPrefix(s, InvitePrefix) || len(s) > MaxInviteLen {
 		t.Fatalf("encoded invite %q", s)
 	}
 	got, err := ParseInvite("  " + s + "\n")
@@ -46,7 +46,7 @@ func TestInviteNeverPrintsToken(t *testing.T) {
 }
 
 func encodeRaw(j string) string {
-	return invitePrefix + base64.RawURLEncoding.EncodeToString([]byte(j))
+	return InvitePrefix + base64.RawURLEncoding.EncodeToString([]byte(j))
 }
 
 func TestParseInviteRejects(t *testing.T) {
@@ -57,8 +57,8 @@ func TestParseInviteRejects(t *testing.T) {
 	}
 	tests := map[string]string{
 		"no prefix":           "cvi9_abc",
-		"too long":            invitePrefix + strings.Repeat("A", MaxInviteLen),
-		"not base64":          invitePrefix + "!!!",
+		"too long":            InvitePrefix + strings.Repeat("A", MaxInviteLen),
+		"not base64":          InvitePrefix + "!!!",
 		"not JSON":            encodeRaw("{"),
 		"empty label":         valid("", `["203.0.113.5:7443"]`, pin, pin),
 		"control in label":    valid("a\nb", `["203.0.113.5:7443"]`, pin, pin),
