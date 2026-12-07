@@ -14,6 +14,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/node"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -342,6 +343,8 @@ func TestGoodputSettlesAtTheBottleneck(t *testing.T) {
 		t.Skip("runs for about twenty seconds")
 	}
 	const rate = 4e6
+	base := runtime.NumGoroutine()
+	t.Cleanup(func() { waitGoroutines(t, base) })
 	n := startNode(t, node.DefaultInviteLimits)
 	down, up := newLink(rate), newLink(rate)
 	cfg := memConfig(n, 100)
@@ -355,10 +358,13 @@ func TestGoodputSettlesAtTheBottleneck(t *testing.T) {
 		}
 		return &throttled{Conn: c, down: down, up: up}, nil
 	}
-	c, err := Run(context.Background(), cfg, n.inv, "vtest", nil)
+	var rates []progress.Event
+	ctx := progress.With(t.Context(), func(e progress.Event) { rates = append(rates, e) })
+	c, err := Run(ctx, cfg, n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkPhaseRates(t, c, rates)
 	t.Logf("status %s %v", c.Status, keys(c))
 	for _, id := range []string{"download.goodput", "upload.goodput"} {
 		m, _ := metric(c, id)
@@ -405,10 +411,13 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 	cfg.listenUDP = func(context.Context) (net.PacketConn, error) {
 		return &throttledPacket{PacketConn: n.qc.Dial().PacketConn(), down: down, up: up}, nil
 	}
-	c, err := RunQUIC(context.Background(), cfg, n.inv, "vtest", nil)
+	var rates []progress.Event
+	ctx := progress.With(t.Context(), func(e progress.Event) { rates = append(rates, e) })
+	c, err := RunQUIC(ctx, cfg, n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkPhaseRates(t, c, rates)
 	t.Logf("status %s %v", c.Status, keys(c))
 	for _, id := range []string{"download.goodput", "upload.goodput"} {
 		m, _ := metric(c, id)
@@ -429,6 +438,39 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 	for _, id := range []string{"download.sender_loss", "bidirectional.sender_loss.download"} {
 		if m, _ := metric(c, id); m.Value == nil || m.Samples == 0 {
 			t.Errorf("%s = %+v; want what the node's QUIC downloads sent, as it reported", id, m)
+		}
+	}
+}
+
+func checkPhaseRates(t *testing.T, c result.Check, events []progress.Event) {
+	t.Helper()
+	var dirs []string
+	positive := make(map[string]bool)
+	for _, e := range events {
+		if e.Kind != progress.Rate || e.Check != c.ID || e.Family != c.Path.Family || e.BitsPerSecond < 0 {
+			t.Fatalf("rate event %+v for %s on %s", e, c.ID, c.Path.Family)
+		}
+		dirs = append(dirs, e.Direction)
+		if e.BitsPerSecond > 0 {
+			positive[e.Direction] = true
+		}
+	}
+	i := 0
+	for _, dir := range []string{"download", "upload"} {
+		start := i
+		for i < len(dirs) && dirs[i] == dir {
+			i++
+		}
+		if i == start || !positive[dir] {
+			t.Fatalf("missing %s phase or positive rate: %v", dir, events)
+		}
+	}
+	if i == len(dirs) || (len(dirs)-i)%2 != 0 {
+		t.Fatalf("incomplete bidirectional phase: %v", dirs)
+	}
+	for ; i < len(dirs); i += 2 {
+		if dirs[i] != "download" || dirs[i+1] != "upload" {
+			t.Fatalf("bidirectional tick: %v", dirs[i:i+2])
 		}
 	}
 }

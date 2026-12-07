@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -152,7 +154,7 @@ func TestInterrupted(t *testing.T) {
 					cancel()
 					<-r.Context().Done()
 				})
-				c, err := RunCloudflare(ctx, CloudflareConfig{Token: testToken, options: o}, "ipv4", "")
+				c, err := RunCloudflare(progress.With(ctx, func(progress.Event) {}), CloudflareConfig{Token: testToken, options: o}, "ipv4", "")
 				want := result.Invalid
 				if stage == "upload" {
 					want = result.Warn
@@ -170,5 +172,72 @@ func TestInterrupted(t *testing.T) {
 			t.Fatalf("goroutines before %d, after %d\n%s", base, runtime.NumGoroutine(), b[:runtime.Stack(b, true)])
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestRunRates(t *testing.T) {
+	for _, m := range []method{cloudflare, librespeed} {
+		t.Run(m.id, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				o := serve(t, "https", "tcp6", func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Query().Get("ckSize") == "4" {
+						return
+					}
+					if r.Method == "GET" {
+						stream(w, r)
+						return
+					}
+					io.Copy(io.Discard, r.Body)
+					time.Sleep(2500 * time.Millisecond)
+				})
+				o.lagPeriod = time.Hour
+				var down, up []float64
+				with := progress.With(t.Context(), func(e progress.Event) {
+					if e.Kind != progress.Rate || e.Check != m.id || e.Family != "ipv6" {
+						t.Errorf("rate event %+v", e)
+					}
+					switch e.Direction {
+					case "download":
+						down = append(down, e.BitsPerSecond)
+					case "upload":
+						up = append(up, e.BitsPerSecond)
+					default:
+						t.Errorf("unexpected direction %q", e.Direction)
+					}
+				})
+				var without []byte
+				for i, ctx := range []context.Context{t.Context(), with} {
+					var c result.Check
+					var err error
+					if m.id == CloudflareID {
+						c, err = RunCloudflare(ctx, CloudflareConfig{Token: testToken, options: o}, "ipv6", "test")
+					} else {
+						c, err = RunLibreSpeed(ctx, LibreSpeedConfig{ServerURL: "https://node.example", options: o}, "ipv6", "test")
+					}
+					if err != nil || c.Status != result.Pass {
+						t.Fatalf("Run: %+v, %v", c, err)
+					}
+					if runtime.GOOS == "windows" {
+						// The Windows handshake timer uses QPC, outside synctest's clock.
+						*metric(c, "handshake.rtt.min").Value = 0
+					}
+					b, err := json.Marshal(c)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if i == 0 {
+						without = b
+					} else if !bytes.Equal(b, without) {
+						t.Fatalf("without progress: %s\nwith progress: %s", without, b)
+					}
+				}
+				if len(down) < 2 || down[0] != float64(m.down*1024*8)/0.999 || down[1] != float64(m.down*2048*8)/1.999 {
+					t.Errorf("download rates %v", down)
+				}
+				if len(up) < 3 || up[0] != 0 || up[1] != 0 || up[2] != float64(m.up*mb*8)/2.999 {
+					t.Errorf("upload rates before and after the first 2xx: %v", up)
+				}
+			})
+		})
 	}
 }

@@ -1,7 +1,9 @@
 package udpload
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"net"
 	"net/netip"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/node"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/udpstp"
@@ -137,22 +140,53 @@ func has(ms []result.Message, key string) bool {
 // it, with congestion confirmed and the later sub-intervals holding the value.
 func TestRunFindsThePolicedRate(t *testing.T) {
 	before := runtime.NumGoroutine()
+	t.Cleanup(func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for runtime.NumGoroutine() > before {
+			if time.Now().After(deadline) {
+				t.Fatalf("%d goroutines after the node stopped, %d before", runtime.NumGoroutine(), before)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
 	n := startNode(t, true, 0)
 	n.speed.Out = policer(30)
-	c := check(t, n, memRun(n, policer(30)))
+	var events []progress.Event
+	ctx := progress.With(t.Context(), func(e progress.Event) { events = append(events, e) })
+	c, err := Run(ctx, memRun(n, policer(30)), n.inv, "vtest", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if c.Status != result.Pass && c.Status != result.Warn {
 		t.Fatalf("status %s, error %+v, warnings %v, inferences %v", c.Status, c.Error, keys(c.Warnings), keys(c.Inferences))
 	}
+	peaks := make(map[string]float64)
+	counts := make(map[string]int)
+	for _, e := range events {
+		if e.Kind != progress.Rate || e.Check != c.ID || e.Family != c.Path.Family || (e.Direction != "download" && e.Direction != "upload") {
+			t.Fatalf("rate event %+v", e)
+		}
+		peaks[e.Direction] = max(peaks[e.Direction], e.BitsPerSecond)
+		counts[e.Direction]++
+	}
 	for _, dir := range []string{"download", "upload"} {
 		capacity := metric(t, c, dir+".capacity")
+		n := int(*metric(t, c, dir+".subintervals").Value)
+		// The downstream receiver may close its last sub-interval while making
+		// the final Status, which carries the previously completed one.
+		missing := n - counts[dir]
+		if n < 7 || n > 9 || (missing != 0 && !(dir == "download" && missing == 1)) {
+			t.Errorf("%s: %d complete sub-intervals of a 2 s test in 250 ms ones, %d rate events", dir, n, counts[dir])
+		}
+		peak := result.Mbps("", peaks[dir])
+		if *peak.Value <= 0 || *peak.Value > *capacity.Value || (missing == 0 && *peak.Value != *capacity.Value) {
+			t.Errorf("%s peak rate %v Mbit/s, capacity %v", dir, *peak.Value, *capacity.Value)
+		}
 		if *capacity.Value < 25 || *capacity.Value > 33 || capacity.AtLeast {
 			t.Errorf("%s capacity %.1f Mbit/s (at least: %v), want about 30", dir, *capacity.Value, capacity.AtLeast)
 		}
 		if held := metric(t, c, dir+".capacity.held"); *held.Value < 24 || *held.Value > 33 {
 			t.Errorf("%s held %.1f Mbit/s", dir, *held.Value)
-		}
-		if n := *metric(t, c, dir+".subintervals").Value; n < 7 || n > 9 {
-			t.Errorf("%s: %v complete sub-intervals of a 2 s test in 250 ms ones", dir, n)
 		}
 		if at := *metric(t, c, dir+".congested.at").Value; at <= 0 || at > 1500 {
 			t.Errorf("%s: congestion confirmed at %v ms", dir, at)
@@ -167,10 +201,54 @@ func TestRunFindsThePolicedRate(t *testing.T) {
 	if tr := c.Node.Traffic; tr == nil || tr.SentBytes == 0 || tr.ReceivedBytes == 0 {
 		t.Errorf("node traffic %+v", tr)
 	}
-	// Both ends' goroutines are gone: senders, readers, the node's tests.
-	deadline := time.Now().Add(5 * time.Second)
-	for runtime.NumGoroutine() > before+12 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+}
+
+// Replay the same signed feedback, including repeated and out-of-order reports.
+func TestReportedSubIntervalsLeaveResultUnchanged(t *testing.T) {
+	keys := protocol.DeriveUDPSTPKeys([]byte("test"), 1)
+	intervals := subs(10, 20, 30)
+	var events []progress.Event
+	with := progress.With(t.Context(), func(e progress.Event) { events = append(events, e) })
+	var without []byte
+	for i, ctx := range []context.Context{t.Context(), with} {
+		client, peer := net.Pipe()
+		go func() {
+			defer peer.Close()
+			for _, seq := range []int{1, 2, 1, 2, 3} {
+				st := protocol.UDPSTPStatus{SubIntSeq: uint32(seq), SubInt: intervals[seq-1], Auth: protocol.UDPSTPAuth{Mode: protocol.UDPSTPAuthStatus}}
+				if seq == 3 {
+					st.Rate.Interval1 = 1 // ends the test without a paced sender
+				}
+				b := st.Marshal(keys.Server)
+				if _, err := peer.Write(b[:]); err != nil {
+					return
+				}
+			}
+		}()
+		r := run{ipv6: true, rate: progress.Rates(ctx, ID, "ipv6"), cfg: Config{quiet: time.Second}}
+		s := side{upstream: true, p: udpstp.Defaults}
+		r.up(ctx, client, keys, protocol.UDPSTPRate{}, &s)
+		client.Close()
+		c := judged("ipv6", true, s)
+		b, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			without = b
+		} else if !bytes.Equal(b, without) {
+			t.Fatalf("without progress: %s\nwith progress: %s", without, b)
+		}
+	}
+	if len(events) != len(intervals) {
+		t.Fatalf("got %d events for %d sub-intervals", len(events), len(intervals))
+	}
+	for i, e := range events {
+		sub := intervals[i]
+		want := float64(sub.Bytes+48*uint64(sub.Datagrams)) * 8
+		if e.Kind != progress.Rate || e.Check != ID || e.Family != "ipv6" || e.Direction != "upload" || e.BitsPerSecond != want {
+			t.Errorf("sub-interval %d: %+v, want %v bit/s", i+1, e, want)
+		}
 	}
 }
 

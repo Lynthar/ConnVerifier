@@ -12,6 +12,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -42,6 +43,7 @@ func (cfg Config) Traffic() (most, gbit int64) {
 
 // Run measures both directions on one family. Only invalid settings return a Go
 // error. Discovery, connection and transfer failures are recorded in the check.
+// A progress receiver gets each direction's current goodput during transfer.
 func Run(ctx context.Context, cfg Config, family, version string) (result.Check, error) {
 	start := time.Now()
 	o := cfg.options.limits()
@@ -74,6 +76,7 @@ func Run(ctx context.Context, cfg Config, family, version string) (result.Check,
 	own := traffic.NewTally(family)
 	o.Dial = own.Dial(o.Dial)
 	o.UserAgent = "connverifier/" + version
+	o.rates = progress.Rates(ctx, ID, family)
 	c := result.Check{
 		ID: ID, MethodVersion: MethodVersion, Path: result.Path{Family: family, Protocol: "tcp"},
 		Params:  map[string]any{"source_class": "mlab", "flows": 1, "phase_time_ms": o.Duration.Milliseconds(), "direction_bytes": o.Bytes},

@@ -1,6 +1,7 @@
 package ndt7
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -8,15 +9,18 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/coder/websocket"
 )
@@ -304,7 +308,7 @@ func TestRunInterrupted(t *testing.T) {
 					cancel()
 				}))
 			}
-			c, err := Run(ctx, cfg, "ipv4", "v-test")
+			c, err := Run(progress.With(ctx, func(progress.Event) {}), cfg, "ipv4", "v-test")
 			want := result.Invalid
 			if stage == "upload" {
 				want = result.Warn
@@ -317,6 +321,62 @@ func TestRunInterrupted(t *testing.T) {
 			}
 		})
 	}
+	waitGoroutines(t, base)
+}
+
+func TestRunRates(t *testing.T) {
+	base := runtime.NumGoroutine()
+	synctest.Test(t, func(t *testing.T) {
+		dial := serveMem(t, nil, wsHandler(t, func(ctx context.Context, ws *websocket.Conn, path string) {
+			if path == downloadPath {
+				time.Sleep(250 * time.Millisecond)
+				ws.Write(ctx, websocket.MessageBinary, make([]byte, 1024))
+				time.Sleep(time.Second)
+				ws.Write(ctx, websocket.MessageBinary, make([]byte, 1024))
+			} else {
+				ws.Read(ctx)
+				time.Sleep(1250 * time.Millisecond)
+				ws.Write(ctx, websocket.MessageText, []byte(reportedUpload))
+			}
+			time.Sleep(time.Second)
+			ws.Close(websocket.StatusNormalClosure, "")
+		}))
+		cfg := Config{ServerURL: "ws://node.example", options: Options{Dial: dial}, lagPeriod: time.Hour, cpuMax: 2}
+		var events []progress.Event
+		with := progress.With(t.Context(), func(e progress.Event) { events = append(events, e) })
+		var without []byte
+		for i, ctx := range []context.Context{t.Context(), with} {
+			c, err := Run(ctx, cfg, "ipv6", "test")
+			if err != nil || c.Status != result.Pass {
+				t.Fatalf("Run: %+v, %v", c, err)
+			}
+			if runtime.GOOS == "windows" {
+				// The Windows handshake timer uses QPC, outside synctest's clock.
+				for _, m := range c.Metrics {
+					if strings.Contains(m.ID, "handshake.rtt") {
+						*m.Value = 0
+					}
+				}
+			}
+			b, err := json.Marshal(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 0 {
+				without = b
+			} else if !bytes.Equal(b, without) {
+				t.Fatalf("without progress: %s\nwith progress: %s", without, b)
+			}
+		}
+		want := []progress.Event{
+			{Kind: progress.Rate, Check: ID, Family: "ipv6", Direction: "download", BitsPerSecond: 1024 * 8 / 0.75},
+			{Kind: progress.Rate, Check: ID, Family: "ipv6", Direction: "download", BitsPerSecond: 2048 * 8 / 1.75},
+			{Kind: progress.Rate, Check: ID, Family: "ipv6", Direction: "upload", BitsPerSecond: 8192 * 8 / 0.01},
+		}
+		if !reflect.DeepEqual(events, want) {
+			t.Fatalf("rate events %+v, want %+v", events, want)
+		}
+	})
 	waitGoroutines(t, base)
 }
 

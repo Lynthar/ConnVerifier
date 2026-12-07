@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 )
 
 // Subprotocol is required on both WebSocket upgrades.
@@ -48,6 +50,7 @@ type Options struct {
 	// sampling at the local transfer limit or when the transfer ends.
 	OnTransfer     func(upload bool, remote net.Addr) func()
 	network        string // A check pins its HTTP connections to tcp4 or tcp6.
+	rates          progress.RateFunc
 	requestTimeout time.Duration
 }
 

@@ -66,7 +66,8 @@ func connectionMetrics(c *result.Check, directions ...direction) {
 	var retrans, sent uint64
 	var place location
 	for _, d := range directions {
-		for _, f := range d.flows {
+		for i := range d.flows {
+			f := &d.flows[i]
 			if f.handshake > 0 && (handshake == 0 || f.handshake < handshake) {
 				handshake = f.handshake
 			}
@@ -115,18 +116,16 @@ func recordDirection(c *result.Check, phase string, d direction, cpuMax float64,
 	if len(d.flows) == 0 {
 		return false, nil
 	}
-	var count, opened uint64
-	var first, last, failedAt time.Time
+	count, first := d.payload()
+	var opened uint64
+	var last, failedAt time.Time
 	var firstErr error
 	allFailed := true
 	var tooLarge bool
-	for _, f := range d.flows {
-		count += f.bytes
+	for i := range d.flows {
+		f := &d.flows[i]
 		if f.opened {
 			opened++
-		}
-		if !f.first.IsZero() && (first.IsZero() || f.first.Before(first)) {
-			first = f.first
 		}
 		if f.last.After(last) {
 			last = f.last

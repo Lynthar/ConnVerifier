@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
@@ -14,33 +15,84 @@ import (
 )
 
 // Progress writes step and check updates, keeping one live line on a terminal.
+// It writes on a goroutine of its own, so a stalled terminal (a selection in a
+// Windows console window stops every write to it) never stalls the measurement.
 type Progress struct {
-	mu     sync.Mutex
-	w      io.Writer
-	cat    *i18n.Catalog
-	live   bool
+	queue  chan queued
+	done   chan struct{}
+	enter  sync.RWMutex // guards closed; Close takes it to close queue
 	closed bool
+
+	mu   sync.Mutex // the display state below
+	w    io.Writer
+	cat  *i18n.Catalog
+	live bool
 
 	prefix    string
 	family    string
 	remaining []string
 	line      string
+	rates     map[string]checkRates
 }
 
-// NewProgress writes progress and any interleaved log output to w.
+type timedRate struct {
+	value string
+	at    time.Time
+}
+
+type checkRates struct{ down, up timedRate }
+
+// queued is an event or, when log is not nil, a log write.
+type queued struct {
+	e   progress.Event
+	log []byte
+}
+
+// NewProgress writes progress and any interleaved log output to w until Close,
+// which the caller must call.
 func NewProgress(w io.Writer, cat *i18n.Catalog, live bool) *Progress {
-	return &Progress{w: w, cat: cat, live: live}
+	p := &Progress{queue: make(chan queued, 64), done: make(chan struct{}), w: w, cat: cat, live: live, rates: make(map[string]checkRates)}
+	go func() {
+		defer close(p.done)
+		for q := range p.queue {
+			p.mu.Lock()
+			if q.log != nil {
+				p.writeLog(q.log)
+			} else {
+				p.render(q.e)
+			}
+			p.mu.Unlock()
+		}
+	}()
+	return p
 }
 
-// Send renders one event. After Close it has no effect.
+// Send queues one event. Rate, Hold and Scan are dropped while the queue is full
+// and only Begin and End wait for room. After Close it has no effect.
 func (p *Progress) Send(e progress.Event) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.closed || (!p.live && e.Kind != progress.Begin && e.Kind != progress.End) {
+	if !p.live && e.Kind != progress.Begin && e.Kind != progress.End {
 		return
 	}
+	p.enter.RLock()
+	defer p.enter.RUnlock()
+	switch {
+	case p.closed:
+	case e.Kind == progress.Begin || e.Kind == progress.End:
+		p.queue <- queued{e: e}
+	default:
+		select {
+		case p.queue <- queued{e: e}:
+		default:
+		}
+	}
+}
+
+// render shows one event. A live line keeps both directions updated in the last
+// two seconds.
+func (p *Progress) render(e progress.Event) {
 	switch e.Kind {
 	case progress.Begin:
+		clear(p.rates)
 		p.prefix = p.cat.Text("progress.step", map[string]any{"step": e.Step, "steps": e.Steps})
 		text := p.beginText(e.Family, e.Checks)
 		if !p.live {
@@ -50,6 +102,7 @@ func (p *Progress) Send(e progress.Event) {
 		p.family, p.remaining = e.Family, slices.Clone(e.Checks)
 		p.redraw(text)
 	case progress.End:
+		delete(p.rates, e.Check)
 		p.clear()
 		fmt.Fprintln(p.w, p.cat.Text("progress.end", map[string]any{
 			"check": p.names(e.Family, e.Check), "status": p.cat.Text("status."+string(e.Status), nil),
@@ -61,10 +114,7 @@ func (p *Progress) Send(e progress.Event) {
 			p.redraw(p.beginText(p.family, p.remaining))
 		}
 	case progress.Rate:
-		p.redraw(p.prefix + p.cat.Text("progress.rate", map[string]any{
-			"check": p.names(e.Family, e.Check), "dir": p.cat.Text("summary.dir."+e.Direction, nil),
-			"rate": shortValue(p.cat, result.Mbps("", e.BitsPerSecond)),
-		}))
+		p.redraw(p.rateLine(e))
 	case progress.Hold:
 		p.redraw(p.prefix + p.cat.Text("progress.hold", map[string]any{
 			"check": p.names(e.Family, e.Check), "target": e.Target, "active": e.Active, "drops": e.Drops,
@@ -81,6 +131,26 @@ func (p *Progress) Send(e progress.Event) {
 	}
 }
 
+func (p *Progress) rateLine(e progress.Event) string {
+	r := p.rates[e.Check]
+	latest := timedRate{value: sig3(*result.Mbps("", e.BitsPerSecond).Value), at: time.Now()}
+	if e.Direction == "download" {
+		r.down = latest
+	} else {
+		r.up = latest
+	}
+	p.rates[e.Check] = r
+	check := p.names(e.Family, e.Check)
+	if latest.at.Sub(r.down.at) <= 2*time.Second && latest.at.Sub(r.up.at) <= 2*time.Second {
+		return p.prefix + p.cat.Text("progress.rate.both", map[string]any{
+			"check": check, "down": r.down.value, "up": r.up.value,
+		})
+	}
+	return p.prefix + p.cat.Text("progress.rate", map[string]any{
+		"check": check, "dir": p.cat.Text("summary.dir."+e.Direction, nil), "rate": latest.value,
+	})
+}
+
 func (p *Progress) beginText(family string, ids []string) string {
 	return p.prefix + p.cat.Text("progress.begin", map[string]any{"checks": p.names(family, ids...)})
 }
@@ -93,26 +163,39 @@ func (p *Progress) names(family string, ids ...string) string {
 	return nameWithFamily(p.cat, strings.Join(names, p.cat.Text("progress.join", nil)), family)
 }
 
-// Write passes log output through and restores any live progress line below it.
+// Write queues log output in order with the events; it appears above any live
+// line. After Close it goes straight to the writer.
 func (p *Progress) Write(b []byte) (int, error) {
+	p.enter.RLock()
+	defer p.enter.RUnlock()
+	if !p.closed {
+		p.queue <- queued{log: slices.Clone(b)}
+		return len(b), nil
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.line == "" {
-		return p.w.Write(b)
-	}
-	line := p.line
-	p.clear()
-	n, err := p.w.Write(b)
-	p.redraw(line)
-	return n, err
+	return p.w.Write(b)
 }
 
-// Close erases the live line. Subsequent log writes go straight to the writer.
+func (p *Progress) writeLog(b []byte) {
+	line := p.line
+	p.clear()
+	p.w.Write(b)
+	if line != "" {
+		p.redraw(line)
+	}
+}
+
+// Close writes what is queued, erases the live line and stops the display.
 func (p *Progress) Close() {
+	p.enter.Lock()
+	p.closed = true
+	close(p.queue)
+	p.enter.Unlock()
+	<-p.done
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.clear()
-	p.closed = true
 }
 
 func (p *Progress) redraw(line string) {

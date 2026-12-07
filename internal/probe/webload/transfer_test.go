@@ -271,9 +271,9 @@ func TestRetriedUploadCountedOnce(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(t.Context())
 		defer cancel(nil)
 		d := p.phase(ctx, cancel, server{endpoints: []endpoint{up}}, 1, make([]byte, 2*mb))
-		f := d.flows[0]
-		if received.Load() != 3*mb || f.bytes != 3*mb || f.err != nil {
-			t.Fatalf("received %d bytes, counted %d: %v", received.Load(), f.bytes, f.err)
+		f := &d.flows[0]
+		if received.Load() != 3*mb || f.bytes.Load() != 3*mb || f.err != nil {
+			t.Fatalf("received %d bytes, counted %d: %v", received.Load(), f.bytes.Load(), f.err)
 		}
 	})
 }

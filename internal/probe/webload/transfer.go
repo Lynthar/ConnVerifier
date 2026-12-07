@@ -16,19 +16,34 @@ import (
 )
 
 type flow struct {
-	bytes       uint64
-	first, last time.Time
-	opened      bool
-	handshake   time.Duration
-	server      cfL4
-	place       location
-	err         error
-	failedAt    time.Time
+	bytes     atomic.Uint64
+	first     atomic.Pointer[time.Time]
+	last      time.Time
+	opened    bool
+	handshake time.Duration
+	server    cfL4
+	place     location
+	err       error
+	failedAt  time.Time
 }
 
 type direction struct {
 	host  traffic.HostWindow
 	flows []flow
+}
+
+// payload counts all flows from the first byte of the earliest one.
+func (d *direction) payload() (uint64, time.Time) {
+	var count uint64
+	var first time.Time
+	for i := range d.flows {
+		f := &d.flows[i]
+		count += f.bytes.Load()
+		if at := f.first.Load(); at != nil && (first.IsZero() || at.Before(first)) {
+			first = *at
+		}
+	}
+	return count, first
 }
 
 var errPhaseDone = errors.New("phase time limit")
@@ -38,11 +53,20 @@ func (p *probe) phase(parent context.Context, abort context.CancelCauseFunc, s s
 	start := time.Now()
 	issueUntil := start.Add(p.duration)
 	end := issueUntil
+	dir := "download"
 	if payload != nil {
 		end = end.Add(p.grace)
+		dir = "upload"
 	}
 	ctx, cancel := context.WithDeadlineCause(parent, end, errPhaseDone)
 	defer cancel()
+	wait := p.rates.Sample(ctx, dir, func() (float64, bool) {
+		n, first := d.payload()
+		if span := time.Since(first); !first.IsZero() && span > 0 {
+			return float64(n) * 8 / span.Seconds(), true
+		}
+		return 0, false
+	})
 
 	var once sync.Once
 	var finish func()
@@ -78,26 +102,21 @@ func (p *probe) phase(parent context.Context, abort context.CancelCauseFunc, s s
 	for _, client := range clients {
 		client.CloseIdleConnections()
 	}
+	wait()
 	return d
 }
 
 func (p *probe) transfer(ctx context.Context, abort context.CancelCauseFunc, client *http.Client, e endpoint, issueUntil time.Time, payload []byte, f *flow) error {
 	var buf []byte
-	var firstWrite atomic.Pointer[time.Time]
 	if payload == nil {
 		buf = make([]byte, 32<<10)
 	} else {
 		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() {
-			if firstWrite.Load() == nil {
+			if f.first.Load() == nil {
 				now := time.Now()
-				firstWrite.CompareAndSwap(nil, &now)
+				f.first.CompareAndSwap(nil, &now)
 			}
 		}})
-		defer func() {
-			if t := firstWrite.Load(); t != nil {
-				f.first = *t
-			}
-		}()
 	}
 
 	size := mb
@@ -159,18 +178,19 @@ func (p *probe) transfer(ctx context.Context, abort context.CancelCauseFunc, cli
 }
 
 func (f *flow) receive(body io.Reader, buf []byte) error {
-	before := f.bytes
+	before := f.bytes.Load()
 	for {
 		n, err := body.Read(buf)
 		if n > 0 {
 			f.last = time.Now()
-			if f.first.IsZero() {
-				f.first = f.last
+			if f.first.Load() == nil {
+				first := f.last
+				f.first.Store(&first)
 			}
-			f.bytes += uint64(n)
+			f.bytes.Add(uint64(n))
 		}
 		if err == io.EOF {
-			if f.bytes == before {
+			if f.bytes.Load() == before {
 				return io.ErrUnexpectedEOF
 			}
 			return nil
@@ -195,7 +215,7 @@ func (f *flow) acknowledge(ctx context.Context, body io.Reader, wrote <-chan err
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	f.bytes += uint64(size)
+	f.bytes.Add(uint64(size))
 	f.last = time.Now()
 	_, err := io.Copy(io.Discard, io.LimitReader(body, 64<<10))
 	return err

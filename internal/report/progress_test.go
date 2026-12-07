@@ -2,8 +2,12 @@ package report
 
 import (
 	"bytes"
+	"io"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
@@ -38,9 +42,9 @@ func TestProgress(t *testing.T) {
 				erase(28) + "  TCP round trip (IPv4): fail\n" +
 				"\r[2/5] DNS resolver (IPv6)…" + erase(26) + "  DNS resolver (IPv6): pass\n  DNS resolver (IPv6): attention\n" +
 				"\r[3/5] TCP load (IPv4)…\r[3/5] TCP load (IPv4): downstream 312 Mbit/s" +
-				"\r[3/5] TCP load (IPv4): upstream 7 Mbit/s" + spaces(4) +
-				erase(40) + "log message\n\r[3/5] TCP load (IPv4): upstream 7 Mbit/s" +
-				erase(40) + "  TCP load (IPv4): attention\n" +
+				"\r[3/5] TCP load (IPv4): downstream 312 · upstream 7 Mbit/s" +
+				erase(57) + "log message\n\r[3/5] TCP load (IPv4): downstream 312 · upstream 7 Mbit/s" +
+				erase(57) + "  TCP load (IPv4): attention\n" +
 				"\r[4/5] TCP long-lived connections…\r[4/5] TCP long-lived connections (IPv6): target 10, active 8, drops 2" +
 				erase(69) + "  TCP long-lived connections (IPv6): pass\n" +
 				"\r[5/5] TCP ports (IPv6)…\r[5/5] TCP ports (IPv6), pass 1: 2/10, reached 1—paused: control down" +
@@ -51,9 +55,9 @@ func TestProgress(t *testing.T) {
 				erase(23) + "  TCP 往返（IPv4）：未达标\n" +
 				"\r[2/5] DNS 解析器（IPv6）…" + erase(25) + "  DNS 解析器（IPv6）：通过\n  DNS 解析器（IPv6）：注意\n" +
 				"\r[3/5] TCP 跑满（IPv4）…\r[3/5] TCP 跑满（IPv4）：下行 312 Mbit/s" +
-				"\r[3/5] TCP 跑满（IPv4）：上行 7 Mbit/s" + spaces(2) +
-				erase(37) + "log message\n\r[3/5] TCP 跑满（IPv4）：上行 7 Mbit/s" +
-				erase(37) + "  TCP 跑满（IPv4）：注意\n" +
+				"\r[3/5] TCP 跑满（IPv4）：下行 312 · 上行 7 Mbit/s" +
+				erase(48) + "log message\n\r[3/5] TCP 跑满（IPv4）：下行 312 · 上行 7 Mbit/s" +
+				erase(48) + "  TCP 跑满（IPv4）：注意\n" +
 				"\r[4/5] TCP 长连接…\r[4/5] TCP 长连接（IPv6）：目标 10，在线 8，掉线 2" +
 				erase(49) + "  TCP 长连接（IPv6）：通过\n" +
 				"\r[5/5] TCP 端口（IPv6）…\r[5/5] TCP 端口（IPv6），第 1 遍：2/10，通 1（暂停，对照端口不通）" +
@@ -103,6 +107,88 @@ func TestProgress(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProgressExpiresIdleDirection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cat, _ := i18n.Load("en")
+		var b lockedBuffer
+		p := NewProgress(&b, cat, true)
+		defer p.Close()
+		send := func(e progress.Event) {
+			p.Send(e)
+			synctest.Wait() // the display has written it
+		}
+		begin := progress.Event{Kind: progress.Begin, Checks: []string{"tcp-load"}, Family: "ipv4", Step: 1, Steps: 1}
+		down := progress.Event{Kind: progress.Rate, Check: "tcp-load", Family: "ipv4", Direction: "download", BitsPerSecond: 312e6}
+		up := progress.Event{Kind: progress.Rate, Check: "tcp-load", Family: "ipv4", Direction: "upload", BitsPerSecond: 7e6}
+		send(begin)
+		send(up)
+		time.Sleep(2 * time.Second)
+		b.Reset()
+		send(down)
+		if got, want := b.String(), "\r[1/1] TCP load (IPv4): downstream 312 · upstream 7 Mbit/s"; got != want {
+			t.Fatalf("at two seconds: %q, want %q", got, want)
+		}
+		time.Sleep(time.Nanosecond)
+		b.Reset()
+		send(down)
+		if got, want := b.String(), "\r[1/1] TCP load (IPv4): downstream 312 Mbit/s"+strings.Repeat(" ", 13); got != want {
+			t.Fatalf("after two seconds: %q, want %q", got, want)
+		}
+		send(begin)
+		b.Reset()
+		send(up)
+		if got, want := b.String(), "\r[1/1] TCP load (IPv4): upstream 7 Mbit/s"; got != want {
+			t.Errorf("after Begin: %q, want %q", got, want)
+		}
+	})
+}
+
+// A terminal that takes no output, as a Windows console does while text in it is
+// selected, holds up no Send: the events that keep coming are dropped.
+func TestProgressSendDoesNotWaitForTheTerminal(t *testing.T) {
+	cat, _ := i18n.Load("en")
+	r, w := io.Pipe()
+	p := NewProgress(w, cat, true)
+	p.Send(progress.Event{Kind: progress.Begin, Checks: []string{"tcp-load"}, Family: "ipv4", Step: 1, Steps: 1})
+	sent := make(chan struct{})
+	go func() {
+		for range 1000 {
+			p.Send(progress.Event{Kind: progress.Rate, Check: "tcp-load", Family: "ipv4", Direction: "download", BitsPerSecond: 1e6})
+		}
+		close(sent)
+	}()
+	select {
+	case <-sent:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Send waited for a terminal that reads nothing")
+	}
+	go io.Copy(io.Discard, r)
+	p.Close()
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func (l *lockedBuffer) Reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.b.Reset()
 }
 
 func TestDisplayWidth(t *testing.T) {

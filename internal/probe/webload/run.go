@@ -13,6 +13,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -71,6 +72,7 @@ type probe struct {
 	cloudflare       bool
 	timeout          time.Duration
 	own              *traffic.Tally
+	rates            progress.RateFunc
 }
 
 func (o options) probe(family, version string, timeout time.Duration) (*probe, error) {
@@ -137,6 +139,7 @@ func (p *probe) run(ctx context.Context, m method, source string, find func(cont
 	life, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	if discovery == nil && life.Err() == nil {
+		p.rates = progress.Rates(ctx, m.id, p.family)
 		down = p.phase(life, stop, s, m.down, nil)
 		if life.Err() == nil {
 			payload := make([]byte, m.maxUpload)

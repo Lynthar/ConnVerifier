@@ -23,6 +23,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -82,6 +83,7 @@ type target struct {
 	quic                 *quicPath
 	own                  *traffic.Tally // counts every connection the load and its probes open
 	link                 traffic.Reader // nil when the interface cannot be read
+	rate                 progress.RateFunc
 }
 
 // quicPath is where a session's HTTP/3 goes and what its sockets got. Each QUIC
@@ -755,10 +757,9 @@ func (p *phaseRun) window(from, to time.Time) ([]foreignProbe, []selfProbe) {
 	return f, s
 }
 
-// runPhase runs §5.4 for one phase: a load connection per direction to start,
-// one more per direction each interval, goodput settled first and then
-// responsiveness, or until the time limit, the byte limit, an error or ctx.
-// limitWhy is the stop reason recorded at the byte limit.
+// runPhase runs §5.4 until goodput then responsiveness settle, time or bytes run
+// out, an error occurs or ctx ends. Each direction starts with one load connection
+// and reports goodput and adds a connection each interval. limitWhy names the byte limit.
 func runPhase(ctx context.Context, t *target, spec phaseSpec, id, maxTime time.Duration, bytes int64, limitWhy string, maxConns int) phaseResult {
 	pctx, cancel := context.WithCancel(ctx)
 	p := &phaseRun{t: t, name: spec.name, id: id, limit: bytes, limitWhy: limitWhy, maxConns: maxConns, ctx: pctx, cancel: cancel, stopCh: make(chan struct{})}
@@ -802,7 +803,7 @@ loop:
 			r.samples = append(r.samples, t.sample())
 			var bps float64
 			settled := true
-			for _, d := range p.dirs {
+			for i, d := range p.dirs {
 				d.series = append(d.series, d.pending.Swap(0))
 				if k := len(d.series); k >= mad {
 					var sum int64
@@ -815,7 +816,11 @@ loop:
 					d.settled, d.first = true, settledFrom(len(d.series))
 				}
 				settled = settled && d.settled
-				bps += d.rate(id)
+				rate := d.rate(id)
+				bps += rate
+				if t.rate != nil {
+					t.rate(dirName(spec, i), rate)
+				}
 			}
 			p.goodput.Store(math.Float64bits(bps / 8))
 			p.limitUnsent()

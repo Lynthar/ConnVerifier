@@ -26,6 +26,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -303,6 +304,7 @@ func run(ctx context.Context, cfg Config, inv protocol.Invite, version string, e
 		}
 		c.Path.Node = t.quic.hostport
 	}
+	t.rate = progress.Rates(ctx, c.ID, c.Path.Family)
 	allowance := min(probeAllowance, lg.Bytes/10)                            // a small grant still leaves the phases most of it
 	dirBytes := min(cfg.dirMB*1e6, (lg.Bytes-allowance)/int64(directions())) // a smaller grant shared alike
 	limitWhy := stopBudget

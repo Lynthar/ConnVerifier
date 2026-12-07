@@ -22,6 +22,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/traffic"
+	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/udpstp"
@@ -134,9 +135,9 @@ func (cfg Config) checkParams() map[string]any {
 }
 
 // Run opens a load session for UDP speed tests on the node at the first of inv's
-// addresses that answers, runs a downstream test and then an upstream one, and
-// returns the udp-load result. earlier holds the checks run before it on the same
-// path. It returns an error only when cfg is invalid.
+// addresses that answers, runs a downstream test and then an upstream one, reports
+// each new sub-interval's rate and returns the udp-load result. earlier holds the
+// checks run before it on the same path. It returns an error only when cfg is invalid.
 func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, earlier []result.Check) (c result.Check, err error) {
 	if cfg.dirMB < 0 {
 		return result.Check{}, errors.New("invalid configuration: negative traffic limit")
@@ -250,6 +251,7 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string, e
 		shared: protocol.UDPSTPKey(sess.Secret), keyID: uint8(lg.UDP.KeyID),
 		nodeTime: lg.UDP.Time, granted: granted, own: traffic.NewTally(c.Path.Family),
 	}
+	r.rate = progress.Rates(ctx, c.ID, c.Path.Family)
 	c.Path.Node = r.addr
 	switch {
 	case cfg.link != nil:
@@ -362,6 +364,7 @@ type run struct {
 	granted  time.Time
 	own      *traffic.Tally
 	link     traffic.Reader
+	rate     progress.RateFunc
 }
 
 // unix is the node's clock now, by its reading at the grant: PDUs are stamped with
@@ -520,8 +523,8 @@ func exchange(ctx context.Context, conn net.Conn, req []byte, deadline time.Time
 }
 
 // down receives a downstream test: Load PDUs are counted as they arrive, and every
-// trial interval the feedback goes back signed. It ends when the node says stop,
-// goes silent, or runs past its time.
+// trial interval the feedback goes back signed, reporting each new sub-interval's
+// rate. It ends when the node says stop, goes silent, or runs past its time.
 func (r *run) down(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys, s *side) {
 	recv, search := udpstp.NewReceiver(s.p), udpstp.NewSearch(s.p)
 	stopped := make(chan struct{})
@@ -556,6 +559,7 @@ func (r *run) down(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys,
 	tick := time.NewTicker(s.p.TrialInt)
 	defer tick.Stop()
 	var first time.Time
+	var seen uint32
 	feedback := func(action uint8) {
 		now := clock.Now()
 		st, ok := recv.Status(now)
@@ -577,6 +581,12 @@ func (r *run) down(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys,
 		st.Action, st.Auth = action, r.auth()
 		out := st.Marshal(keys.Client)
 		conn.Write(out[:])
+		if st.SubIntSeq > seen {
+			seen = st.SubIntSeq
+			if r.rate != nil {
+				r.rate("download", subIntervalRate(st.SubInt, r.ipv6))
+			}
+		}
 	}
 loop:
 	for {
@@ -613,8 +623,8 @@ loop:
 }
 
 // up sends an upstream test at the rate the node gives in each Status PDU, and
-// keeps the sub-intervals the node reports there. It ends when the node says stop,
-// goes silent, runs past its time, or asks for a rate this end does not send.
+// keeps the node's sub-intervals and reports their rates. It ends when the node
+// says stop, goes silent, runs past its time, or asks for a rate this end does not send.
 func (r *run) up(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys, rate protocol.UDPSTPRate, s *side) {
 	if !udpstp.Valid(rate) {
 		s.ended = endRate
@@ -671,6 +681,9 @@ func (r *run) up(ctx context.Context, conn net.Conn, keys protocol.UDPSTPKeys, r
 		if st.SubIntSeq > seen {
 			seen = st.SubIntSeq
 			s.subs = append(s.subs, st.SubInt)
+			if r.rate != nil {
+				r.rate("upload", subIntervalRate(st.SubInt, r.ipv6))
+			}
 		}
 		if st.RTTMin != protocol.UDPSTPNoDelay {
 			s.rttMin = st.RTTMin

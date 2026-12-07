@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -23,11 +24,35 @@ var (
 	byteLimit     = errors.New("ndt7 byte limit")
 )
 
+type liveTransfer struct {
+	bytes, first atomic.Int64 // payload bytes and time from the handshake to the first byte
+	server       atomic.Pointer[Measurement]
+}
+
 func transfer(ctx context.Context, ws *websocket.Conn, raw net.Conn, o Options, upload []byte, r *Result) {
 	deadline, cancel := context.WithDeadlineCause(ctx, r.Handshake.Add(o.Duration), durationLimit)
 	defer cancel()
 	running, finish := context.WithCancelCause(deadline)
 	defer finish(nil)
+
+	var live *liveTransfer
+	if o.rates != nil {
+		live = &liveTransfer{}
+		dir := "download"
+		if upload != nil {
+			dir = "upload"
+		}
+		wait := o.rates.Sample(running, dir, func() (float64, bool) {
+			s := Result{LastMeasurement: live.server.Load(), Bytes: live.bytes.Load(),
+				First: time.Duration(live.first.Load()), Last: time.Since(r.Handshake)}
+			n, span, ok := s.goodputInputs(upload != nil, s.serverReport())
+			if !ok {
+				return 0, false
+			}
+			return float64(n) * 8 / span.Seconds(), true
+		})
+		defer wait()
+	}
 
 	// The reader owns all server fields. Only the payload direction updates byte counts and times.
 	var workers sync.WaitGroup
@@ -37,11 +62,11 @@ func transfer(ctx context.Context, ws *websocket.Conn, raw net.Conn, o Options, 
 		stopSampling = o.OnTransfer(upload != nil, raw.RemoteAddr())
 	}
 	workers.Go(func() {
-		readErr = receive(ctx, running, finish, ws, r, upload != nil, o.Bytes)
+		readErr = receive(ctx, running, finish, ws, r, live, upload != nil, o.Bytes)
 		finish(readErr)
 	})
 	if upload != nil {
-		workers.Go(func() { finish(send(ctx, running, ws, r, o.Bytes, upload)) })
+		workers.Go(func() { finish(send(ctx, running, ws, r, live, o.Bytes, upload)) })
 	}
 	<-running.Done()
 	if stopSampling != nil {
@@ -79,7 +104,7 @@ func transfer(ctx context.Context, ws *websocket.Conn, raw net.Conn, o Options, 
 	}
 }
 
-func receive(ctx, running context.Context, finish context.CancelCauseFunc, ws *websocket.Conn, r *Result, upload bool, limit int64) error {
+func receive(ctx, running context.Context, finish context.CancelCauseFunc, ws *websocket.Conn, r *Result, live *liveTransfer, upload bool, limit int64) error {
 	var buf [chunkSize]byte
 	for {
 		kind, reader, err := ws.Reader(ctx)
@@ -91,10 +116,13 @@ func receive(ctx, running context.Context, finish context.CancelCauseFunc, ws *w
 			_, err = io.Copy(io.Discard, reader)
 		case kind == websocket.MessageText:
 			err = r.readText(reader, upload)
+			if upload && live != nil {
+				live.server.Store(r.LastMeasurement)
+			}
 		case upload:
 			return errors.New("ndt7: server sent binary data during upload")
 		default:
-			err = r.readBinary(running, reader, buf[:], limit)
+			err = r.readBinary(running, reader, buf[:], limit, live)
 			if err == byteLimit || err == durationLimit {
 				// The peer may have to finish its write before it can read our close frame.
 				finish(err)
@@ -132,7 +160,7 @@ func (r *Result) readText(reader io.Reader, upload bool) error {
 	return nil
 }
 
-func (r *Result) readBinary(running context.Context, reader io.Reader, buf []byte, limit int64) error {
+func (r *Result) readBinary(running context.Context, reader io.Reader, buf []byte, limit int64, live *liveTransfer) error {
 	var size int64
 	for running.Err() == nil {
 		want := min(int64(len(buf)), limit-r.Bytes)
@@ -141,7 +169,7 @@ func (r *Result) readBinary(running context.Context, reader io.Reader, buf []byt
 		}
 		n, err := reader.Read(buf[:want])
 		if n > 0 && running.Err() == nil {
-			r.payload(n)
+			r.payload(n, live)
 			size += int64(n)
 			if size > maxMessage {
 				return errors.New("ndt7: binary message exceeds 16 MiB")
@@ -163,7 +191,7 @@ func (r *Result) readBinary(running context.Context, reader io.Reader, buf []byt
 	return context.Cause(running)
 }
 
-func send(ctx, running context.Context, ws *websocket.Conn, r *Result, limit int64, buf []byte) error {
+func send(ctx, running context.Context, ws *websocket.Conn, r *Result, live *liveTransfer, limit int64, buf []byte) error {
 	if limit < minMessage {
 		return byteLimit
 	}
@@ -181,6 +209,9 @@ func send(ctx, running context.Context, ws *websocket.Conn, r *Result, limit int
 			written, err := w.Write(data[:min(len(data), chunkSize)])
 			if written > 0 && running.Err() == nil {
 				r.Bytes += int64(written)
+				if live != nil {
+					live.bytes.Store(r.Bytes)
+				}
 			}
 			if err != nil {
 				return err
@@ -211,11 +242,17 @@ func nextUploadSize(size, sent, left int64) int64 {
 	return size
 }
 
-func (r *Result) payload(n int) {
+func (r *Result) payload(n int, live *liveTransfer) {
 	elapsed := time.Since(r.Handshake)
 	if r.Bytes == 0 {
 		r.First = elapsed
+		if live != nil {
+			live.first.Store(int64(elapsed))
+		}
 	}
 	r.Last = elapsed
 	r.Bytes += int64(n)
+	if live != nil {
+		live.bytes.Store(r.Bytes)
+	}
 }

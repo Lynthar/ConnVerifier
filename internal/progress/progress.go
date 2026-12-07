@@ -4,6 +4,8 @@ package progress
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -13,7 +15,7 @@ type Kind uint8
 const (
 	Begin Kind = iota + 1 // a step starts
 	End                   // one check of the step ended
-	Rate                  // goodput over the last interval
+	Rate                  // current rate in one direction
 	Hold                  // connections held during a capacity check
 	Scan                  // progress through a pass of a port scan
 )
@@ -56,4 +58,41 @@ func Send(ctx context.Context, e Event) {
 	if f, ok := ctx.Value(contextKey{}).(Func); ok {
 		f(e)
 	}
+}
+
+// RateFunc reports one direction's current estimate in bits per second.
+type RateFunc func(direction string, bps float64)
+
+// Rates returns a reporter for this check and family, or nil without a receiver.
+func Rates(ctx context.Context, check, family string) RateFunc {
+	if ctx.Value(contextKey{}) == nil {
+		return nil
+	}
+	return func(direction string, bps float64) {
+		Send(ctx, Event{Kind: Rate, Check: check, Family: family, Direction: direction, BitsPerSecond: bps})
+	}
+}
+
+// Sample reads one direction once a second until phase ends. Call the returned
+// function after ending the phase to join the sampler before reporting the next step.
+func (f RateFunc) Sample(phase context.Context, direction string, rate func() (float64, bool)) func() {
+	if f == nil {
+		return func() {}
+	}
+	tick := time.NewTicker(time.Second)
+	var worker sync.WaitGroup
+	worker.Go(func() {
+		defer tick.Stop()
+		for {
+			select {
+			case <-phase.Done():
+				return
+			case <-tick.C:
+				if bps, ok := rate(); ok {
+					f(direction, bps)
+				}
+			}
+		}
+	})
+	return worker.Wait
 }

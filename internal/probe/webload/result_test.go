@@ -38,15 +38,17 @@ func measured(m method) observations {
 			start = start.Add(10 * time.Second)
 		}
 		for i := range d.flows {
-			f := flow{opened: true, bytes: 25 * mb, first: start, last: start.Add(8 * time.Second), handshake: 15 * time.Millisecond}
+			f := &d.flows[i]
+			f.opened, f.last, f.handshake = true, start.Add(8*time.Second), 15*time.Millisecond
+			f.first.Store(&start)
+			f.bytes.Store(25 * mb)
 			if upload {
-				f.bytes = 10 * mb
+				f.bytes.Store(10 * mb)
 			}
 			if m.id == CloudflareID {
 				f.server = cfL4{minRTT: 16 * time.Millisecond, hasRTT: true, sent: 100, retrans: 1}
 				f.place = location{colo: "EXA", city: "Example City", country: "ZZ"}
 			}
-			d.flows[i] = f
 		}
 		return d
 	}
@@ -98,12 +100,12 @@ func TestStatusRules(t *testing.T) {
 			{"no timed data or error", func(o *observations) { o.down.flows, o.up.flows = []flow{{opened: true}}, []flow{{opened: true}} }, result.Error, "webload.error.no_data", ""},
 			{"no download rate", func(o *observations) {
 				for i := range o.down.flows {
-					o.down.flows[i].last = o.down.flows[i].first
+					o.down.flows[i].last = *o.down.flows[i].first.Load()
 				}
 			}, result.Warn, "webload.inference.no_download", ""},
 			{"no completed upload", func(o *observations) {
 				for i := range o.up.flows {
-					o.up.flows[i].bytes = 0
+					o.up.flows[i].bytes.Store(0)
 					o.up.flows[i].last = time.Time{}
 				}
 			}, result.Warn, "webload.inference.no_upload", ""},

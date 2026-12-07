@@ -24,10 +24,6 @@ const (
 // evaluate turns the two directions into the check's metrics, inferences and
 // status. udpAnswers says the idle UDP check reached the node on this family.
 func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
-	header := 28
-	if c.Path.Family == "ipv6" {
-		header = 48
-	}
 	var measured, invalid, interrupted, warned, starved bool
 	var failure *result.Message
 	var lagOver uint64
@@ -72,7 +68,7 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 			continue
 		}
 		measured = true
-		if direction(c, cfg, s, header) {
+		if direction(c, cfg, s) {
 			warned = true
 		}
 		if s.recvBufOK && s.recvBuf < recvBuffer && !s.upstream {
@@ -104,13 +100,17 @@ func evaluate(c *result.Check, cfg Config, sides []side, udpAnswers bool) {
 	}
 }
 
+// subIntervalRate is the receiver's IP-layer rate in bits per second.
+func subIntervalRate(u protocol.UDPSTPSubInterval, ipv6 bool) float64 {
+	header := uint64(udpstp.IPBytes(0, ipv6))
+	return float64(u.Bytes+uint64(u.Datagrams)*header) * 8e6 / float64(max(u.Micros, 1))
+}
+
 // direction adds one measured direction's metrics and inferences to c and reports
 // whether anything about it calls for attention.
-func direction(c *result.Check, cfg Config, s side, header int) (warned bool) {
+func direction(c *result.Check, cfg Config, s side) (warned bool) {
 	dir, pre := s.name(), s.name()+"."
-	rate := func(u protocol.UDPSTPSubInterval) float64 { // IP-layer bits per second
-		return float64(u.Bytes+uint64(u.Datagrams)*uint64(header)) * 8e6 / float64(max(u.Micros, 1))
-	}
+	ipv6 := c.Path.Family == "ipv6"
 	begins := func(u protocol.UDPSTPSubInterval) time.Duration { // from the first feedback
 		return time.Duration(u.AccumMs)*time.Millisecond - time.Duration(u.Micros)*time.Microsecond
 	}
@@ -118,18 +118,19 @@ func direction(c *result.Check, cfg Config, s side, header int) (warned bool) {
 	var held []float64
 	var datagrams, reordered, duplicated uint64
 	for i, u := range s.subs {
-		if rate(u) > rate(s.subs[top]) {
+		if subIntervalRate(u, ipv6) > subIntervalRate(s.subs[top], ipv6) {
 			top = i
 		}
 		if s.congested && begins(u) >= s.congestedAt-time.Millisecond {
-			held = append(held, rate(u))
+			held = append(held, subIntervalRate(u, ipv6))
 		}
 		datagrams += uint64(u.Datagrams)
 		reordered += uint64(u.Counts.Reordered)
 		duplicated += uint64(u.Counts.Duplicated)
 	}
 	peak := s.subs[top]
-	capacity := result.Mbps(pre+"capacity", rate(peak))
+	peakRate := subIntervalRate(peak, ipv6)
+	capacity := result.Mbps(pre+"capacity", peakRate)
 
 	lower := false
 	infer := func(key string, params map[string]any, bound bool, basis ...string) {
@@ -151,7 +152,7 @@ func direction(c *result.Check, cfg Config, s side, header int) (warned bool) {
 		}
 		m := result.Mbps(pre+"capacity.held", median)
 		heldMetric = &m
-		if median < heldShare*rate(peak) {
+		if median < heldShare*peakRate {
 			infer("udp_load.inference.not_held", map[string]any{"peak_mbps": round3(*capacity.Value), "held_mbps": round3(*m.Value), "at_ms": begins(peak).Milliseconds()}, false, pre+"capacity.held", pre+"capacity.at")
 		}
 	}
