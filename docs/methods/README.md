@@ -58,10 +58,11 @@ as a poor network.
 
 ## Address families
 
-An invite with IPv4 and IPv6 addresses gets every check on each family, one family
-after the other, IPv4 first, each node check in a session of its own. Each family's
-results stand alone — never merged or averaged — and each load is compared with its
-own family's baseline, `quic-load` also with its own family's `tcp-load`. A family's
+An invite with IPv4 and IPv6 addresses gets the selected node checks on each
+family in turn, IPv4 first. The two baselines share a session and each load has
+its own. Each family's results stand alone — never merged or averaged — and
+each load is compared with its own family's baseline, `quic-load` also with
+its own family's `tcp-load`. A family's
 checks start ten seconds after the other family's last load, the longest a load
 waits for its own queue to drain. A family this host has no route to the node on
 (no route, or only a link-local address to send from) is `SKIP`, unless no family of
@@ -70,6 +71,9 @@ A family with a route over which the node does not answer is `ERROR`. `-family 4
 or `-family 6` runs one family, the gateway and DNS checks included. A host name in
 an invite counts in each family it resolves to, and results name the address the
 checks ran on.
+
+The public speed tests and iperf3 also honor `-family`. Ookla runs once on the
+address family its CLI selects.
 
 Verified between two network namespaces with both families on the veth pair (V1–V3,
 last run 2026-11-18): with the node's IPv6 ports dropping everything, IPv4 runs and

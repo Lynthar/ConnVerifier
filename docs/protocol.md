@@ -17,6 +17,12 @@ connection is:
 The TLS handshake or the data-plane HELLO must finish within 10 seconds of the
 connection being accepted. Neither side enables TCP keepalive.
 
+Public speed tests use M-Lab's
+[ndt7 v0.11.0 protocol](https://github.com/m-lab/ndt-server/blob/main/spec/ndt7-protocol.md)
+and [Locate v2](https://www.measurementlab.net/develop/locate-v2/), the
+[Cloudflare Network Quality measurement endpoints](https://developers.cloudflare.com/network-quality/),
+and the [LibreSpeed `garbage` and `empty` endpoints](https://github.com/librespeed/speedtest/blob/master/doc.md).
+
 ## Node identity
 
 A node has an Ed25519 key and a self-signed certificate for it. Its identity is

@@ -14,13 +14,17 @@
 每一次掉线都归因到悄悄超时、被关闭、被重置，还是节点说明原因后关闭。节点满了会直说，
 结果也会写明上限是节点定的，不是你的网络。
 
-`connverifier check` 先测本机到默认网关的往返（IPv4、IPv6 各一组）和到每个 DNS 解析器的往返，不需要节点。然后在同一条路径上并排测 UDP 和 TCP 的往返时延及其变化，以及 UDP 丢包——
+`connverifier check` 先测本机到默认网关的往返（IPv4、IPv6 各一组）和到每个 DNS 解析器的往返，不需要节点。有邀请串时，再沿到节点的路径并排测 UDP 和 TCP 的往返时延及其变化，以及 UDP 丢包——
 不用对时，也能把丢包拆成去程和回程。接着先用 TCP、再用 QUIC（HTTP/3）把路径跑满——下行、上行、
 双向——分别报 goodput，以及同样的往返时延在跑满时涨了多少，响应度按 IETF 草案 `draft-ietf-ippm-responsiveness` 的口径给出。
 最后单用 UDP 把路径灌满，两个方向各一次，按 RFC 9097 的定义报 IP 层容量，报文用 RFC 9946 的。
 
+没有节点也能测带宽，默认检查在终端里会先问你要不要测到 M-Lab。你也可以点名 Cloudflare 或 LibreSpeed，
+或把本机装的 Ookla Speedtest CLI 和 iperf3 的结果放进同一份报告。用法见[公共测速与外部工具](#公共测速与外部工具)。
+
 单个程序。依赖是 Go 项目自己的 `golang.org/x/term`、`golang.org/x/sys`、`golang.org/x/crypto` 与
-`golang.org/x/net`，以及做 QUIC 的 [quic-go](https://github.com/quic-go/quic-go)。
+`golang.org/x/net`，以及做 QUIC 的 [quic-go](https://github.com/quic-go/quic-go) 和 ndt7 用的
+[`github.com/coder/websocket`](https://github.com/coder/websocket)。
 
 ## 构建
 
@@ -66,12 +70,13 @@ ulimit -n 20480
 端口的握手——向每个解析器在 2 秒内发 20 个查询，再在 UDP 和 TCP 上各发每秒 50 个小包，持续 20 秒（`-rate`、`-duration`），再用 TCP
 分三段把路径跑满，每段至多 20 秒（`-load-time`），然后用 QUIC 再跑同样的三段，最后单发 UDP，每个方向 10 秒，
 由节点搜出这条路最多送得到多少。一段的数值稳定了就结束，
-所以流量随线路速率增长：100 Mbit/s 下整次检查约 1–2 GB，1 Gbit/s 下 10–20 GB，每段每个方向至多
+所以流量随线路速率增长。节点检查在 100 Mbit/s 下约用 1–2 GB，1 Gbit/s 下 10–20 GB，每段每个方向至多
 25 000 MB（`-load-mb`）；其中 UDP 跑满在 1 Gbit/s 下每个地址族约 2 GB。开跑前先说明最多会用掉多少流量并请你确认，和 `capacity` 一样。UDP 探测出现之前
 建的邀请串里没有 UDP 端口，这时 UDP 那一项报 `UNSUPPORTED`；不支持负载的旧节点或邀请串，几项负载
 都报 `UNSUPPORTED`，节点不提供 QUIC 时 QUIC 那一项报 `UNSUPPORTED`，没开 UDP 速度测试端口时 `udp-load` 报 `UNSUPPORTED`。`-only` 只跑列出的检查——
 `-only udp-baseline` 就是单跑 20 秒的空闲部分——其余报 `SKIP`；两项基线是同一次并排测量，选哪一项都两项一起跑。
-没有邀请串时 `check` 只跑网关和 DNS 两项，要节点的几项报 `SKIP`。
+没有邀请串时 `check` 只跑网关和 DNS 两项，要节点的几项报 `SKIP`。公共测速与外部工具要点名才跑（见[下文](#公共测速与外部工具)），
+摘要里不列没点名的那几项，只用一行列出它们的开关。
 
 邀请串同时有 IPv4、IPv6 地址时，每项检查在两族上各跑一次，一族跑完再跑另一族，IPv4 在先；每族各出一行，不合并。
 所以整次检查的时间和流量都翻倍，确认时报的流量按两族合计。`-family 4` 或 `-family 6` 只跑一族。本机到节点没有那一族的路由，
@@ -140,12 +145,16 @@ IPv4，到节点 example
 
 要知道的
   - 走 Wi-Fi 出去的流量：无线这一段的时延与丢包都算在结果里。
-  - 上面这些结论只对到这个节点的路径成立：……
+  - 用节点数据得出的结论只对到该节点的路径成立。……
 ```
 
 对着节点的 `check` 按地址族各说一遍：到这个节点的路上，视频会议、联机游戏、大文件下载行不行，
 由哪些量决定：判「行」也给出丢包与往返；前两样分线路空闲时与被占满时，占满时按起决定作用的那个阶段说成「有人同时下载时」这样的场景。到节点的往返时延是其中一个量，节点离得远，光这一项就过不了线
 （[各条线与出处](docs/methods/uses.md)，英文）。
+
+某个地址族没有可用的节点 TCP 下行值时，「大文件下载」按 ndt7、Cloudflare、LibreSpeed 的顺序取第一个确切的下行值。
+如果拿到的都只是下限，就取同一顺序里的第一个。下限达到 100 Mbit/s 就能判「行」，低于这条线只能报「没法判」。
+结论只对到那台服务器的路径成立。视频会议和联机游戏仍需要节点。
 
 `capacity -detail` 的节选：
 
@@ -178,16 +187,19 @@ TCP 长连接容量：注意（WARN）
 `check`、`capacity`、`ports` 每跑一次，还把完整结果（同一份 JSON）存成一个只有本人能读的文件：Linux 在
 `~/.local/state/connverifier/results`（设了 `$XDG_STATE_HOME` 就在它下面），macOS 在
 `~/Library/Application Support/connverifier/results`，Windows 在 `%LocalAppData%\connverifier\results`。
-只留最近 200 份；加 `-no-save` 就不存。结果里有节点的地址和节点看到的本机公网地址。
+只留最近 200 份；加 `-no-save` 就不存——不在终端里跑、又要测 M-Lab 或 LibreSpeed 公共服务器时例外，这时 `-no-save`
+会被拒绝（退出码 2），因为这两家的每日次数要从这些文件里数。结果里有节点的地址和节点看到的本机公网地址。
 `connverifier report` 把最近一份重新打印出来，`report 文件` 打印另一份，可以是摘要、`-detail` 或
 `-format json`；`report -list` 列出存着的各份。
 
 `connverifier share` 把一份存下的结果（最近一份，或指定的文件）打印成可以交给别人的样子：节点的地址和名字换成
-`node-1`，节点看到的本机地址去掉，报错文字里的地址、网卡硬件地址和主目录路径里的用户名都拿掉。默认打印摘要，
+`node-1`，节点看到的本机地址去掉，报错文字里的地址、网卡硬件地址和主目录路径里的用户名都拿掉。
+测速服务器的地点、ndt7 的测试 UUID、LibreSpeed 的服务器名和赞助方、Ookla 的结果链接也会去掉。默认打印摘要，
 `-format json` 与 `-o 文件` 得到一份文件。时间和各项测得的值都保留。
 
-全部走旗标。`check`：`-node`、`-only`（全部）、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
-`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
+全部走旗标。`check`：`-node`、`-only`、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
+`-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-mlab`、`-ndt7-server`、`-cloudflare`、`-librespeed`、`-librespeed-server`、
+`-ookla`、`-iperf3`、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
 `-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
 `-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
@@ -201,8 +213,59 @@ TCP 长连接容量：注意（WARN）
 
 两端都不开 TCP keepalive：keepalive 会不断刷新 NAT 映射，那样测出来的结果永远是「NAT 很稳」。
 
+### 公共测速与外部工具
+
+在终端里跑 `check`，没有邀请串、没给 `-only`、也没点名 ndt7 时，会单独问这一次要不要用 M-Lab，并告诉你它会公开什么。
+不带命令启动也一样。答 `y` 就测，直接回车就跳过，其他检查照跑。单给 `-yes` 不算同意这项测试。
+有邀请串时要主动选 ndt7。Cloudflare、LibreSpeed 和两个外部工具都要点名才跑。点名的测试合在一次负载确认里。
+标准输入不是终端时，既要点名，也要加 `-yes`。
+
+M-Lab 会按 CC0 永久公开你的公网 IP、测试时间和测量值。Cloudflare 把测试记在令牌所属账号下，连到的各台服务器都能看到你的来源地址。
+各家收到什么、分享版留下什么，见[隐私说明](PRIVACY.md)。
+
+表里的流量是一个地址族上下行的合计。两族都能测时先测 IPv4，`-family 4` 或 `-family 6` 可指定一族。
+Ookla 自己选地址族，整次只跑一次。
+
+| `check` 开关 | 测到哪里、怎么测 | 1 Gbit/s 线路的流量 |
+|---|---|---|
+| `-mlab` | 由 Locate 找附近的 M-Lab 服务器，ndt7 每个方向一条 TCP 连接，至多 13 秒。 | 至多约 3250 MB，每族负载上限 6000 MB |
+| `-ndt7-server URL` | 直接测指定的 `ws://` 或 `wss://` 服务器，跳过 Locate，与 `-mlab` 互斥。 | 同 `-mlab` |
+| `-cloudflare` | 用四条并行连接测到 Cloudflare，Network Quality 账号令牌从 `CONNVERIFIER_CLOUDFLARE_TOKEN` 读。 | 约 3125 MB |
+| `-librespeed` | 从公共列表里挑往返最快的服务器，下行六条连接，上行三条。 | 约 3125 MB |
+| `-librespeed-server URL` | 直接测指定的 `http://` 或 `https://` 后端目录，跳过公共列表。 | 同 `-librespeed` |
+| `-ookla` | 调本机装的 Ookla Speedtest CLI，首次使用要先自己运行 `speedtest` 接受条款。 | 由 Ookla 决定，整次通常 1–2 GB |
+| `-iperf3 HOST[:PORT]` | 调本机的 iperf3 测指定服务器（默认端口 5201），先上传 10 秒，再下载 10 秒。 | 约 2500 MB |
+
+Cloudflare、LibreSpeed 每个方向跑 10 秒，在途的上传最多再给 5 秒。这两项和外部工具都没有本工具设的字节上限，
+Cloudflare 的令牌额度用完会停。LibreSpeed 在确认后才从公共列表里选服务器，选中的服务器名和赞助方记在本机结果里。
+
+上表的开关会把相应测试加进来，即使 `-only` 列的是其他检查。也可以在 `-only` 里写
+`ndt7`、`cloudflare`、`librespeed`、`ookla`、`iperf3`。点名 Cloudflare 仍要给令牌，点名 iperf3 仍要给服务器。
+
+非交互运行时，M-Lab 和 LibreSpeed 公共服务器各有独立的限额，滚动 24 小时内各至多 4 次。
+次数从本机存下的结果里数，每测一个地址族算一次。交互测过的和失败的也算，跳过的和自定服务器不算。
+这两项只要有一项会跑，就必须存结果，加 `-no-save` 会以退出码 2 结束。交互运行时本机不限次，M-Lab 要求交互测试每天至多 40 次。
+
+用 cron 时要自行打散启动时间。下面的 crontab 每天在 03:00 到 04:00 之间测一次，`connverifier` 需在 cron 的 `PATH` 里。
+
+```cron
+SHELL=/bin/bash
+0 3 * * * sleep $((RANDOM * 3600 / 32768)) && connverifier check -only ndt7 -yes
+```
+
+### 在中国大陆
+
+从中国大陆测这三家公共设施，测到的路径包含出境链路。截至 2026 年 12 月，M-Lab 在大陆没有站点，邻近的在香港、台北和东京。
+Cloudflare 的测速域名在大陆时通时断，LibreSpeed 公共列表上最近的服务器在东京。
+
+想测境内的宽带，可以在国内云主机或熟人的宽带上起一个节点。云主机先碰到带宽上限时，测出来的就是云主机的限速，看不出宽带还能有多快。
+本机装了 Ookla CLI，`-ookla` 可以自动选到国内运营商的服务器，不过 speedtest.net 在大陆也时通时断。
+手上有允许程序访问的国内 LibreSpeed 服务器，可以用 `-librespeed-server` 直接指定。
+
 ## 能力边界
 
+- **公共测速只测到选中的那台服务器。** 三家的连接数和时长不同，数值不能直接比较。ndt7 每个方向只有一条 TCP 连接，可能跑不满线路。
+- **外部工具的数值按原工具转述。** 本工具不验证 Ookla 或 iperf3 的测法，也不用它们判断三种用途。Ookla 自己选地址族，`-family` 对它无效。
 - **UDP 容量是单流、到一个节点的。** `udp-load` 只发一条流，IP 包至多 1250 字节；约 1 Gbit/s 以上本机或节点可能先到头，
   那时报的是下限。它的数值在受控链路上验到 1 Gbit/s，并与参考实现在同一条链路上对过；真实线路只验过一条，在 500 Mbit/s 以下。
   `quic-load` 的 goodput 是 QUIC 自己的拥塞控制跑出来的，比 TCP 低不能证明网络在限 UDP。
@@ -254,6 +317,7 @@ RTT 百分位、掉线归因、带抖动的指数退避重连，以及给无人�
   邀请串。
 
 完整的威胁模型见 [docs/threat-model.md](docs/threat-model.md)。
+各项检查的数据去向和分享版保留的内容见[隐私说明](PRIVACY.md)。
 
 ## 许可证
 

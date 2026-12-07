@@ -12,8 +12,8 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | The node operator's address and reputation | A node used as a reflector draws abuse complaints |
 | The node host's other services | Port checks redirect every port not excluded to the node |
 | The user's own network | A stress check can briefly cut off other devices on it |
-| Credentials | Invite tokens and the node's private key |
-| Privacy | A node necessarily sees the client's public address; local results hold node and client addresses |
+| Credentials | Invite tokens, the node's private key and the Cloudflare account token |
+| Privacy | The node, public speed-test services and servers contacted by external tools see the client's source address. Local results can hold client and server addresses, server locations, ndt7 test IDs and Ookla result links |
 | Measurement integrity | A result must not be made to look better or worse than the path was |
 
 ## Adversaries
@@ -25,6 +25,8 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | A3 | Someone with a leaked invite | Like A2, without the operator knowing |
 | A4 | An on-path party | Observes, delays, drops, injects or alters unencrypted traffic |
 | A5 | A malicious node | Answers a client that was given its invite with anything at all |
+| A6 | A speed-test service or its operator, including librespeed.org and the volunteers on its list | Sees the client's source address and can return arbitrary content. The list can point to any host |
+| A7 | A locally installed Ookla CLI or iperf3 | Can read its arguments and environment and return untrusted output, including malformed data, misleading measurements or arbitrary diagnostics |
 
 ## Threats and mitigations
 
@@ -49,6 +51,13 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | A node's logs expose its users | A2 | Aggregate counts only by default; per-session logging with client addresses is opt-in; tokens are never logged or stored |
 | The node key leaks | A1 | On systems with Unix permissions the node refuses a state directory, key or invite file that others can read; a new key invalidates every invite |
 | A node holds a client hostage | A5 | Every read and write has a deadline; the run has a time budget; cancellation releases every connection and goroutine |
+| A check contacts an external service without the user's agreement | A6, A7 | A default terminal check without an invite asks separately before contacting M-Lab, even with `-yes`. Explicitly selected services and tools share the load confirmation. Unattended runs require both selection and `-yes`. The client contacts Locate, fetches the LibreSpeed list, probes test endpoints and starts external tools only after confirmation. Planning can resolve a user-supplied hostname before the prompt |
+| A server supplies malformed JSON, HTTP headers or WebSocket messages | A6 | Locate and LibreSpeed lists and ndt7 measurement JSON are limited to 64 KiB each. The client streams ndt7 binary payload with a 16 MiB limit per message. Cloudflare and LibreSpeed response headers are limited to 64 KiB. The ndt7 measurement, LibreSpeed list and Cloudflare timing-header parsers have fuzz targets |
+| A stalled ndt7 server ties up the client | A6 | Each Locate request, including redirects, and each WebSocket upgrade, including TCP and TLS, has a 10 s timeout. The client tries at most four download candidates |
+| The Cloudflare token leaks | A4, A6, A7 | Only the fixed Cloudflare HTTPS endpoints receive the bearer header, and the client does not follow redirects. It keeps no token file, leaves request headers out of results and logs, and removes the token from child environments. If a server echoes a secret in a recorded response field, that field can still reach the local report |
+| A tampered LibreSpeed list directs traffic to a third party | A6 | After explicit selection and load confirmation, each candidate receives up to three GETs with empty bodies per family. Only the selected server gets the load, with six download connections and three upload connections for 10 s each way and up to 5 s more for uploads in flight. An unattended run checks the four-test limit against the past 24 hours of saved results, counting each family once. Concurrent runs can see the same remaining allowance. The list can still name a host whose operator never agreed to receive probes or test traffic |
+| An external tool interprets a server name as an option or inherits credentials | A7 | Tools receive an argument list without a shell. The iperf3 host and port are separate arguments. The client rejects a leading dash in the hostname, whitespace or control characters in the address, and a port outside 1–65535. The child environment omits `CONNVERIFIER_NODE` and `CONNVERIFIER_CLOUDFLARE_TOKEN` |
+| External tool output exhausts resources or distorts a verdict | A7 | Each process is stopped above 4 MiB of stdout or 64 KiB of stderr. Ookla has 120 s in total and each iperf3 direction has 40 s. Both JSON parsers have fuzz targets. The report attributes the measurements to the tool and version and excludes them from use verdicts |
 
 ## Out of scope
 
@@ -60,3 +69,5 @@ What ConnVerifier protects, against whom, and how. The wire details are in
   still applies; port checks belong on nodes the user trusts.
 - Results gathered while an on-path party actively tampers with the path: the
   result describes the path as it was, and cannot prove it was not tampered with.
+- How public services, server operators and external tools handle data once
+  they receive it is governed by their own policies. [Privacy policy](../PRIVACY.md).

@@ -18,7 +18,8 @@ the node closing it with a stated reason. When the node is full it says so, and
 the result says the node, not your network, set the limit.
 
 `connverifier check` first times the round trip to this host's default gateway,
-for IPv4 and IPv6, and to each DNS resolver it uses — no node needed. Then it measures the path's round-trip time and its variation
+for IPv4 and IPv6, and to each DNS resolver it uses — no node needed. With an
+invite it also measures the path's round-trip time and its variation
 over UDP and TCP side by side, and UDP loss — split into the way to the node and
 the way back, without synchronized clocks. Then it loads the path with TCP —
 download, upload, both — and again with QUIC (HTTP/3), and reports each load's
@@ -27,9 +28,15 @@ responsiveness in the terms of the IETF draft `draft-ietf-ippm-responsiveness`.
 Last it fills the path with UDP alone, one direction at a time, and reports the
 IP-layer capacity of RFC 9097, searched with the packets of RFC 9946.
 
+Without a node, a default terminal check offers a bandwidth test to M-Lab.
+You can also select Cloudflare or LibreSpeed, or include results from a locally
+installed Ookla Speedtest CLI or iperf3 in the same report
+([flags and traffic estimates](#public-speed-tests-and-external-tools)).
+
 One binary. Its dependencies are the Go project's `golang.org/x/term`,
-`golang.org/x/sys`, `golang.org/x/crypto` and `golang.org/x/net`, and
-[quic-go](https://github.com/quic-go/quic-go) for QUIC.
+`golang.org/x/sys`, `golang.org/x/crypto` and `golang.org/x/net`,
+[quic-go](https://github.com/quic-go/quic-go) for QUIC and
+[`github.com/coder/websocket`](https://github.com/coder/websocket) for ndt7.
 
 ## Build
 
@@ -83,8 +90,8 @@ ICMP echo, or TCP handshakes on port 53, 80 or 443 when ICMP gets no answer — 
 (`-rate`, `-duration`), then loads the path in three phases of at most 20 seconds
 (`-load-time`) over TCP, and the same three over QUIC, then sends UDP alone for ten
 seconds each way while the node searches for the most the path delivers. A phase
-ends once its values settle, so the traffic grows with the line's rate: about
-1–2 GB for a whole check at 100 Mbit/s, 10–20 GB at 1 Gbit/s, up to 25 000 MB per
+ends once its values settle, so the traffic grows with the line's rate. The node
+checks use about 1–2 GB at 100 Mbit/s, 10–20 GB at 1 Gbit/s, up to 25 000 MB per
 direction of a phase (`-load-mb`); the UDP load is about 2 GB of that at 1 Gbit/s
 on each address family. It says how much that may be and asks for confirmation before it
 starts, as `capacity` does. An invite made before UDP probes existed
@@ -93,7 +100,10 @@ without load reports the load checks `UNSUPPORTED`, a node without QUIC the
 QUIC one, and a node without the UDP speed test port `udp-load`. `-only` runs just the checks it lists — `-only udp-baseline` is the
 20-second idle part alone — and reports the others `SKIP`; the two baselines are one
 measurement side by side, so either runs both. Without an invite, `check` runs the
-gateway and DNS checks and reports the checks that need a node `SKIP`.
+gateway and DNS checks and reports the checks that need a node `SKIP`. The public
+speed tests and the external tools run only when asked for
+([below](#public-speed-tests-and-external-tools)); the summary leaves out the
+ones nobody asked for and names their flags in one line instead.
 
 An invite with IPv4 and IPv6 addresses gets every check on each family, one family
 after the other, IPv4 first — a result line each, never merged — so a whole check
@@ -176,7 +186,7 @@ Checks
 
 To keep in mind
   - Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.
-  - These answers hold for the path to this node only: ...
+  - Answers based on node checks apply only to the path to that node. ...
 ```
 
 For each address family a `check` against a node says whether a video call, an online
@@ -185,6 +195,13 @@ the line idle and with it loaded — and which quantities decided: a good answer
 under load names the phase that decided it as what someone else on the line was doing. The round trip to the
 node is one of the quantities, so a distant node fails it by its distance alone
 ([the lines and where they come from](docs/methods/uses.md)).
+
+If an address family has no usable node TCP download rate, the large-download
+verdict uses the first exact download rate from ndt7, Cloudflare, then LibreSpeed.
+If all usable rates are lower bounds, it takes the first in the same order. A
+bound of at least 100 Mbit/s is good enough for a large download. A smaller
+bound leaves the verdict unknown. The answer applies only to the path to that
+server. Calls and games still need a node.
 
 `capacity -detail`, shortened:
 
@@ -224,7 +241,9 @@ Each `check`, `capacity` and `ports` run also keeps its full result — the same
 in a file only its owner can read: under `~/.local/state/connverifier/results` on
 Linux (`$XDG_STATE_HOME` when set), `~/Library/Application Support/connverifier/results`
 on macOS, `%LocalAppData%\connverifier\results` on Windows. The newest 200 stay;
-`-no-save` keeps none. A result holds the node's address and the public address the
+`-no-save` keeps none, except that a run without a terminal that uses M-Lab or the
+public LibreSpeed list refuses it (exit status 2): their daily limit is counted
+from these files. A result holds the node's address and the public address the
 node saw this host at. `connverifier report` prints the latest again and
 `report FILE` any other, as the summary, with `-detail` or as `-format json`;
 `report -list` lists what is kept.
@@ -232,12 +251,14 @@ node saw this host at. `connverifier report` prints the latest again and
 `connverifier share` prints a saved result — the latest, or the file named — in a
 form to hand to someone else: the node's address and name become `node-1`, the
 address the node saw this host at is gone, and addresses, hardware addresses and the
-user name in a home path are taken out of error texts. It prints the summary by
-default; `-format json` and `-o FILE` give the copy as a file. Times and every
-measured value stay.
+user name in a home path are taken out of error texts, as are speed-test server
+names and places, ndt7 test IDs, LibreSpeed sponsors and Ookla result links. It
+prints the summary by default; `-format json` and `-o FILE` give the copy as a
+file. Times and every measured value stay.
 
-Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate` (50), `-duration` (20s),
+Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
+`-mlab`, `-ndt7-server`, `-cloudflare`, `-librespeed`, `-librespeed-server`, `-ookla`, `-iperf3`,
 `-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
 `-heartbeat` (30s), `-dial-timeout` (5s), `-io-timeout` (5s), `-min-backoff`
 (500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
@@ -258,8 +279,68 @@ Everything is a flag. `check`: `-node`, `-only` (all), `-family` (both), `-rate`
 Neither side enables TCP keepalive: keepalive probes would refresh the NAT
 mapping and quietly turn every result into "the NAT is fine".
 
+### Public speed tests and external tools
+
+In a terminal, `check` with no invite and no `-only` — including a start with no
+command at all — asks whether to measure the line against M-Lab, after saying
+what M-Lab publishes. `y` runs it for this run only; anything else skips it and
+the other checks go on. `-yes` does not answer this question. With an invite,
+M-Lab runs only when named. Cloudflare, LibreSpeed, Ookla and iperf3 always need
+naming, by their flag or in `-only`. A named test goes through the same
+confirmation as the loads, so without a terminal it also needs `-yes`.
+
+M-Lab publishes your public IP address, the test time and the measurements,
+permanently and under CC0. Cloudflare records the test under the account the
+token belongs to, and every server tested against sees your address. What each
+service and tool receives is in the [privacy policy](PRIVACY.md).
+
+The traffic below is both directions on one address family. These run after the
+node checks, IPv4 first, `-family` choosing one; Ookla runs once, on whichever
+family the CLI picks.
+
+| `check` flag | What it measures | Traffic at 1 Gbit/s |
+|---|---|---|
+| `-mlab` | ndt7 to the nearby M-Lab server Locate picks: one TCP connection, up to 13 s each way | about 3250 MB, at most 6000 MB |
+| `-ndt7-server URL` | the same against your own `ws://` or `wss://` server, instead of M-Lab | as `-mlab` |
+| `-cloudflare` | Cloudflare's Network Quality endpoints, four connections, with the account token in `CONNVERIFIER_CLOUDFLARE_TOKEN` | about 3125 MB |
+| `-librespeed` | the public LibreSpeed server with the shortest round trip, six connections down and three up | about 3125 MB |
+| `-librespeed-server URL` | the same against this `http://` or `https://` backend directory, without the public list | as `-librespeed` |
+| `-ookla` | the Ookla Speedtest CLI installed on this host; accept its terms once yourself by running `speedtest` | set by Ookla, usually 1–2 GB |
+| `-iperf3 HOST[:PORT]` | the installed iperf3 client against your server (port 5201 by default), 10 s up then 10 s down | about 2500 MB |
+
+Cloudflare and LibreSpeed run 10 s each way, and an upload still in flight then
+gets up to 5 s more. Neither has a byte cap, nor do the external tools; a
+Cloudflare token's byte budget can end a test early. The LibreSpeed server is
+picked after the confirmation, so its name and sponsor appear in the result, not
+in the notice.
+
+The flags add their test even when `-only` lists other checks, and `-only`
+accepts `ndt7`, `cloudflare`, `librespeed`, `ookla` and `iperf3` as names of its
+own. Cloudflare still needs the token, and iperf3 a server.
+
+Without a terminal, M-Lab and the public LibreSpeed list each allow four tests in
+24 hours from this host, counted from the saved results: each family tested
+counts once, interactive and failed tests included, skipped ones and your own
+servers not. Such a run refuses `-no-save` (exit status 2). In a terminal there
+is no local limit; M-Lab's own limit is 40 tests a day.
+
+M-Lab asks automated clients to spread their tests over the day. This crontab
+line runs once a day at a random time between 03:00 and 04:00, with
+`connverifier` on cron's `PATH`:
+
+```cron
+SHELL=/bin/bash
+0 3 * * * sleep $((RANDOM * 3600 / 32768)) && connverifier check -only ndt7 -yes
+```
+
 ## Limitations
 
+- **Public speed tests measure the path to the selected server.** The three
+  services use different connection counts and test durations, so their rates
+  cannot be compared directly. A single ndt7 connection may leave capacity unused.
+- **Ookla and iperf3 report their own measurements.** ConnVerifier does not
+  verify their methods or use their numbers to judge calls, games or downloads.
+  Ookla selects its own address family even when you pass `-family`.
 - **UDP capacity is one flow to one node.** `udp-load` sends a single flow of
   packets of at most 1250 bytes; above about 1 Gbit/s either end may be what
   gives out, and the value is then a lower bound. Its values have been checked
@@ -343,6 +424,8 @@ soak runs.
   record it locally; they never contain the invite.
 
 The full threat model is in [docs/threat-model.md](docs/threat-model.md).
+For what each service receives and what a shared copy retains, see the
+[privacy policy](PRIVACY.md).
 
 ## License
 
