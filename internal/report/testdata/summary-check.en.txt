@@ -17,15 +17,10 @@ Checks
   TCP load (IPv4): attention, down 93.5 Mbit/s, up ≥ 19.9 Mbit/s; other traffic on this computer while uploading
   QUIC load (IPv4): attention, down ≥ 93.5 Mbit/s, up ≥ 19.9 Mbit/s; QUIC well behind TCP while downloading
   UDP load (IPv4): attention, down 99.3 Mbit/s, up 301 Mbit/s; upstream it reached 301 Mbit/s at first, then held near 100
-  ndt7 (IPv4): skipped. Not run: add -mlab to measure bandwidth to an M-Lab server.
-  ndt7 (IPv6): skipped
-  Cloudflare (IPv4): skipped. Not run: set CONNVERIFIER_CLOUDFLARE_TOKEN to your Cloudflare Network Quality account token and add -cloudflare.
-  Cloudflare (IPv6): skipped
-  LibreSpeed (IPv4): skipped. Not run: add -librespeed for the public list or -librespeed-server URL for your own server.
-  LibreSpeed (IPv6): skipped
 
 To keep in mind
   - Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result.
   - IPv4: the hop to the default gateway alone loses 4%; the answers above include it.
   - A bandwidth shown with ≥ is a lower bound: the load stopped before it found the limit, and the true value is no lower.
-  - These answers hold for the path to this node only: the round trip changes with the node's distance, and a peer elsewhere has another; whether loss and excess delay arise at home, at the provider or on the way to the node, this run cannot tell.
+  - Answers based on node checks apply only to the path to that node. A peer at a different distance has a different round trip. This run cannot tell whether loss and excess delay arise at home, at the provider or on the way to the node.
+  - For additional bandwidth checks, use -mlab, -cloudflare (requires an account token), -librespeed.

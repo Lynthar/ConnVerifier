@@ -71,12 +71,14 @@ type Run struct {
 }
 
 // Use is what one kind of application can expect over one path, judged from the
-// run's own metrics: one per use, node and address family, never merged across them.
+// run's own metrics: one per use, endpoint and address family, never merged across
+// them. SourceClass names the speed-test service when it supplied the download.
 type Use struct {
 	ID            string      `json:"id" share:"keep"`
 	MethodVersion int         `json:"method_version" share:"keep"`
 	Node          string      `json:"node" share:"node"`
 	Family        string      `json:"family,omitempty" share:"keep"`
+	SourceClass   string      `json:"source_class,omitempty" share:"keep"`
 	Conditions    []Condition `json:"conditions"`
 }
 

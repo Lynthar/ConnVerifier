@@ -17,15 +17,10 @@ IPv4，到节点 example
   TCP 跑满（IPv4）：注意，下行 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；上传时本机还有别的流量
   QUIC 跑满（IPv4）：注意，下行 ≥ 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；下载时 QUIC 明显慢于 TCP
   UDP 跑满（IPv4）：注意，下行 99.3 Mbit/s，上行 301 Mbit/s；上行开头到过 301 Mbit/s，之后稳在 100 上下
-  ndt7（IPv4）：跳过，没有跑：要测到 M-Lab 服务器的带宽，加 -mlab。
-  ndt7（IPv6）：跳过
-  Cloudflare（IPv4）：跳过，没有跑：要测到 Cloudflare 的带宽，把账号的 Network Quality 令牌放在环境变量 CONNVERIFIER_CLOUDFLARE_TOKEN 里，再加 -cloudflare。
-  Cloudflare（IPv6）：跳过
-  LibreSpeed（IPv4）：跳过，没有跑：用 LibreSpeed 公共列表加 -librespeed，用自己的服务器加 -librespeed-server URL。
-  LibreSpeed（IPv6）：跳过
 
 要知道的
   - 走 Wi-Fi 出去的流量：无线这一段的时延与丢包都算在结果里。
   - IPv4：到默认网关这一段自己就丢了 4%，上面的结论里含着它。
   - 带「≥」的带宽是下限：跑满检查在测出上限之前就停了，真实值不低于它。
-  - 上面这些结论只对到这个节点的路径成立：往返时延随节点的远近变，对方在别处时要另算；丢包与多出的时延出在家里、运营商还是去节点的路上，这次分不出。
+  - 用节点数据得出的结论只对到该节点的路径成立。对方在别处，往返时延会随距离而变。丢包与多出的时延出在家里、运营商还是去节点的路上，这次分不出。
+  - 可用 -mlab，-cloudflare（需要账号令牌），-librespeed 测到相应服务器的带宽。

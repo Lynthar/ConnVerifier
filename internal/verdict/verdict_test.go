@@ -229,7 +229,7 @@ func TestLowerBoundPastTheGoodLine(t *testing.T) {
 	}
 }
 
-// Each node and family is judged alone, and a run without a node has no uses.
+// Each node and family is judged alone. A gateway alone has no uses.
 func TestPathsStayApart(t *testing.T) {
 	v6 := good("ipv6")
 	v6[baseline.UDPID]["loss"] = 9
@@ -245,42 +245,169 @@ func TestPathsStayApart(t *testing.T) {
 	}
 }
 
-// Every metric a verdict names must be one the checks report: the golden results
-// of the baseline and load packages hold the names those packages emit.
-func TestBasisMetricsExist(t *testing.T) {
-	var checks []result.Check
-	for _, f := range []string{"../probe/baseline/testdata/run.json", "../probe/load/testdata/run.json"} {
-		data, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
+func TestDownloadSources(t *testing.T) {
+	down := func(id, source string, mbps float64, bound bool) result.Check {
+		c := check(id, result.Pass, "ipv4", nil)
+		c.Metrics = []result.Metric{num("download.goodput", result.UnitMbps, mbps)}
+		c.Metrics[0].AtLeast = bound
+		if bound {
+			c.Status = result.Warn
 		}
-		var r result.Run
-		if err := json.Unmarshal(data, &r); err != nil {
-			t.Fatal(err)
+		if source != "" {
+			c.Path.Node = id + ".example"
+			c.Params = map[string]any{"source_class": source, "city": id + " City"}
 		}
-		checks = append(checks, r.Checks...) // the QUIC load is on another port of the node
+		return c
 	}
-	by := map[string]*result.Check{}
-	for i := range checks {
-		by[checks[i].ID] = &checks[i]
-	}
-	uses := Uses(checks)
-	if len(uses) != 3 {
-		t.Fatalf("%d uses, want 3", len(uses))
-	}
-	for _, u := range uses {
-		for _, c := range u.Conditions {
-			if len(c.Components) == 0 {
-				t.Errorf("%s %s read nothing", u.ID, c.ID)
+	ndt := down(ndt7.ID, "mlab", 9, false)
+	custom := down(ndt7.ID, "custom", 10, false)
+	cf := down(webload.CloudflareID, "cloudflare", 50, false)
+	libre := down(webload.LibreSpeedID, "librespeed_public", 150, false)
+	ndtBound := down(ndt7.ID, "mlab", 100, true)
+	ndtShort := down(ndt7.ID, "mlab", 99, true)
+	cfBound := down(webload.CloudflareID, "cloudflare", 200, true)
+	libreBound := down(webload.LibreSpeedID, "librespeed_custom", 300, true)
+	tcp := down(load.TCPID, "", 11, false)
+	tcpBound := down(load.TCPID, "", 9, true)
+	failed, skipped, noRate := ndt, cf, tcp
+	failed.Status, skipped.Status, noRate.Metrics = result.Error, result.Skip, nil
+
+	for _, tc := range []struct {
+		name     string
+		checks   []result.Check
+		want     result.Check
+		status   result.Status
+		nodeUses bool
+	}{
+		{"ndt7 alone", []result.Check{ndt}, ndt, result.Fail, false},
+		{"first exact in service order", []result.Check{libre, cf, custom}, custom, result.Warn, false},
+		{"exact before ndt7 lower bound", []result.Check{ndtBound, libre, cf}, cf, result.Warn, false},
+		{"first bound on good line", []result.Check{libreBound, cfBound, ndtBound}, ndtBound, result.Pass, false},
+		{"first bound below good line", []result.Check{cfBound, ndtShort, libreBound}, ndtShort, result.Invalid, false},
+		{"failed and skipped sources", []result.Check{failed, skipped, libreBound}, libreBound, result.Pass, false},
+		{"node TCP takes precedence", []result.Check{ndt, tcp}, tcp, result.Warn, true},
+		{"node TCP lower bound takes precedence", []result.Check{tcpBound, libre}, tcpBound, result.Invalid, true},
+		{"node TCP without download", []result.Check{noRate, cf}, cf, result.Warn, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uses := Uses(tc.checks)
+			wantCount := 1
+			if tc.nodeUses {
+				wantCount = 3
 			}
-			for _, x := range c.Components {
-				for _, ref := range x.Basis {
-					if ch := by[ref.Check]; ch == nil || find(ch, ref.Metric) == nil {
-						t.Errorf("%s %s %s names %s of %s, which the golden result does not hold", u.ID, c.ID, x.ID, ref.Metric, ref.Check)
+			if len(uses) != wantCount {
+				t.Fatalf("got %d uses, want %d: %+v", len(uses), wantCount, uses)
+			}
+			for _, u := range uses {
+				if u.ID != BulkDownload && (u.SourceClass != "" || u.Node != node) {
+					t.Errorf("realtime use on an open server: %+v", u)
+				}
+			}
+			source, _ := tc.want.Params["source_class"].(string)
+			u := uses[len(uses)-1]
+			if u.ID != BulkDownload || u.MethodVersion != MethodVersion || u.Node != tc.want.Path.Node || u.SourceClass != source || u.Family != "ipv4" {
+				t.Fatalf("got use %+v, want download to %s (%s) on IPv4", u, tc.want.Path.Node, source)
+			}
+			c := cond(t, uses, BulkDownload, "ipv4", Idle)
+			x := component(t, c, Download)
+			want := tc.want.Metrics[0]
+			if c.Status != tc.status || x.Status != tc.status || x.Value == nil || *x.Value != *want.Value || x.AtLeast != want.AtLeast ||
+				!slices.Equal(x.Basis, []result.Ref{{Check: tc.want.ID, Metric: "download.goodput"}}) {
+				t.Errorf("got %s with %+v, want %s from %s with %+v", c.Status, x, tc.status, tc.want.ID, want)
+			}
+			notes := Notes(tc.checks, uses)
+			if slices.Contains(keys(notes), "note.this_node") != tc.nodeUses || slices.Contains(keys(notes), "note.no_node.open") == tc.nodeUses {
+				t.Errorf("wrong node notes: %v", keys(notes))
+			}
+			var openNotes []result.Message
+			for _, n := range notes {
+				if n.Key == "note.open_download" {
+					openNotes = append(openNotes, n)
+				}
+			}
+			if source == "" {
+				if len(openNotes) != 0 {
+					t.Errorf("node download with open notes: %+v", openNotes)
+				}
+			} else if len(openNotes) != 1 || openNotes[0].Params["source_class"] != source ||
+				openNotes[0].Params["family"] != u.Family {
+				t.Errorf("wrong open download notes: %+v", openNotes)
+			}
+		})
+	}
+
+	v6 := libre
+	v6.Params = map[string]any{"source_class": "librespeed_public"}
+	v6.Path.Family = "ipv6"
+	unrouted := check(load.TCPID, result.Skip, "ipv6", nil)
+	unrouted.Path.Node = "[2001:db8::10]:7443"
+	for _, cs := range [][]result.Check{{v6, tcp, ndt}, {tcp, unrouted, ndt, v6}} {
+		uses := Uses(cs)
+		if len(uses) != 4 || uses[2].Node != node || uses[2].SourceClass != "" || uses[3].SourceClass != "librespeed_public" ||
+			cond(t, uses, BulkDownload, "ipv4", Idle).Status != result.Warn || cond(t, uses, BulkDownload, "ipv6", Idle).Status != result.Pass {
+			t.Fatalf("wrong uses on mixed paths: %+v", uses)
+		}
+		if notes := Notes(cs, uses); !slices.Equal(keys(notes), []string{"note.this_node", "note.open_download"}) ||
+			notes[1].Params["family"] != "ipv6" || notes[1].Params["source_class"] != "librespeed_public" {
+			t.Errorf("wrong notes on mixed paths: %+v", notes)
+		}
+	}
+	if uses := Uses([]result.Check{failed, skipped}); len(uses) != 0 {
+		t.Errorf("uses without a download measurement: %+v", uses)
+	}
+	failed.Path.Family = "ipv6"
+	if uses := Uses([]result.Check{unrouted, failed}); len(uses) != 0 {
+		t.Errorf("a skipped node path and a failed open test gave uses: %+v", uses)
+	}
+}
+
+// Every metric a verdict names must be one its source check's golden result holds.
+func TestBasisMetricsExist(t *testing.T) {
+	for _, tc := range []struct {
+		dirs []string
+		want int
+	}{
+		{[]string{"baseline/testdata", "load/testdata"}, 3},
+		{[]string{"ndt7/testdata"}, 1},
+		{[]string{"webload/testdata/cloudflare"}, 1},
+		{[]string{"webload/testdata/librespeed"}, 1},
+	} {
+		t.Run(tc.dirs[0], func(t *testing.T) {
+			var checks []result.Check
+			for _, dir := range tc.dirs {
+				data, err := os.ReadFile("../probe/" + dir + "/run.json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				var r result.Run
+				if err := json.Unmarshal(data, &r); err != nil {
+					t.Fatal(err)
+				}
+				checks = append(checks, r.Checks...) // the QUIC load is on another port of the node
+			}
+			by := map[string]*result.Check{}
+			for i := range checks {
+				by[checks[i].ID] = &checks[i]
+			}
+			uses := Uses(checks)
+			if len(uses) != tc.want {
+				t.Fatalf("%d uses, want %d", len(uses), tc.want)
+			}
+			for _, u := range uses {
+				for _, c := range u.Conditions {
+					if len(c.Components) == 0 {
+						t.Errorf("%s %s read nothing", u.ID, c.ID)
+					}
+					for _, x := range c.Components {
+						for _, ref := range x.Basis {
+							if ch := by[ref.Check]; ch == nil || find(ch, ref.Metric) == nil {
+								t.Errorf("%s %s %s names %s of %s, which the golden result does not hold", u.ID, c.ID, x.ID, ref.Metric, ref.Check)
+							}
+						}
 					}
 				}
 			}
-		}
+		})
 	}
 }
 

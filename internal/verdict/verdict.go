@@ -1,19 +1,23 @@
 // Package verdict reads a run's checks and says what a video call, an online game
-// and a large download can expect over each node path. It measures nothing itself:
-// every value it judges is a metric of the run.
+// and a large download can expect over each node path, or a download to an open
+// speed-test server. It measures nothing itself: every value is a metric of the run.
 package verdict
 
 import (
+	"maps"
 	"math"
 	"net"
+	"slices"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
+	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
 // MethodVersion goes up with any change to a line, a quantity or the rules.
-const MethodVersion = 1
+const MethodVersion = 2
 
 // The uses, conditions and components, as results name them.
 const (
@@ -55,6 +59,9 @@ var (
 
 var loadChecks = []string{load.TCPID, load.QUICID}
 var loadPhases = []string{"download", "upload", "bidirectional"}
+var openChecks = []string{ndt7.ID, webload.CloudflareID, webload.LibreSpeedID}
+
+const downloadGoodput = "download.goodput"
 
 // path is one node and address family, and the checks of a run on it by ID. node
 // is the address of the first of them; host is what they have in common.
@@ -71,14 +78,21 @@ func hostOf(addr string) string {
 	return addr
 }
 
-// Uses judges every node path of checks, in the order the paths first appear:
-// each use on each path. A run with no check against a node has none.
+// Uses judges every node path in the order the paths first appear. A family with
+// no node TCP download measurement can take its download from an open server.
+// Calls and games require a node path.
 func Uses(checks []result.Check) []result.Use {
+	downloads := openDownloads(checks)
 	var paths []*path
 	for i := range checks {
 		c := &checks[i]
 		if c.Path.Node == "" || !judged(c.ID) {
 			continue
+		}
+		if c.ID == load.TCPID {
+			if _, _, why := value(c, downloadGoodput); why == "" {
+				delete(downloads, c.Path.Family)
+			}
 		}
 		var p *path
 		for _, q := range paths {
@@ -94,16 +108,69 @@ func Uses(checks []result.Check) []result.Use {
 	}
 	var uses []result.Use
 	for _, p := range paths {
+		if onlyOpenRan(checks, p.family) {
+			continue
+		}
 		for _, u := range realtimeUses {
 			uses = append(uses, p.use(u.id, p.idle(u), p.loaded(u)))
 		}
-		uses = append(uses, p.use(BulkDownload, p.bulk()))
+		if downloads[p.family] == nil {
+			uses = append(uses, p.use(BulkDownload, bulk(load.TCPID, p.checks[load.TCPID])))
+		}
+	}
+	for _, family := range slices.Sorted(maps.Keys(downloads)) {
+		c := downloads[family]
+		source, _ := c.Params["source_class"].(string)
+		uses = append(uses, result.Use{
+			ID: BulkDownload, MethodVersion: MethodVersion, Node: c.Path.Node, Family: family,
+			SourceClass: source, Conditions: []result.Condition{bulk(c.ID, c)},
+		})
 	}
 	return uses
 }
 
+// openDownloads picks the first exact download per family in service order, or
+// the first lower bound when no service gave an exact value.
+func openDownloads(checks []result.Check) map[string]*result.Check {
+	best := make(map[string]*result.Check)
+	for _, id := range openChecks {
+		for i := range checks {
+			c := &checks[i]
+			if c.ID != id || c.Path.Node == "" {
+				continue
+			}
+			_, bound, why := value(c, downloadGoodput)
+			if why != "" {
+				continue
+			}
+			prev := best[c.Path.Family]
+			if prev == nil || (!bound && find(prev, downloadGoodput).AtLeast) {
+				best[c.Path.Family] = c
+			}
+		}
+	}
+	return best
+}
+
 func judged(id string) bool {
 	return id == baseline.UDPID || id == load.TCPID || id == load.QUICID
+}
+
+// onlyOpenRan reports whether open checks ran on family and no node check did. A
+// node path there holds only skipped checks, whose uses would all be SKIP.
+func onlyOpenRan(checks []result.Check, family string) bool {
+	ran := false
+	for _, c := range checks {
+		if c.Path.Family != family || c.Status == result.Skip {
+			continue
+		}
+		if open(c.ID) {
+			ran = true
+		} else if c.Path.Node != "" {
+			return false
+		}
+	}
+	return ran
 }
 
 func (p *path) use(id string, conds ...result.Condition) result.Use {
@@ -125,8 +192,8 @@ func (p *path) idle(u realtime) result.Condition {
 			from = load.QUICID
 		}
 		cs = append(cs,
-			p.higher(Download, *u.bandwidth, from, "download.goodput"),
-			p.higher(Upload, *u.bandwidth, from, "upload.goodput"))
+			higher(Download, *u.bandwidth, from, downloadGoodput, p.checks[from]),
+			higher(Upload, *u.bandwidth, from, "upload.goodput", p.checks[from]))
 	}
 	return result.Condition{ID: Idle, Status: settle(cs), Components: cs}
 }
@@ -162,15 +229,15 @@ func (p *path) loaded(u realtime) result.Condition {
 	return worst
 }
 
-func (p *path) bulk() result.Condition {
-	cs := []result.Component{p.higher(Download, bulkGoodput, load.TCPID, "download.goodput")}
-	return result.Condition{ID: Idle, Status: settle(cs), Components: cs}
+func bulk(id string, c *result.Check) result.Condition {
+	down := higher(Download, bulkGoodput, id, downloadGoodput, c)
+	return result.Condition{ID: Idle, Status: down.Status, Components: []result.Component{down}}
 }
 
 // lower judges a metric where less is better.
 func (p *path) lower(id, unit string, l line, check, metric string) result.Component {
 	c := result.Component{ID: id, Unit: unit, Good: l.good, Bad: l.bad, Basis: []result.Ref{{Check: check, Metric: metric}}}
-	v, _, st := p.value(check, metric)
+	v, _, st := value(p.checks[check], metric)
 	if st != "" {
 		c.Status = st
 		return c
@@ -183,8 +250,8 @@ func (p *path) lower(id, unit string, l line, check, metric string) result.Compo
 func (p *path) excess(u realtime, check, metric string) result.Component {
 	c := result.Component{ID: ExcessDelay, Unit: result.UnitMs, Good: u.excess.good, Bad: u.excess.bad,
 		Basis: []result.Ref{{Check: check, Metric: metric}, {Check: baseline.UDPID, Metric: "rtt.min"}}}
-	v, _, st := p.value(check, metric)
-	floor, _, fst := p.value(baseline.UDPID, "rtt.min")
+	v, _, st := value(p.checks[check], metric)
+	floor, _, fst := value(p.checks[baseline.UDPID], "rtt.min")
 	switch {
 	case st != "":
 		c.Status = st
@@ -199,9 +266,9 @@ func (p *path) excess(u realtime, check, metric string) result.Component {
 
 // higher judges a goodput, where more is better. A lower bound short of the good
 // line tells nothing: the true value may lie above it.
-func (p *path) higher(id string, l line, check, metric string) result.Component {
-	c := result.Component{ID: id, Unit: result.UnitMbps, Good: l.good, Bad: l.bad, Basis: []result.Ref{{Check: check, Metric: metric}}}
-	v, atLeast, st := p.value(check, metric)
+func higher(id string, l line, checkID, metric string, check *result.Check) result.Component {
+	c := result.Component{ID: id, Unit: result.UnitMbps, Good: l.good, Bad: l.bad, Basis: []result.Ref{{Check: checkID, Metric: metric}}}
+	v, atLeast, st := value(check, metric)
 	if st != "" {
 		c.Status = st
 		return c
@@ -232,8 +299,7 @@ func below(v float64, l line) result.Status {
 
 // value reads a metric of the path's check. A non-empty status is why there is no
 // value: SKIP when the check did not run, INVALID when it has no usable number.
-func (p *path) value(check, metric string) (v float64, atLeast bool, why result.Status) {
-	c := p.checks[check]
+func value(c *result.Check, metric string) (v float64, atLeast bool, why result.Status) {
 	switch {
 	case c == nil || c.Status == result.Skip || c.Status == result.Unsupported:
 		return 0, false, result.Skip

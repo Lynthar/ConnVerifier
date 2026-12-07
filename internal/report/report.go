@@ -180,10 +180,14 @@ func Message(cat *i18n.Catalog, m result.Message) string {
 
 // messageParams formats numeric "_ms" parameters as durations and "_pct" ones as
 // percentages, the way metrics are shown, so messages do not print raw numbers.
-// A "phase", "direction", "why" or "family" parameter holds an identifier, shown as a reader would.
+// A "phase", "direction", "why", "family" or "source_class" names an identifier shown in the reader's language.
 func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 	out := make(map[string]any, len(params))
 	for name, v := range params {
+		if name == "source_class" {
+			out[name] = paramText(cat, name, v)
+			continue
+		}
 		if f, ok := number(v); ok && strings.HasSuffix(name, "_ms") {
 			out[name] = formatMs(f)
 			continue

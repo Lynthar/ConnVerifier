@@ -5,9 +5,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
-	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
-	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
@@ -16,7 +14,8 @@ import (
 const apart = 2
 
 // Notes are what a reader must know about the run as a whole to read its uses
-// rightly: statements no single check holds, each naming the metrics behind it.
+// rightly: statements no single check holds, each naming the metrics behind it,
+// including the server path each open download was judged on.
 func Notes(checks []result.Check, uses []result.Use) []result.Message {
 	var notes []result.Message
 	if !slices.ContainsFunc(checks, func(c result.Check) bool { return !open(c.ID) && c.Path.Node != "" }) {
@@ -48,8 +47,16 @@ func Notes(checks []result.Check, uses []result.Use) []result.Message {
 	if lowerBound {
 		notes = append(notes, result.Message{Key: "note.lower_bound"})
 	}
-	if len(uses) > 0 {
+	if slices.ContainsFunc(uses, func(u result.Use) bool { return u.SourceClass == "" }) {
 		notes = append(notes, result.Message{Key: "note.this_node"})
+	}
+	for _, u := range uses {
+		if u.SourceClass == "" {
+			continue
+		}
+		m := result.Message{Key: "note.open_download", Basis: []string{downloadGoodput},
+			Params: map[string]any{"family": u.Family, "source_class": u.SourceClass}}
+		notes = append(notes, m)
 	}
 	return notes
 }
@@ -57,7 +64,7 @@ func Notes(checks []result.Check, uses []result.Use) []result.Message {
 // open reports whether id is a check against a public speed-test server: its
 // path names that server, not a node.
 func open(id string) bool {
-	return id == ndt7.ID || id == webload.CloudflareID || id == webload.LibreSpeedID
+	return slices.Contains(openChecks, id)
 }
 
 // loadsApart notes a QUIC load on tcp's path whose goodput differs from tcp's by

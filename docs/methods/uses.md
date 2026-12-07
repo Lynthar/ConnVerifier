@@ -1,12 +1,14 @@
 # Uses — what a video call, an online game and a large download can expect
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
 Over the path from this host to a node: would a video call, an online game and a
 large download each work, work poorly, or not work — and which measured quantity
-says so? One answer for each use, node and address family.
+says so? One answer for each use, node and address family. A family without a
+node download measurement can still give a large-download answer for the path
+to an open speed-test server.
 
 ## 2. Out of scope
 
@@ -24,8 +26,8 @@ says so? One answer for each use, node and address family.
 
 ## 3. Procedure
 
-Nothing is sent for this. Every quantity is a metric of a check of the same run, on
-the same node and family; each answer names the metrics it read.
+Each answer names the metrics it reads from checks on the same path and address
+family in the same run. Judging a use sends no traffic.
 
 | Quantity | Idle | Loaded: each phase of a load check |
 |---|---|---|
@@ -33,13 +35,27 @@ the same node and family; each answer names the metrics it read.
 | Round trip, p95 | udp-baseline `rtt.p95` | `<phase>.udp.rtt.p95` |
 | Excess delay: round trip above the path's minimum | udp-baseline `pdv.p95`, `pdv.p99` | `<phase>.udp.rtt.p95`, `.p99` less udp-baseline `rtt.min` |
 | Bandwidth, each way | [quic-load](quic-load.md) `download.goodput`, `upload.goodput`; [tcp-load](tcp-load.md)'s when the QUIC load gave no measurement | — |
-| Download rate | tcp-load `download.goodput` | — |
+| Download rate | `download.goodput` from the check selected below | — |
+
+A large download takes its rate from the first applicable row for its address
+family. A usable rate is a `download.goodput` with a value and sufficient samples
+from a `PASS` or `WARN` check.
+
+| Available download measurement | Source |
+|---|---|
+| A node TCP load gave a usable rate, including a lower bound | The node's `tcp-load` |
+| An open server gave an exact rate | First exact value in order of preference — [ndt7](ndt7.md), [Cloudflare](cloudflare.md), [LibreSpeed](librespeed.md) |
+| Open servers gave only lower bounds | First usable bound in the same order |
+| No usable rate | The node path follows the missing-data rules in section 5. A family with only open checks has no use to report. |
 
 - **A video call and an online game** are judged twice: **idle**, with nothing else
   on the line, and **loaded**, while something else fills it. Loaded is the worst of
   the load phases that ran, of both load checks; the answer names that check and
   phase. The UDP echoes stand for the application's own packets.
-- **A large download** is judged once, on the TCP download's goodput.
+- **A large download** is judged once per path. When only open checks ran on a
+  family, the download is its only use. A custom ndt7 or LibreSpeed server has
+  its check's usual priority. External tools, including Ookla and iperf3, supply
+  no use verdicts.
 - The round trip counts the distance to the node; the excess delay does not. A line
   close to its node with a large variation passes the first and not the second.
 - A video call reads the excess delay at p95, a game at p99: a call suffers from
@@ -89,13 +105,15 @@ the user's choice, and their figures differ severalfold: a call's round trip fro
 
 ## 5. Validity
 
-A quantity cannot be told, and has no value, when:
+A quantity has no usable value when one of these conditions holds.
 
-- the check it reads did not run (`SKIP`, `UNSUPPORTED`, or not selected);
-- that check ended `ERROR` or `INVALID`;
-- the metric has too few samples for its quantile;
-- a goodput is only a lower bound (`at_least`) and lies short of the good line: the
-  true value may be past it. A lower bound at or past the good line is good.
+- The check it reads did not run (`SKIP`, `UNSUPPORTED`, or not selected).
+- That check ended `ERROR` or `INVALID`.
+- The metric is missing or has too few samples for its quantile.
+
+A goodput reported as a lower bound (`at_least`) keeps that value. At or above
+the good line it passes. Below the good line the bandwidth component is
+`INVALID` because the true value may be higher.
 
 ## 6. Influences
 
@@ -118,12 +136,15 @@ A quantity cannot be told, and has no value, when:
 
 Nothing is collected beyond the checks' metrics. A result's `uses` hold, for each
 use and condition, every quantity with its value, both lines and the metrics read.
+For an open-server download, `source_class` names the service and `node` holds
+the measured server. A shared copy keeps the source class, replaces the host
+name with a placeholder and omits the location from the summary.
 
 ## 9. Verification
 
-The lines and the status rules are each a table test, row for row with the tables
-here. On a controlled path between network namespaces, as for
-[udp-baseline](udp-baseline.md#9-verification):
+Table tests cover the lines, the status rules and the download sources, including
+separate sources for IPv4 and IPv6. The following cases use the controlled path
+between network namespaces described in [udp-baseline](udp-baseline.md#9-verification).
 
 | Case | Injected | Expected |
 |---|---|---|
@@ -132,7 +153,7 @@ here. On a controlled path between network namespaces, as for
 | U3 | U1 with 3% loss each way | A call and a game `FAIL` |
 | U4 | An uplink of 20 Mbit/s with half a second of queue | A call and a game `PASS` idle, `FAIL` loaded, read from the TCP load's upload phase |
 | U5 | A downlink of 50 Mbit/s, then of 5 | A large download `WARN`, then `FAIL` |
-| U6 | No invite | No uses, and the note that nothing was measured against a node |
+| U6 | No invite and no open-server measurement | No uses, and the note that nothing was measured against a node |
 | U7 | 50 ms of delay each way, then 125 | A call and a game `WARN` on the round trip alone, then `FAIL` |
 
 Last run 2026-12-04 (Linux 6.8, arm64), all passed. U1 read 190 Mbit/s and a
@@ -163,3 +184,4 @@ or a status rule changes.
 | Version | Change |
 |---|---|
 | 1 | First version. |
+| 2 | A family without a node TCP download rate can use an open server's download goodput. The verdict names the selected source. |

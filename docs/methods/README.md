@@ -19,7 +19,7 @@ document below with that id is the one that version follows.
 | `librespeed` | 1 | [librespeed.md](librespeed.md) |
 | `tcp-ports` | 3 | [tcp-ports.md](tcp-ports.md) |
 | `udp-ports` | 3 | [udp-ports.md](udp-ports.md) |
-| the `uses` of a run | 1 | [uses.md](uses.md) |
+| the `uses` of a run | 2 | [uses.md](uses.md) |
 
 ## What each method document answers
 

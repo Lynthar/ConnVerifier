@@ -1,10 +1,10 @@
 package report
 
 import (
-	"cmp"
 	"io"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,8 +16,9 @@ import (
 // zone is the time zone a summary shows a run's start in.
 var zone = time.Local
 
-// Summary writes r in plain words: what each use can expect, a line for each
-// check, and what to keep in mind. It computes nothing: every number is one of r's.
+// Summary writes r in plain words: what each use can expect, a line for each check
+// and what to keep in mind. Open checks skipped for lack of a flag share one note.
+// It computes nothing: every number is one of r's.
 func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 	var b strings.Builder
 	head := cat.Text("summary.header", map[string]any{
@@ -31,22 +32,33 @@ func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 		b.WriteString(cat.Text("summary.interrupted", nil) + "\n")
 	}
 
-	var node, family string
+	var last result.Use
 	for i, u := range r.Uses {
-		if i == 0 || u.Node != node || u.Family != family {
-			node, family = u.Node, u.Family
-			b.WriteString("\n" + pathHeading(cat, r.Checks, u) + "\n")
+		if i == 0 || u.Node != last.Node || u.Family != last.Family || u.SourceClass != last.SourceClass {
+			b.WriteString("\n" + pathHeading(cat, r, u) + "\n")
 		}
 		b.WriteString(useLine(cat, u) + "\n")
+		last = u
 	}
 
 	b.WriteString("\n" + cat.Text("summary.checks", nil) + "\n")
 	said := map[string]bool{}
+	var flags []string
 	for _, c := range r.Checks {
+		if flag := unnamedFlag(cat, c); flag != "" {
+			if !slices.Contains(flags, flag) {
+				flags = append(flags, flag)
+			}
+			continue
+		}
 		b.WriteString(checkLine(cat, c, said, r.Shared) + "\n")
 	}
 
-	if notes := summaryNotes(cat, r); len(notes) > 0 {
+	notes := summaryNotes(cat, r)
+	if len(flags) > 0 {
+		notes = append(notes, cat.Text("summary.open_flags", map[string]any{"flags": strings.Join(flags, cat.Text("summary.join", nil))}))
+	}
+	if len(notes) > 0 {
 		b.WriteString("\n" + cat.Text("summary.notes", nil) + "\n")
 		for _, n := range notes {
 			b.WriteString("  - " + n + "\n")
@@ -67,8 +79,12 @@ func nodeLabel(checks []result.Check, addr string) string {
 	return ""
 }
 
-func pathHeading(cat *i18n.Catalog, checks []result.Check, u result.Use) string {
-	label := nodeLabel(checks, u.Node)
+func pathHeading(cat *i18n.Catalog, r result.Run, u result.Use) string {
+	if u.SourceClass != "" {
+		params := map[string]any{"family": familyText(u.Family), "source_class": paramText(cat, "source_class", u.SourceClass)}
+		return serverText(cat, "summary.path.open", params, usePlace(r.Checks, u), r.Shared)
+	}
+	label := nodeLabel(r.Checks, u.Node)
 	if label == "" {
 		label = u.Node
 	}
@@ -76,6 +92,49 @@ func pathHeading(cat *i18n.Catalog, checks []result.Check, u result.Use) string 
 		return cat.Text("summary.path.nofamily", map[string]any{"label": label})
 	}
 	return cat.Text("summary.path", map[string]any{"family": familyText(u.Family), "label": label})
+}
+
+func unnamedFlag(cat *i18n.Catalog, c result.Check) string {
+	if c.Status == result.Skip && len(c.Warnings) > 0 {
+		switch c.Warnings[0].Key {
+		case "check.mlab_not_named":
+			return "-mlab"
+		case "check.cloudflare_not_named":
+			return cat.Text("summary.flag.cloudflare", nil)
+		case "check.librespeed_not_named":
+			return "-librespeed"
+		}
+	}
+	return ""
+}
+
+// checkPlace is where an open check's server is: its city, else its country, else
+// the server's name or the provider's site code.
+func checkPlace(c result.Check) string {
+	for _, key := range []string{"city", "country", "server_name", "colo"} {
+		if s, _ := c.Params[key].(string); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// usePlace is checkPlace of the open check u's download was read from.
+func usePlace(checks []result.Check, u result.Use) string {
+	for _, c := range checks {
+		if c.Path.Family == u.Family && c.Path.Node == u.Node && c.Params["source_class"] == u.SourceClass {
+			return checkPlace(c)
+		}
+	}
+	return ""
+}
+
+func serverText(cat *i18n.Catalog, key string, params map[string]any, place string, shared bool) string {
+	if place != "" && !shared {
+		key += "_location"
+		params["place"] = place
+	}
+	return cat.Text(key, params)
 }
 
 // useLine is a use's answer on an idle line, then a line of its own for each
@@ -178,15 +237,7 @@ func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool, shared b
 	params := checkParams(cat, c)
 	name := checkName(cat, c.ID, params)
 	if params["source_class"] != nil && c.Path.Node != "" {
-		key := "summary." + c.ID + ".server"
-		city, _ := c.Params["city"].(string)
-		country, _ := c.Params["country"].(string)
-		server, _ := c.Params["server_name"].(string)
-		colo, _ := c.Params["colo"].(string)
-		if place := cmp.Or(city, country, server, colo); !shared && place != "" {
-			key, params["place"] = key+"_location", place
-		}
-		name = cat.Text(key, params)
+		name = serverText(cat, "summary."+c.ID+".server", params, checkPlace(c), shared)
 	}
 	if f := familyText(c.Path.Family); f != "" {
 		name = cat.Text("summary.check.family", map[string]any{"name": name, "family": f})

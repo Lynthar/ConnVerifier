@@ -13,6 +13,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
+	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
 
 var timeType = reflect.TypeOf(time.Time{})
@@ -175,6 +176,57 @@ func TestGoldenResultsShared(t *testing.T) {
 			}
 			if strings.Contains(text.String(), "{") || strings.Contains(text.String(), Removed) {
 				t.Errorf("%s %s: the shared copy renders with a gap:\n%s", pkg, lang, text.String())
+			}
+		}
+	}
+}
+
+func TestOpenDownloadShared(t *testing.T) {
+	data, err := os.ReadFile("../probe/ndt7/testdata/run.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := report.Parse(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Uses = verdict.Uses(run.Checks)
+	run.Notes = verdict.Notes(run.Checks, run.Uses)
+	shared, err := Redact(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shared.Uses) != 1 || shared.Uses[0].SourceClass != "mlab" || shared.Uses[0].Node != "node-1" || shared.Checks[0].Path.Node != "node-1" {
+		t.Fatalf("wrong source after sharing: %+v", shared.Uses)
+	}
+	jsonData, err := json.Marshal(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := run.Checks[0]
+	place := local.Params["city"].(string)
+	if bytes.Contains(jsonData, []byte(place)) || bytes.Contains(jsonData, []byte(local.Path.Node)) {
+		t.Error("the shared JSON names the server or city")
+	}
+	for _, lang := range i18n.Supported {
+		cat, _ := i18n.Load(lang)
+		for _, r := range []result.Run{run, shared} {
+			var summary bytes.Buffer
+			if err := report.Summary(&summary, r, cat); err != nil {
+				t.Fatal(err)
+			}
+			p := map[string]any{"family": "IPv4", "source_class": cat.Text("class.mlab", nil), "place": place}
+			heading := "summary.path.open"
+			if !r.Shared {
+				heading += "_location"
+			}
+			for _, key := range []string{heading, "note.open_download"} {
+				if !strings.Contains(summary.String(), cat.Text(key, p)) {
+					t.Errorf("%s shared=%v: missing %s in:\n%s", lang, r.Shared, key, summary.String())
+				}
+			}
+			if r.Shared && (strings.Contains(summary.String(), place) || strings.Contains(summary.String(), Removed)) {
+				t.Errorf("%s: shared summary shows a location or placeholder", lang)
 			}
 		}
 	}

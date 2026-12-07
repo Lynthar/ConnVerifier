@@ -1,24 +1,24 @@
 Uses
-  Video call, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 1)
+  Video call, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 2)
     loss of round trips: 2.1% (good line 1%, bad line 3%; read from udp-baseline loss)
     round trip p95: 38 ms (good line 70 ms, bad line 200 ms; read from udp-baseline rtt.p95)
     delay above the minimum: 8 ms (good line 60 ms, bad line 200 ms; read from udp-baseline pdv.p95)
     download bandwidth: ≥ 93.5 Mbit/s (good line 4 Mbit/s, bad line 1 Mbit/s; read from quic-load download.goodput)
     upload bandwidth: ≥ 19.9 Mbit/s (good line 4 Mbit/s, bad line 1 Mbit/s; read from quic-load upload.goodput)
-  Video call, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: marginal (WARN, method version 1)
+  Video call, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: marginal (WARN, method version 2)
     loss of round trips: 0.99% (good line 1%, bad line 3%; read from tcp-load download.udp.loss)
     round trip p95: 190 ms (good line 70 ms, bad line 200 ms; read from tcp-load download.udp.rtt.p95)
     delay above the minimum: 160 ms (good line 60 ms, bad line 200 ms; read from tcp-load download.udp.rtt.p95, udp-baseline rtt.min)
-  Online game, 192.0.2.10:7443 · IPv4, with the line idle: does not work (FAIL, method version 1)
+  Online game, 192.0.2.10:7443 · IPv4, with the line idle: does not work (FAIL, method version 2)
     loss of round trips: 2.1% (good line 0.5%, bad line 2%; read from udp-baseline loss)
     round trip p95: 38 ms (good line 55 ms, bad line 140 ms; read from udp-baseline rtt.p95)
     delay above the minimum: 8 ms (good line 30 ms, bad line 100 ms; read from udp-baseline pdv.p99)
-  Online game, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: does not work (FAIL, method version 1)
+  Online game, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: does not work (FAIL, method version 2)
     loss of round trips: 0.99% (good line 0.5%, bad line 2%; read from tcp-load download.udp.loss)
     round trip p95: 190 ms (good line 55 ms, bad line 140 ms; read from tcp-load download.udp.rtt.p95)
     delay above the minimum: 160 ms (good line 30 ms, bad line 100 ms; read from tcp-load download.udp.rtt.p99, udp-baseline rtt.min)
-  Large download, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 1)
+  Large download, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 2)
     download bandwidth: 93.5 Mbit/s (good line 100 Mbit/s, bad line 10 Mbit/s; read from tcp-load download.goodput)
   - IPv4: the hop to the default gateway alone loses 4%; the answers above include it.
   - A bandwidth shown with ≥ is a lower bound: the load stopped before it found the limit, and the true value is no lower.
-  - These answers hold for the path to this node only: the round trip changes with the node's distance, and a peer elsewhere has another; whether loss and excess delay arise at home, at the provider or on the way to the node, this run cannot tell.
+  - Answers based on node checks apply only to the path to that node. A peer at a different distance has a different round trip. This run cannot tell whether loss and excess delay arise at home, at the provider or on the way to the node.

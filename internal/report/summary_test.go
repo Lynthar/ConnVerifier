@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,69 @@ func TestSummaryGolden(t *testing.T) {
 			compare(t, "summary-"+name+"."+lang+".txt", got.Bytes())
 			noRawText(t, name+" "+lang, got.String())
 		}
+	}
+}
+
+func TestSummaryUnnamedOpenChecks(t *testing.T) {
+	cat, _ := i18n.Load("en")
+	node := summaryRuns(t)["check"]
+	services := []string{"ndt7", "cloudflare", "librespeed"}
+	unselected := result.Message{Key: "check.not_selected"}
+	webFlags := "-cloudflare (requires an account token), -librespeed"
+	for _, tc := range []struct {
+		name  string
+		skips map[string]result.Message
+		shown []string
+		flags string
+	}{
+		{"default node checks", nil, nil, "-mlab, " + webFlags},
+		{"M-Lab daily limit", map[string]result.Message{"ndt7": {Key: "check.open_daily", Params: map[string]any{"limit": 4}}},
+			[]string{"ndt7"}, webFlags},
+		{"only node checks selected", map[string]result.Message{"ndt7": unselected, "cloudflare": unselected, "librespeed": unselected},
+			services, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := node
+			run.Checks = slices.Clone(node.Checks)
+			for i, c := range run.Checks {
+				if why, ok := tc.skips[c.ID]; ok {
+					run.Checks[i].Warnings = []result.Message{why}
+				}
+			}
+			var summary, detail bytes.Buffer
+			if err := Summary(&summary, run, cat); err != nil {
+				t.Fatal(err)
+			}
+			if err := Text(&detail, run, cat); err != nil {
+				t.Fatal(err)
+			}
+			rows, notes, _ := strings.Cut(summary.String(), cat.Text("summary.notes", nil)+"\n")
+			for _, c := range run.Checks {
+				if !slices.Contains(services, c.ID) {
+					continue
+				}
+				name := cat.Text("check."+c.ID+".short", nil) + " (" + familyText(c.Path.Family) + ")"
+				if strings.Contains(rows, name) != slices.Contains(tc.shown, c.ID) {
+					t.Errorf("wrong checks shown for %s:\n%s", name, rows)
+				}
+				if !strings.Contains(detail.String(), Message(cat, c.Warnings[0])) {
+					t.Errorf("skip reason for %s missing from full text", name)
+				}
+			}
+			var hints []string
+			for line := range strings.Lines(notes) {
+				if strings.Contains(line, "-mlab") || strings.Contains(line, "-cloudflare") || strings.Contains(line, "-librespeed") {
+					hints = append(hints, strings.TrimSpace(line))
+				}
+			}
+			var want []string
+			if tc.flags != "" {
+				want = []string{"- " + cat.Text("summary.open_flags", map[string]any{"flags": tc.flags})}
+			}
+			if !slices.Equal(hints, want) {
+				t.Errorf("flag hints %q, want %q", hints, want)
+			}
+		})
 	}
 }
 
