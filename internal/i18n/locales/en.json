@@ -81,6 +81,9 @@
   "section.error": "Error",
 
   "confirm.prompt": "Continue? [y/N] ",
+  "mlab.notice": "M-Lab receives this host's public IP address, the test time and the measurements, and publishes them permanently under CC0: they cannot be deleted afterward. One test per address family: up to about {gbit_mb} MB on a 1 Gbit/s line, at most {mb} MB. M-Lab's privacy policy: https://www.measurementlab.net/privacy/ — ConnVerifier's privacy notice: https://github.com/Lynthar/ConnVerifier/blob/main/PRIVACY.md",
+  "mlab.ask": "Use M-Lab to measure this connection's download and upload speeds? [y/N] ",
+  "mlab.needs_save": "Omit -no-save for a non-interactive M-Lab test. The 24-hour limit is counted from saved results.",
   "confirm.declined": "Cancelled; no connection was made.",
   "confirm.needs_yes": "stdin is not a terminal, so there is no way to confirm; add -yes to run anyway.",
 
@@ -91,6 +94,11 @@
 
   "check.tcp-capacity.title": "TCP long-lived connections",
   "check.not_selected": "Not run: -only does not list this check.",
+  "check.mlab_not_named": "Not run: add -mlab to measure bandwidth to an M-Lab server.",
+  "check.mlab_declined": "Not run: the M-Lab bandwidth test was declined.",
+  "check.open_no_family": "Not run: this host has no {family} route out.",
+  "check.server_without_family": "Not run: the test server has no {family} address.",
+  "check.open_daily": "Not run: M-Lab tests from this host reached {limit} in the last 24 hours, M-Lab's limit for automated tests. A run from a terminal is not held to it.",
 
   "tcp_capacity.confirm.notice": "About to open and hold {connections} TCP connections to node \"{node}\" ({addr}), at most {rate} new ones per second, for {duration_ms}. This fills connection tables in your router and your provider's NAT; other devices on the same network may briefly lose connectivity.",
   "tcp_capacity.confirm.notice_until_stopped": "About to open and hold {connections} TCP connections to node \"{node}\" ({addr}), at most {rate} new ones per second, until you stop it or the node's session ends. This fills connection tables in your router and your provider's NAT; other devices on the same network may briefly lose connectivity.",
@@ -595,6 +603,7 @@
   "detail.condition.source": "{condition}, read from the {phase} phase of the {check}",
   "detail.component": "{what}: {value} (good line {good}, bad line {bad}; read from {basis})",
   "note.no_node": "Nothing in this run was measured against a node: only the hop to the default gateway and the DNS resolvers. Bandwidth, delay, and how calls, games and downloads will fare need a node: run again and paste its invite, or give it with -node.",
+  "note.no_node.open": "The bandwidth shown above was measured to an open speed test server. To measure delay and loss along a node's path and see how calls, games and downloads will fare, run again and paste a node invite or supply it with -node.",
   "note.lower_bound": "A bandwidth shown with ≥ is a lower bound: the load stopped before it found the limit, and the true value is no lower.",
   "note.loads_apart": "{family}: the goodput of the TCP load and of the QUIC load differ by more than a factor of two. Their congestion control differs, so the gap alone does not show UDP being throttled.",
   "note.loads_apart.cc": "{family}: the goodput of the TCP load and of the QUIC load differ by more than a factor of two. The node's TCP uses {cc} and QUIC uses NewReno, so the gap alone does not show UDP being throttled.",
@@ -629,7 +638,7 @@
   "report.list.line.node": "{file} · {time} · node {node} · {statuses}",
   "report.list.status": "{status}: {count}",
   "report.list.unreadable": "{file}: cannot be read ({error})",
-  "invite.ask": "There is no invite to a node yet. Bandwidth, delay, and how calls, games and downloads will fare need a node.\nPaste an invite and press Enter; press Enter alone to check only the default gateway and DNS: ",
+  "invite.ask": "A node invite lets you measure delay and loss on the path to that node and see how calls, games and downloads will fare.\nPaste an invite and press Enter, or press Enter alone to continue without a node: ",
   "invite.invalid": "That is not an invite. Paste it again, or press Enter to go on without: ",
   "invite.none": "Going on without a node.",
   "invite.remember": "Remember this invite for next time? [Y/n] ",

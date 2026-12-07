@@ -46,6 +46,10 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	for _, pkg := range []string{"gateway", "dns", "baseline", "load", "udpload"} {
 		all = append(all, goldenChecks(t, pkg)...)
 	}
+	for _, f := range []string{"ipv4", "ipv6"} {
+		all = append(all, result.Check{ID: "ndt7", Status: result.Skip, Path: result.Path{Family: f, Protocol: "tcp"},
+			Warnings: []result.Message{{Key: "check.mlab_not_named"}}})
+	}
 	check := envelope(all)
 	check.Host = &result.Host{Interfaces: []result.Interface{{Family: "ipv4", Route: result.RouteNode, Kind: "wifi"}}}
 
@@ -55,6 +59,9 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	for _, id := range []string{"udp-baseline", "tcp-baseline", "tcp-load", "quic-load", "udp-load"} {
 		bare = append(bare, result.Check{ID: id, Status: result.Skip, Warnings: []result.Message{{Key: "check.no_invite"}}})
 	}
+	bare = append(bare, goldenChecks(t, "ndt7")...)
+	bare = append(bare, result.Check{ID: "ndt7", Status: result.Skip, Path: result.Path{Family: "ipv6", Protocol: "tcp"},
+		Warnings: []result.Message{{Key: "check.open_no_family", Params: map[string]any{"family": "ipv6"}}}})
 	noNode := envelope(bare)
 	noNode.Interrupted = true
 

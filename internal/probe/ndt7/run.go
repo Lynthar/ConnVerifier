@@ -34,6 +34,13 @@ type Config struct {
 	cpuMax    float64
 }
 
+// Traffic gives the payload in decimal MB for both directions, at most and on a 1 Gbit/s line.
+func (cfg Config) Traffic() (most, gbit int64) {
+	o := cfg.options.limits()
+	gbitBytes := 125_000_000 * int64(o.Duration) / int64(time.Second)
+	return 2 * o.Bytes / 1_000_000, 2 * min(o.Bytes, gbitBytes) / 1_000_000
+}
+
 // Run measures both directions on one family. Only invalid settings return a Go
 // error. Discovery, connection and transfer failures are recorded in the check.
 func Run(ctx context.Context, cfg Config, family, version string) (result.Check, error) {

@@ -43,6 +43,39 @@ func TestAskInvite(t *testing.T) {
 	}
 }
 
+func TestMLabOfferAfterEmptyInvite(t *testing.T) {
+	notices := []result.Message{
+		{Key: "load.notice", Params: map[string]any{"mb": 12000, "gbit_mb": 6500}},
+		{Key: "mlab.notice", Params: map[string]any{"mb": 6000, "gbit_mb": 3250}},
+	}
+	for _, lang := range i18n.Supported {
+		cat, err := i18n.Load(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, answer := range []string{"y", "n", ""} {
+			in := bufio.NewReader(strings.NewReader("\n" + answer + "\n"))
+			var out strings.Builder
+			if invite := askInvite(in, &out, cat); invite != "" {
+				t.Fatalf("unexpected invite %q", invite)
+			}
+			out.Reset()
+			if got := askMLab(in, &out, cat, notices); got != (answer == "y") {
+				t.Errorf("%s: M-Lab answer %q gave %v", lang, answer, got)
+			}
+			lines := strings.Split(out.String(), "\n")
+			if len(lines) != 3 || !strings.Contains(lines[0], "6500") || !strings.Contains(lines[0], "12000") || lines[2] != cat.Text("mlab.ask", nil) {
+				t.Fatalf("%s: traffic and disclosure must precede the question: %s", lang, out.String())
+			}
+			for _, want := range []string{"3250", "6000", "CC0", "https://www.measurementlab.net/privacy/", "https://github.com/Lynthar/ConnVerifier/blob/main/PRIVACY.md"} {
+				if !strings.Contains(lines[1], want) {
+					t.Errorf("%s: M-Lab disclosure lacks %q", lang, want)
+				}
+			}
+		}
+	}
+}
+
 func TestFailOn(t *testing.T) {
 	if _, err := failStatuses("warn,ERROR"); err == nil {
 		t.Error("-fail-on accepted ERROR, which has an exit status of its own")

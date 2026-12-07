@@ -279,7 +279,7 @@ type Group struct {
 	Invite protocol.Invite
 }
 
-// Lookup resolves host to its addresses of network "ip4" or "ip6".
+// Lookup resolves host to its addresses of network "ip", "ip4" or "ip6".
 type Lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
 
 // Families splits inv by address family, IPv4 first. A host name counts in each

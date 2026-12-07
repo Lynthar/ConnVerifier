@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/privfile"
 	"github.com/Lynthar/ConnVerifier/internal/report"
@@ -19,6 +20,8 @@ import (
 
 // Keep is how many results stay; saving one more removes the oldest.
 const Keep = 200
+
+const fileTime = "20060102T150405Z"
 
 // ErrNone is Latest's answer when no result has been saved.
 var ErrNone = errors.New("no saved result")
@@ -64,7 +67,7 @@ func Save(dir string, run result.Run) (string, error) {
 	if len(id) > 4 {
 		id = id[:4]
 	}
-	path := filepath.Join(dir, run.Started.UTC().Format("20060102T150405Z")+"-"+id+".json")
+	path := filepath.Join(dir, run.Started.UTC().Format(fileTime)+"-"+id+".json")
 	if !name.MatchString(filepath.Base(path)) {
 		return "", errors.New("the run has no usable ID to name its file by")
 	}
@@ -100,6 +103,26 @@ func List(dir string) ([]string, error) {
 	slices.Sort(paths)
 	slices.Reverse(paths)
 	return paths, nil
+}
+
+// Since returns readable results whose runs started at or after since.
+func Since(dir string, since time.Time) ([]result.Run, error) {
+	paths, err := List(dir)
+	if err != nil {
+		return nil, err
+	}
+	firstSecond := since.UTC().Format(fileTime)
+	var runs []result.Run
+	for _, path := range paths {
+		if filepath.Base(path) < firstSecond {
+			break
+		}
+		// Names order runs only to the second. Check each run in the boundary second.
+		if run, err := Load(path); err == nil && !run.Started.Before(since) {
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
 }
 
 // Latest returns the newest saved result in dir, or ErrNone.

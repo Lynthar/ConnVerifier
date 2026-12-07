@@ -43,7 +43,9 @@ commands:
   check      measure round trip and loss to the default gateway and the DNS
              resolvers, then round trip, its variation and UDP loss to a node,
              idle and with the path loaded over TCP and over QUIC, and the
-             goodput of each load
+             goodput of each load. In a terminal, the default check offers a
+             bandwidth test to M-Lab when there is no invite. Use -mlab to
+             request it explicitly.
   capacity   hold N long-lived TCP connections against a node and report drops
   ports      probe every TCP and UDP port of a node and report which a probe
              reaches and comes back from
@@ -87,7 +89,8 @@ func main() {
 	// No command, in a terminal: the default check, asking for an invite if none
 	// is known. Anywhere else nobody could answer, so it is a usage error.
 	bare := len(os.Args) < 2
-	if bare && !(term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))) {
+	interactive := term.IsTerminal(int(os.Stdin.Fd()))
+	if bare && !(interactive && term.IsTerminal(int(os.Stdout.Fd()))) {
 		fmt.Fprint(os.Stderr, usage)
 		exit(2)
 	}
@@ -119,10 +122,16 @@ func main() {
 				rememberInvite(stdin, os.Stderr, out.cat, invite)
 			}
 		}
-		plan, err := cfg.Plan(ctx)
+		plan, err := cfg.Plan(ctx, interactive)
 		invalidIf(err)
-		if plan.Loads()+plan.UDPLoads() > 0 {
-			confirm(stdin, out.cat, plan.Notice(), yes)
+		if !interactive && out.noSave && plan.RunsMLab() {
+			invalidIf(errors.New(out.cat.Text("mlab.needs_save", nil)))
+		}
+		if plan.OffersMLab() && !askMLab(stdin, os.Stderr, out.cat, plan.Notice()) {
+			plan.DeclineMLab()
+		}
+		if plan.Stress() > 0 {
+			confirm(stdin, out.cat, interactive, yes, plan.Notice()...)
 		}
 		started := time.Now()
 		checks, err := runner.Check(ctx, plan, buildVersion())
@@ -142,7 +151,7 @@ func main() {
 		})
 		invalidIf(cfg.Validate())
 		invalidIf(out.resolve())
-		confirm(stdin, out.cat, cfg.Notice(), yes)
+		confirm(stdin, out.cat, interactive, yes, cfg.Notice())
 		started := time.Now()
 		check, err := capacity.Run(ctx, cfg, buildVersion())
 		if err != nil {
@@ -168,7 +177,7 @@ func main() {
 		plan, err := cfg.Plan(ctx)
 		invalidIf(err)
 		if plan.Runs() > 0 {
-			confirm(stdin, out.cat, plan.Notice(), yes)
+			confirm(stdin, out.cat, interactive, yes, plan.Notice())
 		}
 		started := time.Now()
 		checks, err := runner.Ports(ctx, plan, buildVersion(), portsProgress(out.cat))
@@ -329,11 +338,17 @@ func listSaved(cat *i18n.Catalog, dir string) {
 	}
 }
 
-// confirm runs the stress-check prompt on stderr, keeping stdout for the result,
-// and exits 2 unless the user agrees.
-func confirm(stdin *bufio.Reader, cat *i18n.Catalog, notice result.Message, yes bool) {
-	interactive := term.IsTerminal(int(os.Stdin.Fd()))
-	err := runner.Confirm(stdin, os.Stderr, interactive, yes, report.Message(cat, notice), cat.Text("confirm.prompt", nil))
+func noticeText(cat *i18n.Catalog, notices []result.Message) string {
+	var lines []string
+	for _, m := range notices {
+		lines = append(lines, report.Message(cat, m))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// confirm shows each notice on stderr and exits 2 unless the user agrees.
+func confirm(stdin *bufio.Reader, cat *i18n.Catalog, interactive, yes bool, notices ...result.Message) {
+	err := runner.Confirm(stdin, os.Stderr, interactive, yes, noticeText(cat, notices), cat.Text("confirm.prompt", nil))
 	switch {
 	case err == nil:
 		return

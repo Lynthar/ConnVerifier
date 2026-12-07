@@ -17,6 +17,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -78,6 +79,17 @@ func parsed(t *testing.T, v6 bool, args ...string) Config {
 		}
 		return netenv.Route{Family: nodeclient.Family(hostPort), Kind: netenv.KindWired}, nil
 	}
+	cfg.outbound = func(_ context.Context, f string) (netenv.Route, error) {
+		if f == "ipv6" && !v6 {
+			return netenv.Route{}, netenv.ErrNoRoute
+		}
+		return netenv.Route{Family: f, Kind: netenv.KindWired}, nil
+	}
+	cfg.savedSince = func(time.Time) ([]result.Run, error) { return nil, nil }
+	cfg.runNDT7 = func(_ context.Context, _ ndt7.Config, family, _ string) (result.Check, error) {
+		return result.Check{ID: ndt7.ID, MethodVersion: ndt7.MethodVersion, Status: result.Pass,
+			Path: result.Path{Family: family, Protocol: "tcp"}}, nil
+	}
 	return cfg
 }
 
@@ -87,27 +99,35 @@ func invite(addrs ...string) string {
 
 func TestSelection(t *testing.T) {
 	v4 := invite("192.0.2.10:7443")
+	defaults := []string{"gateway", "dns", "udp-baseline", "tcp-baseline", "tcp-load", "quic-load", "udp-load"}
 	tests := []struct {
-		only, node string
-		valid      bool
-		runs       []string
-		loads      int
+		args  []string
+		valid bool
+		runs  []string
+		loads int
 	}{
-		{"", v4, true, checkIDs, 2},
-		{"udp-baseline", v4, true, []string{"udp-baseline", "tcp-baseline"}, 0},
-		{" tcp-load , quic-load ", v4, true, []string{"tcp-load", "quic-load"}, 2},
-		{"quic-load,", v4, true, []string{"quic-load"}, 1},
-		{"tcp-load,ports", v4, false, nil, 0},
-		{"TCP-load", v4, false, nil, 0},
-		{"", "", true, checkIDs, 0},
-		{"gateway,tcp-load", "", true, []string{"gateway", "tcp-load"}, 0},
-		{"dns", "", true, []string{"dns"}, 0},
-		{"udp-baseline,tcp-load", "", false, nil, 0},
-		{"gateway", "cvi1_not-an-invite", false, nil, 0},
+		{[]string{"-node", v4}, true, defaults, 2},
+		{[]string{"-only", "udp-baseline", "-node", v4}, true, []string{"udp-baseline", "tcp-baseline"}, 0},
+		{[]string{"-only", " tcp-load , quic-load ", "-node", v4}, true, []string{"tcp-load", "quic-load"}, 2},
+		{[]string{"-only", "quic-load,", "-node", v4}, true, []string{"quic-load"}, 1},
+		{[]string{"-only", "tcp-load,ports", "-node", v4}, false, nil, 0},
+		{[]string{"-only", "TCP-load", "-node", v4}, false, nil, 0},
+		{nil, true, defaults, 0},
+		{[]string{"-only", "gateway,tcp-load"}, true, []string{"gateway", "tcp-load"}, 0},
+		{[]string{"-only", "dns"}, true, []string{"dns"}, 0},
+		{[]string{"-only", "udp-baseline,tcp-load"}, false, nil, 0},
+		{[]string{"-only", "gateway", "-node", "cvi1_not-an-invite"}, false, nil, 0},
+		{[]string{"-mlab", "-node", v4}, true, checkIDs, 2},
+		{[]string{"-only", "ndt7"}, true, []string{"ndt7"}, 0},
+		{[]string{"-only", "tcp-load", "-mlab"}, true, []string{"tcp-load", "ndt7"}, 0},
+		{[]string{"-only", "dns", "-ndt7-server", "ws://test.example"}, true, []string{"dns", "ndt7"}, 0},
+		{[]string{"-ndt7-server", "wss://test.example"}, true, checkIDs, 0},
+		{[]string{"-mlab", "-ndt7-server", "wss://test.example"}, false, nil, 0},
+		{[]string{"-ndt7-server", "https://test.example"}, false, nil, 0},
 	}
 	for _, tt := range tests {
-		t.Run(tt.only+"/"+tt.node, func(t *testing.T) {
-			cfg := parsed(t, true, "-only", tt.only, "-node", tt.node)
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			cfg := parsed(t, true, tt.args...)
 			if err := cfg.Validate(); (err == nil) != tt.valid {
 				t.Fatalf("Validate = %v, want valid %v", err, tt.valid)
 			}
@@ -120,7 +140,7 @@ func TestSelection(t *testing.T) {
 					runs = append(runs, id)
 				}
 			}
-			p, err := cfg.Plan(t.Context())
+			p, err := cfg.Plan(t.Context(), false)
 			if err != nil || !slices.Equal(runs, tt.runs) || p.Loads() != tt.loads {
 				t.Fatalf("runs %v and %d loads (%v), want %v and %d", runs, p.Loads(), err, tt.runs, tt.loads)
 			}
@@ -155,7 +175,7 @@ func TestPlanFamilies(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p, err := parsed(t, tt.v6, tt.args...).Plan(t.Context())
+			p, err := parsed(t, tt.v6, tt.args...).Plan(t.Context(), false)
 			if (err != nil) != tt.invalid {
 				t.Fatalf("Plan: %v, want invalid %v", err, tt.invalid)
 			}
@@ -175,7 +195,7 @@ func TestPlanFamilies(t *testing.T) {
 
 // Without an invite, check runs what needs no node and says why the rest did not.
 func TestCheckWithoutInvite(t *testing.T) {
-	p, err := parsed(t, true, "-only", "udp-baseline,tcp-load").Plan(t.Context())
+	p, err := parsed(t, true, "-only", "udp-baseline,tcp-load").Plan(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +207,7 @@ func TestCheckWithoutInvite(t *testing.T) {
 		"gateway:check.not_selected", "gateway:check.not_selected", "dns:check.not_selected", "dns:check.not_selected",
 		"udp-baseline:check.no_invite", "tcp-baseline:check.no_invite",
 		"tcp-load:check.no_invite", "quic-load:check.not_selected", "udp-load:check.not_selected",
+		"ndt7:check.not_selected", "ndt7:check.not_selected",
 	}
 	if got := skips(t, checks); !slices.Equal(got, want) {
 		t.Fatalf("checks %v, want %v", got, want)
@@ -206,24 +227,36 @@ func skips(t *testing.T, checks []result.Check) []string {
 	return got
 }
 
-// An invite whose host names resolve to nothing makes each node check selected an
-// ERROR: no session could be asked for.
-func TestCheckUnresolved(t *testing.T) {
-	p, err := parsed(t, true, "-only", "tcp-load", "-node", invite("node.example:7443")).Plan(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	checks, _ := Check(t.Context(), p, "test")
-	var got []string
-	for _, c := range checks {
-		if c.ID == load.TCPID && (c.Error == nil || c.Error.Key != "session.error.node_unreachable") {
-			t.Fatalf("tcp-load %s %+v, want the node unreachable", c.Status, c.Error)
+func TestCheckNDT7WithoutReachableNode(t *testing.T) {
+	for _, tt := range []struct {
+		node   string
+		status result.Status
+	}{
+		{"", result.Skip},
+		{invite("node.example:7443"), result.Error},
+	} {
+		cfg := parsed(t, true, "-only", "tcp-load,ndt7", "-node", tt.node)
+		p, err := cfg.Plan(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
 		}
-		got = append(got, c.ID+":"+string(c.Status))
-	}
-	want := []string{"gateway:SKIP", "gateway:SKIP", "dns:SKIP", "dns:SKIP", "udp-baseline:SKIP", "tcp-baseline:SKIP", "tcp-load:ERROR", "quic-load:SKIP", "udp-load:SKIP"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("checks %v, want %v", got, want)
+		p.settle = 0
+		checks, err := Check(t.Context(), p, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range checks {
+			if c.ID == load.TCPID && c.Status == result.Error && (c.Error == nil || c.Error.Key != "session.error.node_unreachable") {
+				t.Fatalf("tcp-load %s %+v, want the node unreachable", c.Status, c.Error)
+			}
+			got = append(got, c.ID+":"+string(c.Status))
+		}
+		want := []string{"gateway:SKIP", "gateway:SKIP", "dns:SKIP", "dns:SKIP", "udp-baseline:SKIP", "tcp-baseline:SKIP",
+			"tcp-load:" + string(tt.status), "quic-load:SKIP", "udp-load:SKIP", "ndt7:PASS", "ndt7:PASS"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("checks %v, want %v", got, want)
+		}
 	}
 }
 
@@ -264,7 +297,7 @@ func TestCheckFamilies(t *testing.T) {
 		}
 		return row(udpload.ID, inv, result.Pass), nil
 	}
-	p, err := cfg.Plan(t.Context())
+	p, err := cfg.Plan(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +315,7 @@ func TestCheckFamilies(t *testing.T) {
 		"ipv4/tcp-load:PASS@192.0.2.10:7443", "ipv4/quic-load:PASS@192.0.2.10:7443", "ipv4/udp-load:PASS@192.0.2.10:7443",
 		"ipv6/udp-baseline:ERROR@[2001:db8::10]:7443", "ipv6/tcp-baseline:ERROR@[2001:db8::10]:7443",
 		"ipv6/tcp-load:PASS@[2001:db8::10]:7443", "ipv6/quic-load:PASS@[2001:db8::10]:7443", "ipv6/udp-load:PASS@[2001:db8::10]:7443",
+		"ipv4/ndt7:SKIP@", "ipv6/ndt7:SKIP@",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks\n%v\nwant\n%v", got, want)
@@ -290,18 +324,18 @@ func TestCheckFamilies(t *testing.T) {
 	// The same invite on a host without IPv6: that family's checks are SKIP and say why.
 	cfg = parsed(t, false, "-only", "tcp-load", "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443"))
 	cfg.runLoad = fake(load.TCPID)
-	p, _ = cfg.Plan(t.Context())
+	p, _ = cfg.Plan(t.Context(), false)
 	checks, _ = Check(t.Context(), p, "test")
-	last := checks[len(checks)-3] // before quic-load and udp-load, not selected
-	if last.ID != load.TCPID || last.Path.Family != "ipv6" || last.Status != result.Skip || last.Warnings[0].Key != "check.no_family" || last.Warnings[0].Params["family"] != "ipv6" {
-		t.Fatalf("IPv6 tcp-load %+v, want SKIP for want of a route", last)
+	i := slices.IndexFunc(checks, func(c result.Check) bool { return c.ID == load.TCPID && c.Path.Family == "ipv6" })
+	if i < 0 || checks[i].Status != result.Skip || len(checks[i].Warnings) != 1 || checks[i].Warnings[0].Key != "check.no_family" || checks[i].Warnings[0].Params["family"] != "ipv6" {
+		t.Fatalf("expected IPv6 tcp-load to be skipped for want of a route: %+v", checks)
 	}
 }
 
 // With no route to the node on any family the invite has, the node is out of
 // reach: each node check selected is ERROR, not SKIP, so the exit status says so.
 func TestCheckNoRoute(t *testing.T) {
-	p, err := parsed(t, false, "-only", "udp-baseline,tcp-load", "-node", invite("[2001:db8::10]:7443")).Plan(t.Context())
+	p, err := parsed(t, false, "-only", "udp-baseline,tcp-load", "-node", invite("[2001:db8::10]:7443")).Plan(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +347,7 @@ func TestCheckNoRoute(t *testing.T) {
 			t.Errorf("%s: %+v, want the node unreachable", c.ID, c.Error)
 		}
 	}
-	want := []string{"ipv6/udp-baseline:ERROR", "ipv6/tcp-baseline:ERROR", "ipv6/tcp-load:ERROR", "ipv6/quic-load:SKIP", "ipv6/udp-load:SKIP"}
+	want := []string{"ipv6/udp-baseline:ERROR", "ipv6/tcp-baseline:ERROR", "ipv6/tcp-load:ERROR", "ipv6/quic-load:SKIP", "ipv6/udp-load:SKIP", "ipv4/ndt7:SKIP", "ipv6/ndt7:SKIP"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks %v, want %v", got, want)
 	}
@@ -335,7 +369,7 @@ func TestCheckSettles(t *testing.T) {
 	}{{"tcp-load", true}, {"udp-baseline", false}} {
 		cfg := parsed(t, true, "-only", tt.only, "-node", dual)
 		cfg.runBase, cfg.runLoad = base, ld
-		p, err := cfg.Plan(t.Context())
+		p, err := cfg.Plan(t.Context(), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -386,7 +420,7 @@ func TestNoticeCountsTheUDPLoad(t *testing.T) {
 	plan := func(only string) Plan {
 		cfg := parsed(t, false, "-only", only, "-node", invite("192.0.2.10:7443", "[2001:db8::10]:7443"))
 		cfg.route = func(context.Context, string) (netenv.Route, error) { return netenv.Route{}, nil }
-		p, err := cfg.Plan(t.Context())
+		p, err := cfg.Plan(t.Context(), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -396,7 +430,7 @@ func TestNoticeCountsTheUDPLoad(t *testing.T) {
 	if udp.Loads() != 0 || udp.UDPLoads() != 2 {
 		t.Fatalf("%d loads and %d UDP loads", udp.Loads(), udp.UDPLoads())
 	}
-	n := udp.Notice().Params
+	n := udp.Notice()[0].Params
 	// A gigabit line: five seconds of climbing and five and a half at the top, each way, on two families.
 	if gbit := n["gbit_mb"].(int64); gbit < 3600 || gbit > 4400 {
 		t.Errorf("on a 1 Gbit/s line %d MB", gbit)
@@ -404,7 +438,7 @@ func TestNoticeCountsTheUDPLoad(t *testing.T) {
 	if most := n["mb"].(int64); most < 16_000 || most > 20_000 {
 		t.Errorf("at most %d MB", most)
 	}
-	both, tcp := plan("tcp-load,udp-load").Notice().Params, plan("tcp-load").Notice().Params
+	both, tcp := plan("tcp-load,udp-load").Notice()[0].Params, plan("tcp-load").Notice()[0].Params
 	if both["mb"].(int64) != tcp["mb"].(int64)+n["mb"].(int64) || both["gbit_mb"].(int64) != tcp["gbit_mb"].(int64)+n["gbit_mb"].(int64) {
 		t.Errorf("together %v, apart %v and %v", both, tcp, n)
 	}

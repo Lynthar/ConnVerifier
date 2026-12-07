@@ -10,6 +10,8 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
+	"github.com/Lynthar/ConnVerifier/internal/result"
+	"github.com/Lynthar/ConnVerifier/internal/runner"
 )
 
 // useSavedInvite makes a remembered invite the one of this run, unless the
@@ -53,6 +55,11 @@ func askInvite(in *bufio.Reader, out io.Writer, cat *i18n.Catalog) string {
 	}
 	fmt.Fprintln(out, cat.Text("invite.none", nil))
 	return ""
+}
+
+// askMLab requires a fresh answer to the optional test, including on a run with -yes.
+func askMLab(in *bufio.Reader, out io.Writer, cat *i18n.Catalog, notices []result.Message) bool {
+	return runner.Confirm(in, out, true, false, noticeText(cat, notices), cat.Text("mlab.ask", nil)) == nil
 }
 
 // rememberInvite asks whether to keep invite for later runs and, unless the

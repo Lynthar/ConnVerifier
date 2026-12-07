@@ -16,6 +16,30 @@ experiences under load are outside its scope.
 
 ## 3. Procedure
 
+### When the test runs
+
+Select M-Lab with `-mlab` or by including `ndt7` in `-only`. Select a custom
+server with `-ndt7-server URL`. Either server flag adds ndt7 even when `-only`
+lists other checks. The traffic estimate and, for M-Lab, the privacy notice
+appear before the shared load confirmation. A non-interactive run requires
+explicit selection and `-yes`.
+
+In a terminal, a default check without a node invite offers M-Lab separately,
+including when started with no command. It asks before any measurement, even
+with `-yes`. Answer yes to run ndt7 or decline to continue with the local checks.
+The answer applies to this run only.
+
+For non-interactive M-Lab tests, each address family counts once toward a
+limit of four tests in a rolling 24 hours. The count uses the start times of
+locally saved runs and includes failed tests. Skipped checks and custom servers
+do not count. Saving is required when a non-interactive M-Lab test will run, so
+omit `-no-save`. Randomize the start time when scheduling tests with cron.
+
+### Measurement
+
+Run after the node checks, IPv4 before IPv6 unless `-family` selects one.
+Wait for the previous load to drain before starting the next family.
+
 For an M-Lab test, request the nearest ndt7 servers from Locate v2 just before
 testing a family. Follow redirects. If the TCP dial fails, ask once more over
 either family. Try up to four candidates in order, using their signed download
@@ -99,12 +123,16 @@ exercise the status thresholds. Controlled-link comparisons with M-Lab's
 
 ## Status rules
 
-Every interruption adds a warning. Apply the `INVALID` rule first, then the
+The `SKIP` rules apply before measurement. Every interruption during the check
+adds a warning. Apply the `INVALID` rule first, then the
 `ERROR` rules, then the `WARN` rules. Each lower bound applies to its own
 direction. An unavailable rate is omitted.
 
 | Condition | Check status | Effect on goodput |
 |---|---|---|
+| ndt7 was not selected, or the separate M-Lab offer was declined | `SKIP` | No test on this family |
+| A non-interactive M-Lab test would exceed four tests in 24 hours, counting earlier families in this run | `SKIP` | Report the local limit |
+| This host has no outbound route on the family, or the custom server has no address on it | `SKIP` | Report the missing route or address |
 | Interrupted before download goodput is available, including during discovery | `INVALID` | Report the interruption |
 | Interrupted after download goodput is available | `WARN` | Keep the available rates and report the interruption |
 | Locate returns HTTP 204 | `ERROR` | Report unavailable capacity or an exhausted daily allowance |

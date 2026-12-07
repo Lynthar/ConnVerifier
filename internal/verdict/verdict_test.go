@@ -9,6 +9,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -296,6 +297,9 @@ func TestNotes(t *testing.T) {
 		c.Path.Node = ""
 		return c
 	}
+	open := func(st result.Status) result.Check {
+		return result.Check{ID: ndt7.ID, Status: st, Path: result.Path{Node: "speed.example", Family: "ipv4"}}
+	}
 	for _, tc := range []struct {
 		name   string
 		checks func() []result.Check
@@ -305,6 +309,12 @@ func TestNotes(t *testing.T) {
 			return append(build("ipv4", good("ipv4")), gw("ipv4", 5, 90))
 		}, []string{"note.this_node"}},
 		{"no check against a node", func() []result.Check { return []result.Check{gw("ipv4", 0, 1)} }, []string{"note.no_node"}},
+		{"bandwidth from an open server", func() []result.Check { return []result.Check{open(result.Pass)} }, []string{"note.no_node.open"}},
+		{"open server with a warning", func() []result.Check { return []result.Check{open(result.Warn)} }, []string{"note.no_node.open"}},
+		{"open server without a rate", func() []result.Check { return []result.Check{open(result.Error)} }, []string{"note.no_node"}},
+		{"a node and an open server", func() []result.Check {
+			return append(build("ipv4", good("ipv4")), open(result.Pass))
+		}, []string{"note.this_node"}},
 		{"the gateway hop alone past a line the family did not meet", func() []result.Check {
 			ms := good("ipv4")
 			ms[baseline.UDPID]["loss"] = 2

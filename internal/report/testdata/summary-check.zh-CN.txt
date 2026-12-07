@@ -17,6 +17,8 @@ IPv4，到节点 example
   TCP 跑满（IPv4）：注意，下行 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；上传时本机还有别的流量
   QUIC 跑满（IPv4）：注意，下行 ≥ 93.5 Mbit/s，上行 ≥ 19.9 Mbit/s；下载时 QUIC 明显慢于 TCP
   UDP 跑满（IPv4）：注意，下行 99.3 Mbit/s，上行 301 Mbit/s；上行开头到过 301 Mbit/s，之后稳在 100 上下
+  ndt7（IPv4）：跳过，没有跑：要测到 M-Lab 服务器的带宽，加 -mlab。
+  ndt7（IPv6）：跳过
 
 要知道的
   - 走 Wi-Fi 出去的流量：无线这一段的时延与丢包都算在结果里。

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -91,6 +92,40 @@ func TestNothingSaved(t *testing.T) {
 	}
 	if _, err := Latest(dir); err != ErrNone {
 		t.Errorf("latest of a missing directory: %v", err)
+	}
+}
+
+func TestSince(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "results")
+	cutoff := start.Add(500 * time.Millisecond)
+	if got, err := Since(dir, cutoff); err != nil || len(got) != 0 {
+		t.Fatalf("missing directory: %v, %v", got, err)
+	}
+	for _, r := range []result.Run{
+		run(start.Add(-time.Hour), "old1"), run(cutoff.Add(-time.Nanosecond), "zzzz"),
+		run(cutoff, "aaaa"), run(cutoff.Add(time.Hour), "new1"),
+	} {
+		if _, err := Save(dir, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := filepath.Join(dir, "20260102T050000Z-bad1.json")
+	if err := os.WriteFile(bad, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := Since(dir, cutoff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range runs {
+		ids = append(ids, r.RunID)
+	}
+	if !slices.Equal(ids, []string{"new1", "aaaa"}) {
+		t.Errorf("results since %v: %v", cutoff, ids)
+	}
+	if _, err := Since(bad, cutoff); err == nil {
+		t.Error("a regular file in place of the results directory must report an error")
 	}
 }
 

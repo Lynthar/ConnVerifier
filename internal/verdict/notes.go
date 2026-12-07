@@ -5,6 +5,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -17,8 +18,12 @@ const apart = 2
 // rightly: statements no single check holds, each naming the metrics behind it.
 func Notes(checks []result.Check, uses []result.Use) []result.Message {
 	var notes []result.Message
-	if !slices.ContainsFunc(checks, func(c result.Check) bool { return c.Path.Node != "" }) {
-		notes = append(notes, result.Message{Key: "note.no_node"})
+	if !slices.ContainsFunc(checks, func(c result.Check) bool { return c.ID != ndt7.ID && c.Path.Node != "" }) {
+		key := "note.no_node"
+		if slices.ContainsFunc(checks, func(c result.Check) bool { return c.ID == ndt7.ID && measured(&c) }) {
+			key = "note.no_node.open"
+		}
+		notes = append(notes, result.Message{Key: key})
 	}
 	for i := range checks {
 		switch c := &checks[i]; {

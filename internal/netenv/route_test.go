@@ -50,12 +50,15 @@ func TestHost(t *testing.T) {
 		{"skipped only", []result.Check{check("127.0.0.1:9", "ipv4", result.Skip)}, both, &result.Host{Interfaces: []result.Interface{def}}},
 		{"one per family", []result.Check{
 			check("", "ipv4", result.Pass),
+			check("speed.example", "ipv4", result.Warn),
 			check("127.0.0.1:9", "ipv4", result.Warn),
 			check("127.0.0.2:9", "ipv4", result.Error),
 			check("[::1]:9", "ipv6", result.Skip),
 		}, both, &result.Host{Interfaces: []result.Interface{node("ipv4", KindOther)}}},
-		{"no route found", []result.Check{check("no port", "ipv4", result.Error)}, []string{"ipv4"},
-			&result.Host{Interfaces: []result.Interface{node("ipv4", KindUnknown)}}},
+		{"open server hostname", []result.Check{check("speed.example", "ipv4", result.Pass)}, both,
+			&result.Host{Interfaces: []result.Interface{def}}},
+		{"open server IP without a port", []result.Check{check("192.0.2.10", "ipv4", result.Pass)}, both,
+			&result.Host{Interfaces: []result.Interface{def}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
