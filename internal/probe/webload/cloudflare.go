@@ -13,6 +13,9 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
+// CloudflareTokenEnv names the account token used for Cloudflare Network Quality.
+const CloudflareTokenEnv = "CONNVERIFIER_CLOUDFLARE_TOKEN"
+
 // RunCloudflare measures one address family. Only invalid settings return a Go error.
 func RunCloudflare(ctx context.Context, cfg CloudflareConfig, family, version string) (result.Check, error) {
 	if cfg.Token == "" || strings.ContainsFunc(cfg.Token, func(r rune) bool { return r <= ' ' || r > '~' }) {

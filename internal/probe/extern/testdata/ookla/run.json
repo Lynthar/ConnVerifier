@@ -1,0 +1,62 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-golden",
+    "go": "go1.27.0",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "golden",
+  "started": "2026-01-01T00:00:00Z",
+  "ended": "2026-01-01T00:00:20.25Z",
+  "elapsed_ms": 20250,
+  "checks": [
+    {
+      "id": "ookla",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "Example Net",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "result_url": "https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000000",
+        "server_country": "Exampleland",
+        "server_location": "Example City",
+        "server_name": "Example Net",
+        "tool": "Ookla Speedtest",
+        "tool_version": "1.0.0"
+      },
+      "elapsed_ms": 20250,
+      "metrics": [
+        {
+          "id": "download.goodput",
+          "unit": "Mbit/s",
+          "value": 250
+        },
+        {
+          "id": "upload.goodput",
+          "unit": "Mbit/s",
+          "value": 50
+        },
+        {
+          "id": "idle.latency",
+          "unit": "ms",
+          "value": 7.059
+        },
+        {
+          "id": "idle.jitter",
+          "unit": "ms",
+          "value": 4.293
+        },
+        {
+          "id": "loss",
+          "unit": "%",
+          "value": 0
+        }
+      ]
+    }
+  ]
+}

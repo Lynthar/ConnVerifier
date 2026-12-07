@@ -1,0 +1,10 @@
+{
+  "start": {
+    "connected": [],
+    "version": "iperf 3.22",
+    "system_info": "Linux client.example 6.8.0 #1 SMP x86_64"
+  },
+  "intervals": [],
+  "end": {},
+  "error": "unable to connect to server - server may have stopped running or use a different port, firewall issue, etc.: Connection refused"
+}

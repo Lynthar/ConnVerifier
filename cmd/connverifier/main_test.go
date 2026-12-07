@@ -10,6 +10,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
+	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
@@ -72,6 +73,8 @@ func TestMethodDocumentsNameTheVersions(t *testing.T) {
 		{load.TCPID + ".md", load.MethodVersion},
 		{load.QUICID + ".md", load.MethodVersion},
 		{udpload.ID + ".md", udpload.MethodVersion},
+		{extern.OoklaID + ".md", extern.MethodVersion},
+		{extern.Iperf3ID + ".md", extern.MethodVersion},
 		{ports.TCPID + ".md", ports.MethodVersion},
 		{ports.UDPID + ".md", ports.MethodVersion},
 		{"uses.md", verdict.MethodVersion},

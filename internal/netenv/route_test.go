@@ -59,6 +59,9 @@ func TestHost(t *testing.T) {
 			&result.Host{Interfaces: []result.Interface{def}}},
 		{"open server IP without a port", []result.Check{check("192.0.2.10", "ipv4", result.Pass)}, both,
 			&result.Host{Interfaces: []result.Interface{def}}},
+		{"iperf3 server IP and port", []result.Check{{ID: "iperf3", Status: result.Pass,
+			Path: result.Path{Node: "192.0.2.10:5201", Family: "ipv4"}, Params: map[string]any{"tool": "iperf3"}}}, both,
+			&result.Host{Interfaces: []result.Interface{def}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

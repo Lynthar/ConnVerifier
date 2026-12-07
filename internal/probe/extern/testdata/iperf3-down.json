@@ -1,0 +1,56 @@
+{
+  "start": {
+    "connected": [
+      {
+        "socket": 4,
+        "local_host": "192.0.2.200",
+        "local_port": 63482,
+        "remote_host": "198.51.100.20",
+        "remote_port": 15201
+      }
+    ],
+    "version": "iperf 3.22",
+    "system_info": "Linux client.example 6.8.0 #1 SMP x86_64",
+    "test_start": {
+      "protocol": "TCP",
+      "num_streams": 1,
+      "blksize": 131072,
+      "omit": 0,
+      "duration": 10,
+      "bytes": 0,
+      "blocks": 0,
+      "reverse": 1,
+      "tos": 0,
+      "target_bitrate": 0,
+      "bidir": 0,
+      "fqrate": 0,
+      "interval": 1,
+      "gso": 0,
+      "gro": 0
+    }
+  },
+  "intervals": [],
+  "end": {
+    "sum_sent": {
+      "start": 0,
+      "end": 10,
+      "seconds": 10,
+      "bytes": 228125000,
+      "bits_per_second": 182500000,
+      "retransmits": 3,
+      "sender": false
+    },
+    "sum_received": {
+      "start": 0,
+      "end": 10,
+      "seconds": 10,
+      "bytes": 227968750,
+      "bits_per_second": 182375000,
+      "sender": false
+    },
+    "cpu_utilization_percent": {
+      "host_total": 18.5,
+      "remote_total": 31.25
+    }
+  }
+}

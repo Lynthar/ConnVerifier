@@ -1,0 +1,17 @@
+Ookla Speedtest CLI 测试结果：通过（PASS）
+路径：Example Net · IPv4 · TCP
+方法版本：1
+用时：20.2 s
+参数
+  结果链接：https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000000
+  服务器所在国家：Exampleland
+  服务器所在地：Example City
+  服务器名称：Example Net
+  外部工具：Ookla Speedtest
+  外部工具版本：1.0.0
+观测
+  下行 · goodput：250 Mbit/s
+  上行 · goodput：50 Mbit/s
+  空闲时延：7.06 ms
+  空闲时的抖动：4.29 ms
+  丢包率：0%

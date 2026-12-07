@@ -105,7 +105,7 @@ func invite(addrs ...string) string {
 }
 
 func TestSelection(t *testing.T) {
-	t.Setenv(cloudflareTokenEnv, "example-token")
+	t.Setenv(webload.CloudflareTokenEnv, "example-token")
 	v4 := invite("192.0.2.10:7443")
 	defaults := []string{"gateway", "dns", "udp-baseline", "tcp-baseline", "tcp-load", "quic-load", "udp-load"}
 	tests := []struct {
@@ -141,6 +141,11 @@ func TestSelection(t *testing.T) {
 		{[]string{"-only", "cloudflare,librespeed"}, true, []string{"cloudflare", "librespeed"}, 0},
 		{[]string{"-only", "tcp-load", "-cloudflare", "-librespeed"}, true, []string{"tcp-load", "cloudflare", "librespeed"}, 0},
 		{[]string{"-only", "dns", "-librespeed", "-librespeed-server", "http://test.example"}, true, []string{"dns", "librespeed"}, 0},
+		{[]string{"-ookla"}, true, append(defaults, "ookla"), 0},
+		{[]string{"-only", "ookla"}, true, []string{"ookla"}, 0},
+		{[]string{"-only", "iperf3"}, false, nil, 0},
+		{[]string{"-only", "iperf3", "-iperf3", "speed.example:15201"}, true, []string{"iperf3"}, 0},
+		{[]string{"-only", "tcp-load", "-ookla", "-iperf3", "speed.example"}, true, []string{"tcp-load", "ookla", "iperf3"}, 0},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
@@ -166,9 +171,9 @@ func TestSelection(t *testing.T) {
 }
 
 func TestCloudflareNeedsToken(t *testing.T) {
-	t.Setenv(cloudflareTokenEnv, "")
+	t.Setenv(webload.CloudflareTokenEnv, "")
 	for _, args := range [][]string{{"-cloudflare"}, {"-only", "cloudflare"}} {
-		if err := parsed(t, true, args...).Validate(); err == nil || !strings.Contains(err.Error(), cloudflareTokenEnv) {
+		if err := parsed(t, true, args...).Validate(); err == nil || !strings.Contains(err.Error(), webload.CloudflareTokenEnv) {
 			t.Errorf("%v: got %v, want the name of the missing token variable", args, err)
 		}
 	}
@@ -236,6 +241,7 @@ func TestCheckWithoutInvite(t *testing.T) {
 		"ndt7:check.not_selected", "ndt7:check.not_selected",
 		"cloudflare:check.not_selected", "cloudflare:check.not_selected",
 		"librespeed:check.not_selected", "librespeed:check.not_selected",
+		"ookla:check.not_selected", "iperf3:check.not_selected", "iperf3:check.not_selected",
 	}
 	if got := skips(t, checks); !slices.Equal(got, want) {
 		t.Fatalf("checks %v, want %v", got, want)
@@ -282,7 +288,7 @@ func TestCheckNDT7WithoutReachableNode(t *testing.T) {
 		}
 		want := []string{"gateway:SKIP", "gateway:SKIP", "dns:SKIP", "dns:SKIP", "udp-baseline:SKIP", "tcp-baseline:SKIP",
 			"tcp-load:" + string(tt.status), "quic-load:SKIP", "udp-load:SKIP", "ndt7:PASS", "ndt7:PASS",
-			"cloudflare:SKIP", "cloudflare:SKIP", "librespeed:SKIP", "librespeed:SKIP"}
+			"cloudflare:SKIP", "cloudflare:SKIP", "librespeed:SKIP", "librespeed:SKIP", "ookla:SKIP", "iperf3:SKIP", "iperf3:SKIP"}
 		if !slices.Equal(got, want) {
 			t.Fatalf("checks %v, want %v", got, want)
 		}
@@ -346,6 +352,7 @@ func TestCheckFamilies(t *testing.T) {
 		"ipv6/tcp-load:PASS@[2001:db8::10]:7443", "ipv6/quic-load:PASS@[2001:db8::10]:7443", "ipv6/udp-load:PASS@[2001:db8::10]:7443",
 		"ipv4/ndt7:SKIP@", "ipv6/ndt7:SKIP@",
 		"ipv4/cloudflare:SKIP@", "ipv6/cloudflare:SKIP@", "ipv4/librespeed:SKIP@", "ipv6/librespeed:SKIP@",
+		"/ookla:SKIP@", "ipv4/iperf3:SKIP@", "ipv6/iperf3:SKIP@",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks\n%v\nwant\n%v", got, want)
@@ -378,7 +385,8 @@ func TestCheckNoRoute(t *testing.T) {
 		}
 	}
 	want := []string{"ipv6/udp-baseline:ERROR", "ipv6/tcp-baseline:ERROR", "ipv6/tcp-load:ERROR", "ipv6/quic-load:SKIP", "ipv6/udp-load:SKIP",
-		"ipv4/ndt7:SKIP", "ipv6/ndt7:SKIP", "ipv4/cloudflare:SKIP", "ipv6/cloudflare:SKIP", "ipv4/librespeed:SKIP", "ipv6/librespeed:SKIP"}
+		"ipv4/ndt7:SKIP", "ipv6/ndt7:SKIP", "ipv4/cloudflare:SKIP", "ipv6/cloudflare:SKIP", "ipv4/librespeed:SKIP", "ipv6/librespeed:SKIP",
+		"/ookla:SKIP", "ipv4/iperf3:SKIP", "ipv6/iperf3:SKIP"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks %v, want %v", got, want)
 	}

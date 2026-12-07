@@ -19,6 +19,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
+	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
@@ -36,7 +37,7 @@ var (
 
 // checkIDs lists the check command's checks in their running order.
 var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID, udpload.ID,
-	ndt7.ID, webload.CloudflareID, webload.LibreSpeedID}
+	ndt7.ID, webload.CloudflareID, webload.LibreSpeedID, extern.OoklaID, extern.Iperf3ID}
 
 // families are the address families, in the order the checks run on them.
 var families = []string{"ipv4", "ipv6"}
@@ -61,6 +62,8 @@ type Config struct {
 	mlab        bool
 	cloudflare  bool
 	librespeed  bool
+	ookla       bool
+	iperf3      extern.IperfServer
 	rate        int
 	dialTimeout time.Duration
 	base        baseline.Config
@@ -83,18 +86,18 @@ type Config struct {
 	runLibreSpeed openProbe[webload.LibreSpeedConfig]
 }
 
-const cloudflareTokenEnv = "CONNVERIFIER_CLOUDFLARE_TOKEN"
-
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.only, "only", "", "run only these checks, comma-separated: "+strings.Join(checkIDs, ", "))
-	fs.StringVar(&cfg.family, "family", "", "run on one address family only: 4 or 6 (default: both, IPv4 first)")
+	fs.StringVar(&cfg.family, "family", "", "run on one address family only: 4 or 6 (default: both, IPv4 first; Ookla chooses its own)")
 	fs.StringVar(&cfg.node, "node", "", "invite of the node to test, or @FILE to read it from a file (default: $"+nodeclient.InviteEnv+")")
 	fs.BoolVar(&cfg.mlab, "mlab", false, "also measure bandwidth to the nearest M-Lab server, which permanently publishes this host's public IP address")
 	fs.StringVar(&cfg.ndt.ServerURL, "ndt7-server", "", "measure ndt7 bandwidth against this ws:// or wss:// server `URL` instead of M-Lab")
-	fs.BoolVar(&cfg.cloudflare, "cloudflare", false, "measure bandwidth to Cloudflare using the Network Quality account token in $"+cloudflareTokenEnv)
+	fs.BoolVar(&cfg.cloudflare, "cloudflare", false, "measure bandwidth to Cloudflare using the Network Quality account token in $"+webload.CloudflareTokenEnv)
 	fs.BoolVar(&cfg.librespeed, "librespeed", false, "measure bandwidth to a server from the public LibreSpeed list")
 	fs.StringVar(&cfg.libre.ServerURL, "librespeed-server", "", "measure bandwidth to this LibreSpeed backend directory `URL` (http:// or https://)")
-	cfg.cf.Token = os.Getenv(cloudflareTokenEnv)
+	fs.BoolVar(&cfg.ookla, "ookla", false, "report a test from the installed Ookla Speedtest CLI")
+	fs.Var(&cfg.iperf3, "iperf3", "run the installed iperf3 client against `HOST[:PORT]` (default port 5201)")
+	cfg.cf.Token = os.Getenv(webload.CloudflareTokenEnv)
 	fs.IntVar(&cfg.rate, "rate", 50, "probe packets per second, for each of UDP and TCP")
 	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "timeout for reaching the node or test server")
 	cfg.base.RegisterFlags(fs)
@@ -113,8 +116,8 @@ func (cfg Config) shared() Config {
 }
 
 // Validate reports the first invalid setting, including a bad custom server URL
-// or a missing token for Cloudflare, or why no invite was found when every check
-// selected needs one.
+// or a missing token for Cloudflare or server for iperf3, or why no invite was
+// found when every check selected needs one.
 func (cfg Config) Validate() error {
 	for _, id := range cfg.ids() {
 		if !slices.Contains(checkIDs, id) {
@@ -128,7 +131,10 @@ func (cfg Config) Validate() error {
 		return errors.New("-mlab and -ndt7-server cannot be used together")
 	}
 	if cfg.Selected(webload.CloudflareID) && cfg.cf.Token == "" {
-		return errors.New("set " + cloudflareTokenEnv + " to a Cloudflare Network Quality account token")
+		return errors.New("set " + webload.CloudflareTokenEnv + " to a Cloudflare Network Quality account token")
+	}
+	if cfg.Selected(extern.Iperf3ID) && cfg.iperf3.Host() == "" {
+		return errors.New("iperf3 needs a server: supply -iperf3 HOST[:PORT]")
 	}
 	if _, _, err := cfg.openServerHosts(); err != nil {
 		return err
@@ -157,8 +163,8 @@ func (cfg Config) ids() []string {
 }
 
 // Selected reports whether check id runs. Either baseline runs both: they are one
-// measurement, side by side in one session. Open checks are named by -only or
-// their flags (-mlab or -ndt7-server, -cloudflare, -librespeed or -librespeed-server).
+// measurement, side by side in one session. Open and external checks are named by -only or
+// their flags (-mlab or -ndt7-server, -cloudflare, -librespeed or -librespeed-server, -ookla, -iperf3).
 // The one case Plan offers ndt7 instead is not a selection.
 func (cfg Config) Selected(id string) bool {
 	ids := cfg.ids()
@@ -169,6 +175,10 @@ func (cfg Config) Selected(id string) bool {
 		return cfg.cloudflare || slices.Contains(ids, id)
 	case webload.LibreSpeedID:
 		return cfg.librespeed || cfg.libre.ServerURL != "" || slices.Contains(ids, id)
+	case extern.OoklaID:
+		return cfg.ookla || slices.Contains(ids, id)
+	case extern.Iperf3ID:
+		return cfg.iperf3.Host() != "" || slices.Contains(ids, id)
 	case baseline.UDPID, baseline.TCPID:
 		return len(ids) == 0 || slices.Contains(ids, baseline.UDPID) || slices.Contains(ids, baseline.TCPID)
 	}
@@ -178,7 +188,7 @@ func (cfg Config) Selected(id string) bool {
 // nodeFree reports whether a check that needs no node is selected.
 func (cfg Config) nodeFree() bool {
 	return cfg.Selected(gateway.ID) || cfg.Selected(dns.ID) || cfg.Selected(ndt7.ID) ||
-		cfg.Selected(webload.CloudflareID) || cfg.Selected(webload.LibreSpeedID)
+		cfg.Selected(webload.CloudflareID) || cfg.Selected(webload.LibreSpeedID) || cfg.Selected(extern.OoklaID) || cfg.Selected(extern.Iperf3ID)
 }
 
 // Plan is what Check runs, settled before the confirmation so that what the
@@ -190,7 +200,7 @@ type Plan struct {
 	noInvite    error // why there is no invite
 	lookupErr   error // why no address of the invite resolved
 	groups      []group
-	open        []openCheck // ndt7 first, then Cloudflare and LibreSpeed
+	open        []openCheck // ndt7, Cloudflare, LibreSpeed, Ookla, then iperf3
 	interactive bool
 	settle      time.Duration // the pause before a family's checks after a load
 }
@@ -208,7 +218,7 @@ func (g group) runs() bool { return g.skip == "" && g.err == nil }
 
 // Plan resolves the invite into its families and drops those this host has no
 // route to the node on; when that is all of them, the node is out of reach. It
-// settles on which families ndt7, Cloudflare and LibreSpeed run, and whether
+// settles on which families ndt7, Cloudflare, LibreSpeed and iperf3 run, and whether
 // M-Lab is offered (interactive is whether stdin is a terminal). It fails when
 // -family names a family the invite has no address of and every check selected
 // needs a node, or when the results that count public tests cannot be read.
@@ -306,13 +316,13 @@ func (p Plan) Stress() int {
 	n := p.Loads() + p.UDPLoads()
 	for _, c := range p.open {
 		if c.named {
-			n += p.openRuns(c)
+			n += c.runs()
 		}
 	}
 	return n
 }
 
-// Notice gives the total traffic and each public service's disclosure, including
+// Notice gives the total traffic and the service and tool disclosures, including
 // the per-family traffic when M-Lab will be contacted.
 func (p Plan) Notice() []result.Message {
 	m := p.cfg.load.Notice(p.Loads())
@@ -322,7 +332,7 @@ func (p Plan) Notice() []result.Message {
 	gbit := m.Params["gbit_mb"].(int64) + n*udpGbit
 	var disclosures []result.Message
 	for _, c := range p.open {
-		n := int64(p.openRuns(c))
+		n := int64(c.runs())
 		if n == 0 {
 			continue
 		}
@@ -331,8 +341,8 @@ func (p Plan) Notice() []result.Message {
 		if c.maxMB == 0 {
 			m.Key = "load.notice_uncapped"
 		}
-		if c.serverHost == "" {
-			disclosures = append(disclosures, c.publicNotice)
+		if c.notice.Key != "" {
+			disclosures = append(disclosures, c.notice)
 		}
 	}
 	m.Params["gbit_mb"] = gbit
@@ -366,7 +376,8 @@ func Confirm(in io.Reader, out io.Writer, interactive, yes bool, notice, prompt 
 
 // Check runs p: the gateway and the resolvers of each family, then on each family
 // in turn the idle baseline, the load over TCP, the load over QUIC and the UDP
-// load, then ndt7, Cloudflare and LibreSpeed, each on its planned families.
+// load, then ndt7, Cloudflare and LibreSpeed on their planned families, Ookla
+// once, and iperf3 on its planned families.
 // None overlaps another — a path under load is not idle, and two loads share
 // one bottleneck — so each waits for the last one's load to drain.
 // Each load compares its round trips with its family's baseline,

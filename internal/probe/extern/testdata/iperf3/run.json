@@ -1,0 +1,78 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-golden",
+    "go": "go1.27.0",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "golden",
+  "started": "2026-01-01T00:00:00Z",
+  "ended": "2026-01-01T00:00:20.25Z",
+  "elapsed_ms": 20250,
+  "checks": [
+    {
+      "id": "iperf3",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "speed.example:15201",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "tool": "iperf3",
+        "tool_version": "3.22"
+      },
+      "elapsed_ms": 20250,
+      "metrics": [
+        {
+          "id": "upload.goodput",
+          "unit": "Mbit/s",
+          "value": 25.125
+        },
+        {
+          "id": "upload.retransmits",
+          "unit": "count",
+          "value": 7
+        },
+        {
+          "id": "upload.cpu.host",
+          "unit": "%",
+          "value": 22.75
+        },
+        {
+          "id": "upload.cpu.remote",
+          "unit": "%",
+          "value": 12.5
+        },
+        {
+          "id": "download.goodput",
+          "unit": "Mbit/s",
+          "value": 182.375
+        },
+        {
+          "id": "download.retransmits",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "download.cpu.host",
+          "unit": "%",
+          "value": 18.5
+        },
+        {
+          "id": "download.cpu.remote",
+          "unit": "%",
+          "value": 31.25
+        }
+      ],
+      "not_proven": [
+        {
+          "key": "iperf3.note.cpu"
+        }
+      ]
+    }
+  ]
+}

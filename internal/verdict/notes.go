@@ -3,6 +3,7 @@ package verdict
 import (
 	"slices"
 
+	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
@@ -18,9 +19,9 @@ const apart = 2
 // including the server path each open download was judged on.
 func Notes(checks []result.Check, uses []result.Use) []result.Message {
 	var notes []result.Message
-	if !slices.ContainsFunc(checks, func(c result.Check) bool { return !open(c.ID) && c.Path.Node != "" }) {
+	if !slices.ContainsFunc(checks, func(c result.Check) bool { return !nonNodeServer(c.ID) && c.Path.Node != "" }) {
 		key := "note.no_node"
-		if slices.ContainsFunc(checks, func(c result.Check) bool { return open(c.ID) && measured(&c) }) {
+		if slices.ContainsFunc(checks, func(c result.Check) bool { return nonNodeServer(c.ID) && measured(&c) }) {
 			key = "note.no_node.open"
 		}
 		notes = append(notes, result.Message{Key: key})
@@ -61,10 +62,9 @@ func Notes(checks []result.Check, uses []result.Use) []result.Message {
 	return notes
 }
 
-// open reports whether id is a check against a public speed-test server: its
-// path names that server, not a node.
-func open(id string) bool {
-	return slices.Contains(openChecks, id)
+// nonNodeServer reports whether the path identifies an open or external tool's test server.
+func nonNodeServer(id string) bool {
+	return slices.Contains(openChecks, id) || id == extern.OoklaID || id == extern.Iperf3ID
 }
 
 // loadsApart notes a QUIC load on tcp's path whose goodput differs from tcp's by

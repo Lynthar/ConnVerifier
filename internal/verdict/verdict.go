@@ -156,7 +156,7 @@ func judged(id string) bool {
 	return id == baseline.UDPID || id == load.TCPID || id == load.QUICID
 }
 
-// onlyOpenRan reports whether open checks ran on family and no node check did. A
+// onlyOpenRan reports whether open or external checks ran on family and no node check did. A
 // node path there holds only skipped checks, whose uses would all be SKIP.
 func onlyOpenRan(checks []result.Check, family string) bool {
 	ran := false
@@ -164,7 +164,7 @@ func onlyOpenRan(checks []result.Check, family string) bool {
 		if c.Path.Family != family || c.Status == result.Skip {
 			continue
 		}
-		if open(c.ID) {
+		if nonNodeServer(c.ID) {
 			ran = true
 		} else if c.Path.Node != "" {
 			return false

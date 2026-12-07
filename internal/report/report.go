@@ -115,7 +115,7 @@ func writeCheck(b *strings.Builder, c result.Check, cat *i18n.Catalog) {
 		return
 	}
 	label := "label.node"
-	if c.Path.Node == "" { // a check of this host's own surroundings
+	if c.Path.Node == "" || c.Params["tool"] != nil { // this host's surroundings or an external tool's path
 		label = "label.path"
 	}
 	field("", cat.Text(label, nil), pathText(c.Path))

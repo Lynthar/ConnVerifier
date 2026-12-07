@@ -17,7 +17,7 @@ import (
 var zone = time.Local
 
 // Summary writes r in plain words: what each use can expect, a line for each check
-// and what to keep in mind. Open checks skipped for lack of a flag share one note.
+// and what to keep in mind. Open and external checks skipped for lack of a flag share one note.
 // It computes nothing: every number is one of r's.
 func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 	var b strings.Builder
@@ -103,6 +103,10 @@ func unnamedFlag(cat *i18n.Catalog, c result.Check) string {
 			return cat.Text("summary.flag.cloudflare", nil)
 		case "check.librespeed_not_named":
 			return "-librespeed"
+		case "check.ookla_not_named":
+			return "-ookla"
+		case "check.iperf3_not_named":
+			return "-iperf3 HOST"
 		}
 	}
 	return ""
@@ -263,6 +267,9 @@ func checkLine(cat *i18n.Catalog, c result.Check, said map[string]bool, shared b
 	}
 	p["detail"] = detail
 	if c.Status == result.Pass || c.Status == result.Warn {
+		if c.Params["tool"] != nil {
+			return cat.Text("summary.check.reported", p)
+		}
 		return cat.Text("summary.check", p)
 	}
 	said[detail] = true

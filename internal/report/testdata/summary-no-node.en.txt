@@ -21,6 +21,8 @@ Checks
   Cloudflare (IPv6): skipped
   To the public LibreSpeed server (Example Server) (IPv4): attention, down 150 Mbit/s over 6 connections, up ≥ 20 Mbit/s over 3 connections; only 2 of 3 connections answered upstream
   LibreSpeed (IPv6): skipped
+  Ookla Speedtest 1.0.0 (IPv4) reports down 250 Mbit/s, up 50 Mbit/s, idle latency 7.06 ms (Ookla's method, unverified by ConnVerifier) [pass]
+  iperf3 3.22 (IPv4) reports down 182 Mbit/s, up 25.1 Mbit/s (iperf3's method, unverified by ConnVerifier) [pass]
 
 To keep in mind
   - Judging calls and online games requires delay and loss measurements to a node. Run again and paste its invite, or supply it with -node.

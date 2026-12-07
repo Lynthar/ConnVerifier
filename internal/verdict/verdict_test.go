@@ -3,6 +3,7 @@ package verdict
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -495,6 +496,27 @@ func TestNotes(t *testing.T) {
 		cs := tc.checks()
 		if got := keys(Notes(cs, Uses(cs))); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A tool's download cannot change a use, even on the node's own address and family.
+func TestExternalMeasurements(t *testing.T) {
+	for _, id := range []string{"ookla", "iperf3"} {
+		c := result.Check{ID: id, Path: result.Path{Node: "192.0.2.10:5201", Family: "ipv4"}, Status: result.Pass,
+			Metrics: []result.Metric{result.Mbps("download.goodput", 1e9)}}
+		for _, checks := range [][]result.Check{{c}, {c, {ID: load.TCPID, Status: result.Skip, Path: c.Path}}} {
+			if uses := Uses(checks); len(uses) != 0 {
+				t.Errorf("%s yielded uses: %+v", id, uses)
+			}
+		}
+		if n := Notes([]result.Check{c}, nil); len(n) != 1 || n[0].Key != "note.no_node.open" {
+			t.Errorf("%s treated as a node: %+v", id, n)
+		}
+		node := build("ipv4", good("ipv4"))
+		c.Path = node[0].Path
+		if want, got := Uses(node), Uses(append(node, c)); !reflect.DeepEqual(want, got) {
+			t.Errorf("%s changed the node's uses", id)
 		}
 	}
 }

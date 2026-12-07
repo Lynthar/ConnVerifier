@@ -1,0 +1,17 @@
+Ookla Speedtest CLI result: pass (PASS)
+Path: Example Net · IPv4 · TCP
+Method version: 1
+Elapsed: 20.2 s
+Parameters
+  Result link: https://www.speedtest.net/result/c/00000000-0000-4000-8000-000000000000
+  Server country: Exampleland
+  Server location: Example City
+  Server name: Example Net
+  External tool: Ookla Speedtest
+  External tool version: 1.0.0
+Observed
+  Download · Goodput: 250 Mbit/s
+  Upload · Goodput: 50 Mbit/s
+  Idle latency: 7.06 ms
+  Idle jitter: 4.29 ms
+  Loss: 0%

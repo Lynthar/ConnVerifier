@@ -3,17 +3,23 @@ package runner
 import (
 	"context"
 	"errors"
+	"flag"
+	"io"
 	"net/netip"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
+	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
+	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/store"
 )
@@ -229,7 +235,7 @@ func TestOpenCustomFamilies(t *testing.T) {
 }
 
 func TestOpenNotice(t *testing.T) {
-	t.Setenv(cloudflareTokenEnv, "example-token")
+	t.Setenv(webload.CloudflareTokenEnv, "example-token")
 	node := invite("192.0.2.10:7443")
 	plan := func(args ...string) Plan {
 		t.Helper()
@@ -253,6 +259,9 @@ func TestOpenNotice(t *testing.T) {
 		{plan("-only", "cloudflare", "-family", "6"), -1, 3125, 1, []string{"cloudflare.notice"}},
 		{plan("-only", "librespeed"), -1, 6250, 2, []string{"librespeed.notice"}},
 		{plan("-only", "dns", "-librespeed-server", "http://192.0.2.9"), -1, 3125, 1, nil},
+		{plan("-only", "ookla"), -1, 2000, 1, []string{"ookla.notice"}},
+		{plan("-only", "ookla", "-family", "6", "-iperf3", "192.0.2.9"), -1, 2000, 1, []string{"ookla.notice"}},
+		{plan("-only", "iperf3", "-iperf3", "speed.example", "-ookla"), -1, 7000, 3, []string{"ookla.notice", "iperf3.notice"}},
 		{plan("-only", "ndt7", "-family", "6", "-librespeed-server", "http://192.0.2.9"), 6000, 3250, 1, []string{"mlab.notice"}},
 		{plan("-node", node, "-mlab", "-cloudflare", "-librespeed"), -1, base["gbit_mb"].(int64) + 6500 + 2*6250, 9,
 			[]string{"mlab.notice", "cloudflare.notice", "librespeed.notice"}},
@@ -282,7 +291,7 @@ func TestOpenNotice(t *testing.T) {
 }
 
 func TestWebCheckSkips(t *testing.T) {
-	t.Setenv(cloudflareTokenEnv, "example-token")
+	t.Setenv(webload.CloudflareTokenEnv, "example-token")
 	for _, tt := range []struct {
 		args      []string
 		cf, libre []string
@@ -302,7 +311,7 @@ func TestWebCheckSkips(t *testing.T) {
 }
 
 func TestOpenNeedsSave(t *testing.T) {
-	t.Setenv(cloudflareTokenEnv, "example-token")
+	t.Setenv(webload.CloudflareTokenEnv, "example-token")
 	for _, tt := range []struct {
 		args []string
 		want bool // without a terminal
@@ -313,6 +322,7 @@ func TestOpenNeedsSave(t *testing.T) {
 		{[]string{"-only", "dns", "-librespeed", "-librespeed-server", "https://192.0.2.10/backend"}, false},
 		{[]string{"-only", "ndt7", "-ndt7-server", "ws://192.0.2.10"}, false},
 		{[]string{"-only", "librespeed", "-family", "6"}, false},
+		{[]string{"-only", "ookla", "-iperf3", "192.0.2.10"}, false},
 	} {
 		for _, interactive := range []bool{false, true} {
 			cfg := parsed(t, false, tt.args...)
@@ -328,7 +338,7 @@ func TestOpenNeedsSave(t *testing.T) {
 }
 
 func TestDeclineMLabKeepsNamedWebChecks(t *testing.T) {
-	t.Setenv(cloudflareTokenEnv, "example-token")
+	t.Setenv(webload.CloudflareTokenEnv, "example-token")
 	p, err := parsed(t, true, "-cloudflare", "-librespeed").Plan(t.Context(), true)
 	if err != nil || !p.OffersMLab() {
 		t.Fatalf("M-Lab offer missing: %v", err)
@@ -348,9 +358,10 @@ func TestCheckSettlesBetweenOpenChecks(t *testing.T) {
 	const server = "ws://speed.example:8080"
 	const libreServer = "https://libre.example/backend"
 	const token = "example-Token.1+/="
-	t.Setenv(cloudflareTokenEnv, token)
+	t.Setenv(webload.CloudflareTokenEnv, token)
 	cfg := parsed(t, true, "-only", "tcp-load", "-node", invite("192.0.2.10:7443"),
-		"-ndt7-server", server, "-cloudflare", "-librespeed", "-librespeed-server", libreServer, "-dial-timeout", "1s")
+		"-ndt7-server", server, "-cloudflare", "-librespeed", "-librespeed-server", libreServer, "-dial-timeout", "1s",
+		"-ookla", "-iperf3", "speed.example:15201")
 	cfg.lookup = func(context.Context, string, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("192.0.2.8"), netip.MustParseAddr("2001:db8::8")}, nil
 	}
@@ -393,19 +404,125 @@ func TestCheckSettlesBetweenOpenChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.settle = settle
+	for i, c := range p.open {
+		if c.id == extern.OoklaID || c.id == extern.Iperf3ID {
+			p.open[i].run = func(_ context.Context, f, _ string) (result.Check, error) {
+				return record(c.id, f)
+			}
+		}
+	}
 	checks, err := Check(t.Context(), p, "example")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"tcp-load", "ndt7 ipv4", "ndt7 ipv6", "cloudflare ipv4", "cloudflare ipv6", "librespeed ipv4", "librespeed ipv6"}
+	want := []string{"tcp-load", "ndt7 ipv4", "ndt7 ipv6", "cloudflare ipv4", "cloudflare ipv6", "librespeed ipv4", "librespeed ipv6",
+		"ookla ", "iperf3 ipv4", "iperf3 ipv6"}
 	if !slices.Equal(order, want) {
 		t.Errorf("measurement order: %v", order)
 	}
 	var rows []string
-	for _, c := range checks[len(checks)-6:] {
+	for _, c := range checks[len(checks)-len(want)+1:] {
 		rows = append(rows, c.ID+" "+c.Path.Family)
 	}
 	if !slices.Equal(rows, want[1:]) {
 		t.Errorf("last rows: %v", rows)
+	}
+}
+
+func TestIperf3Flag(t *testing.T) {
+	for _, addr := range []string{"", "-4", "-R:5201", "[-R]:80", "host name", "host\tname", "host\x00", "host\u00a0name",
+		"[fe80::1%bad\nzone]:1", ":80", "host:", "host:0", "host:65536", "host:-1", "host:x", "host:1:2"} {
+		var cfg Config
+		fs := flag.NewFlagSet("check", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		cfg.RegisterFlags(fs)
+		if err := fs.Parse([]string{"-iperf3", addr}); err == nil {
+			t.Errorf("accepted -iperf3 %q", addr)
+		}
+	}
+	if err := parsed(t, true, "-only", "iperf3").Validate(); err == nil || !strings.Contains(err.Error(), "-iperf3 HOST") {
+		t.Errorf("missing server: %v", err)
+	}
+	for arg, want := range map[string]string{
+		"speed.example": "speed.example:5201", "speed.example:1": "speed.example:1", "192.0.2.1:65535": "192.0.2.1:65535",
+		"2001:db8::1": "[2001:db8::1]:5201", "[2001:db8::1]": "[2001:db8::1]:5201", "[2001:db8::1]:1234": "[2001:db8::1]:1234",
+	} {
+		cfg := parsed(t, true, "-iperf3", arg)
+		if err := cfg.Validate(); err != nil || cfg.iperf3.String() != want {
+			t.Errorf("%q gave %q, %v; want %q", arg, cfg.iperf3.String(), err, want)
+		}
+	}
+}
+
+func TestExternalDisclosures(t *testing.T) {
+	p, err := parsed(t, true, "-only", "ookla", "-iperf3", "192.0.2.8").Plan(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notices := p.Notice()
+	for _, lang := range i18n.Supported {
+		cat, _ := i18n.Load(lang)
+		var lines []string
+		for _, notice := range notices {
+			lines = append(lines, report.Message(cat, notice))
+		}
+		if len(lines) != 3 || !strings.Contains(lines[0], "4500") ||
+			!strings.Contains(lines[1], "https://www.speedtest.net/about/privacy") ||
+			!strings.Contains(lines[1], "1–2 GB") || !strings.Contains(lines[1], "speedtest") ||
+			!strings.Contains(lines[2], "10") || !strings.Contains(lines[2], "2500 MB") {
+			t.Errorf("%s disclosures: %v", lang, lines)
+		}
+	}
+}
+
+func TestExternalSkipReasons(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		v6   bool
+		want []string
+	}{
+		{nil, true, []string{"ookla:check.ookla_not_named", "iperf3:check.iperf3_not_named", "iperf3:check.iperf3_not_named"}},
+		{[]string{"-only", "dns", "-family", "4"}, true, []string{"ookla:check.not_selected", "iperf3:check.not_selected"}},
+		{[]string{"-only", "ookla", "-iperf3", "v4.example"}, true, []string{"ookla:", "iperf3:ipv4", "iperf3:check.server_without_family"}},
+		{[]string{"-only", "ookla", "-family", "6", "-iperf3", "v4.example"}, false, []string{"ookla:", "iperf3:check.server_without_family"}},
+		{[]string{"-only", "ookla", "-family", "6", "-iperf3", "[::1]"}, false, []string{"ookla:", "iperf3:ipv6"}},
+	} {
+		cfg := parsed(t, tt.v6, tt.args...)
+		cfg.lookup = func(context.Context, string, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("192.0.2.1")}, nil
+		}
+		p, err := cfg.Plan(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.settle = 0
+		for i, c := range p.open {
+			if c.id == extern.OoklaID || c.id == extern.Iperf3ID {
+				p.open[i].run = func(_ context.Context, f, _ string) (result.Check, error) {
+					return result.Check{ID: c.id, Status: result.Pass, Path: result.Path{Family: f}}, nil
+				}
+			}
+		}
+		checks, err := p.appendOpen(t.Context(), nil, "test", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range checks {
+			if c.ID != extern.OoklaID && c.ID != extern.Iperf3ID {
+				continue
+			}
+			reason := c.Path.Family
+			if c.Status == result.Skip {
+				reason = c.Warnings[0].Key
+				if c.ID == extern.Iperf3ID && c.Path.Node != cfg.iperf3.String() {
+					t.Errorf("skipped path: %+v", c.Path)
+				}
+			}
+			got = append(got, c.ID+":"+reason)
+		}
+		if !slices.Equal(tt.want, got) {
+			t.Errorf("%v: %v, want %v", tt.args, got, tt.want)
+		}
 	}
 }

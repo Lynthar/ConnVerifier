@@ -23,4 +23,4 @@ To keep in mind
   - IPv4: the hop to the default gateway alone loses 4%; the answers above include it.
   - A bandwidth shown with ≥ is a lower bound: the load stopped before it found the limit, and the true value is no lower.
   - Answers based on node checks apply only to the path to that node. A peer at a different distance has a different round trip. This run cannot tell whether loss and excess delay arise at home, at the provider or on the way to the node.
-  - For additional bandwidth checks, use -mlab, -cloudflare (requires an account token), -librespeed.
+  - For additional bandwidth checks, use -mlab, -cloudflare (requires an account token), -librespeed, -ookla, -iperf3 HOST.

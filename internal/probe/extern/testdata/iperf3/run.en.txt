@@ -1,0 +1,18 @@
+iperf3 result: pass (PASS)
+Path: speed.example:15201 · IPv4 · TCP
+Method version: 1
+Elapsed: 20.2 s
+Parameters
+  External tool: iperf3
+  External tool version: 3.22
+Observed
+  Upload · Goodput: 25.1 Mbit/s
+  Upload · Sender retransmissions: 7
+  Upload · Client CPU use: 22.8%
+  Upload · Server CPU use: 12.5%
+  Download · Goodput: 182 Mbit/s
+  Download · Sender retransmissions: 3
+  Download · Client CPU use: 18.5%
+  Download · Server CPU use: 31.2%
+Not proven
+  - iperf3 reports CPU use at each end. These readings alone cannot identify a bottleneck.

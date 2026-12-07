@@ -99,9 +99,9 @@ const routeTimeout = 2 * time.Second
 
 // Host is the result's host object: for each of families, the kind of interface the
 // route to the node of the checks run on it leaves by, or, where none ran on a node,
-// the Outbound route; nil when there is neither. A node is an address and port: an
-// open test server, named by host alone, is not one. It keeps its own deadline, so
-// it answers after an interrupted run too.
+// the Outbound route; nil when there is neither. A node is an address and port.
+// Open test hosts and external tools' servers do not supply that route. It keeps
+// its own deadline, so it answers after an interrupted run too.
 func Host(checks []result.Check, families []string) *result.Host {
 	ctx, cancel := context.WithTimeout(context.Background(), routeTimeout)
 	defer cancel()
@@ -113,7 +113,7 @@ func host(ctx context.Context, checks []result.Check, families []string, outboun
 	for _, f := range families {
 		i := slices.IndexFunc(checks, func(c result.Check) bool {
 			_, err := netip.ParseAddrPort(c.Path.Node)
-			return c.Path.Family == f && c.Status != result.Skip && err == nil
+			return c.Path.Family == f && c.Status != result.Skip && c.Params["tool"] == nil && err == nil
 		})
 		ifc := result.Interface{Family: f, Route: result.RouteNode}
 		if i >= 0 {

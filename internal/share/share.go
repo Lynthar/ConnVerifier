@@ -24,7 +24,8 @@ const Removed = "<removed>"
 // that hold free text: an operating system's or a node's own words.
 var (
 	safeText = map[string]bool{"phase": true, "direction": true, "why": true, "family": true, "codes": true,
-		"ports": true, "reason": true, "reasons": true, "cc": true, "method": true, "quic_go": true}
+		"ports": true, "reason": true, "reasons": true, "cc": true, "method": true, "quic_go": true,
+		"tool": true, "tool_version": true}
 	freeText = map[string]bool{"error": true, "last_error": true, "message": true}
 )
 

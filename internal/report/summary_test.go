@@ -49,8 +49,13 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 	}
 	for _, s := range []struct{ id, why string }{
 		{"ndt7", "check.mlab_not_named"}, {"cloudflare", "check.cloudflare_not_named"}, {"librespeed", "check.librespeed_not_named"},
+		{"ookla", "check.ookla_not_named"}, {"iperf3", "check.iperf3_not_named"},
 	} {
-		for _, f := range []string{"ipv4", "ipv6"} {
+		fs := []string{"ipv4", "ipv6"}
+		if s.id == "ookla" {
+			fs = []string{""}
+		}
+		for _, f := range fs {
 			all = append(all, result.Check{ID: s.id, Status: result.Skip, Path: result.Path{Family: f, Protocol: "tcp"},
 				Warnings: []result.Message{{Key: s.why}}})
 		}
@@ -71,6 +76,9 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 		bare = append(bare, goldenChecks(t, "webload", id)...)
 		bare = append(bare, result.Check{ID: id, Status: result.Skip, Path: result.Path{Family: "ipv6", Protocol: "tcp"},
 			Warnings: []result.Message{{Key: "check.open_no_family", Params: map[string]any{"family": "ipv6"}}}})
+	}
+	for _, id := range []string{"ookla", "iperf3"} {
+		bare = append(bare, goldenChecks(t, "extern", id)...)
 	}
 	noNode := envelope(bare)
 	noNode.Interrupted = true
@@ -104,9 +112,9 @@ func TestSummaryGolden(t *testing.T) {
 func TestSummaryUnnamedOpenChecks(t *testing.T) {
 	cat, _ := i18n.Load("en")
 	node := summaryRuns(t)["check"]
-	services := []string{"ndt7", "cloudflare", "librespeed"}
+	services := []string{"ndt7", "cloudflare", "librespeed", "ookla", "iperf3"}
 	unselected := result.Message{Key: "check.not_selected"}
-	webFlags := "-cloudflare (requires an account token), -librespeed"
+	webFlags := "-cloudflare (requires an account token), -librespeed, -ookla, -iperf3 HOST"
 	for _, tc := range []struct {
 		name  string
 		skips map[string]result.Message
@@ -116,7 +124,8 @@ func TestSummaryUnnamedOpenChecks(t *testing.T) {
 		{"default node checks", nil, nil, "-mlab, " + webFlags},
 		{"M-Lab daily limit", map[string]result.Message{"ndt7": {Key: "check.open_daily", Params: map[string]any{"limit": 4}}},
 			[]string{"ndt7"}, webFlags},
-		{"only node checks selected", map[string]result.Message{"ndt7": unselected, "cloudflare": unselected, "librespeed": unselected},
+		{"only node checks selected", map[string]result.Message{"ndt7": unselected, "cloudflare": unselected, "librespeed": unselected,
+			"ookla": unselected, "iperf3": unselected},
 			services, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -139,7 +148,10 @@ func TestSummaryUnnamedOpenChecks(t *testing.T) {
 				if !slices.Contains(services, c.ID) {
 					continue
 				}
-				name := cat.Text("check."+c.ID+".short", nil) + " (" + familyText(c.Path.Family) + ")"
+				name := checkName(cat, c.ID, nil)
+				if f := familyText(c.Path.Family); f != "" {
+					name += " (" + f + ")"
+				}
 				if strings.Contains(rows, name) != slices.Contains(tc.shown, c.ID) {
 					t.Errorf("wrong checks shown for %s:\n%s", name, rows)
 				}
@@ -149,7 +161,8 @@ func TestSummaryUnnamedOpenChecks(t *testing.T) {
 			}
 			var hints []string
 			for line := range strings.Lines(notes) {
-				if strings.Contains(line, "-mlab") || strings.Contains(line, "-cloudflare") || strings.Contains(line, "-librespeed") {
+				if strings.Contains(line, "-mlab") || strings.Contains(line, "-cloudflare") || strings.Contains(line, "-librespeed") ||
+					strings.Contains(line, "-ookla") || strings.Contains(line, "-iperf3") {
 					hints = append(hints, strings.TrimSpace(line))
 				}
 			}

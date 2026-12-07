@@ -17,6 +17,8 @@ document below with that id is the one that version follows.
 | `ndt7` | 1 | [ndt7.md](ndt7.md) |
 | `cloudflare` | 1 | [cloudflare.md](cloudflare.md) |
 | `librespeed` | 1 | [librespeed.md](librespeed.md) |
+| `ookla` | 1 | [ookla.md](ookla.md) |
+| `iperf3` | 1 | [iperf3.md](iperf3.md) |
 | `tcp-ports` | 3 | [tcp-ports.md](tcp-ports.md) |
 | `udp-ports` | 3 | [udp-ports.md](udp-ports.md) |
 | the `uses` of a run | 2 | [uses.md](uses.md) |

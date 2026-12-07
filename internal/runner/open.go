@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
+	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
@@ -35,10 +36,13 @@ type openCheck struct {
 	run           func(context.Context, string, string) (result.Check, error)
 	named         bool
 	notNamed      string
-	serverHost    string // empty for the public service
-	dailySource   string // source_class counted for the public service, empty for no limit
-	maxMB, gbitMB int64  // per family, zero maxMB means uncapped
-	publicNotice  result.Message
+	serverHost    string         // empty for the public service
+	dailySource   string         // source_class counted for the public service, empty for no limit
+	maxMB, gbitMB int64          // per family, zero maxMB means uncapped
+	notice        result.Message // what the confirmation says of where data goes; none for a server the user gave
+	route         bool           // a family without a route out is skipped: the server is on the internet
+	skipNode      string         // the server a skipped row names
+	families      []string       // a single empty family when the tool chooses the path
 	skips         map[string]result.Message
 }
 
@@ -72,26 +76,46 @@ func (p *Plan) planOpen(ctx context.Context) error {
 	}
 	most, gbit := cfg.ndt.Traffic()
 	webGbitMB := webload.Traffic()
+	notice := func(host string, m result.Message) result.Message {
+		if host != "" {
+			return result.Message{}
+		}
+		return m
+	}
 	p.open = []openCheck{
 		{
 			id: ndt7.ID, methodVersion: ndt7.MethodVersion,
 			run:   bindOpen(cfg.ndt, ndt7.Run, cfg.runNDT7),
 			named: cfg.Selected(ndt7.ID), notNamed: "check.mlab_not_named",
-			serverHost: ndtHost, dailySource: "mlab", maxMB: most, gbitMB: gbit,
-			publicNotice: result.Message{Key: "mlab.notice", Params: map[string]any{"mb": most, "gbit_mb": gbit}},
+			serverHost: ndtHost, dailySource: "mlab", maxMB: most, gbitMB: gbit, route: true,
+			notice: notice(ndtHost, result.Message{Key: "mlab.notice", Params: map[string]any{"mb": most, "gbit_mb": gbit}}),
 		},
 		{
 			id: webload.CloudflareID, methodVersion: webload.MethodVersion,
 			run:   bindOpen(cfg.cf, webload.RunCloudflare, cfg.runCloudflare),
 			named: cfg.Selected(webload.CloudflareID), notNamed: "check.cloudflare_not_named",
-			gbitMB: webGbitMB, publicNotice: result.Message{Key: "cloudflare.notice"},
+			gbitMB: webGbitMB, route: true, notice: result.Message{Key: "cloudflare.notice"},
 		},
 		{
 			id: webload.LibreSpeedID, methodVersion: webload.MethodVersion,
 			run:   bindOpen(cfg.libre, webload.RunLibreSpeed, cfg.runLibreSpeed),
 			named: cfg.Selected(webload.LibreSpeedID), notNamed: "check.librespeed_not_named",
 			serverHost: libreHost, dailySource: "librespeed_public",
-			gbitMB: webGbitMB, publicNotice: result.Message{Key: "librespeed.notice"},
+			gbitMB: webGbitMB, route: true, notice: notice(libreHost, result.Message{Key: "librespeed.notice"}),
+		},
+		{
+			id: extern.OoklaID, methodVersion: extern.MethodVersion, families: []string{""},
+			run:   func(ctx context.Context, _, _ string) (result.Check, error) { return extern.RunOokla(ctx) },
+			named: cfg.Selected(extern.OoklaID), notNamed: "check.ookla_not_named",
+			gbitMB: 2000, notice: result.Message{Key: "ookla.notice"},
+		},
+		{
+			id: extern.Iperf3ID, methodVersion: extern.MethodVersion, serverHost: cfg.iperf3.Host(), skipNode: cfg.iperf3.String(),
+			run: func(ctx context.Context, family, _ string) (result.Check, error) {
+				return extern.RunIperf3(ctx, cfg.iperf3, family)
+			},
+			named: cfg.Selected(extern.Iperf3ID), notNamed: "check.iperf3_not_named",
+			gbitMB: 125 * 20, notice: result.Message{Key: "iperf3.notice"},
 		},
 	}
 	only := len(cfg.ids()) > 0
@@ -99,6 +123,9 @@ func (p *Plan) planOpen(ctx context.Context) error {
 	var active []*openCheck
 	for i := range p.open {
 		c := &p.open[i]
+		if c.families == nil {
+			c.families = p.families
+		}
 		c.skips = make(map[string]result.Message)
 		if c.named || (c.id == ndt7.ID && offerMLab) {
 			active = append(active, c)
@@ -108,7 +135,7 @@ func (p *Plan) planOpen(ctx context.Context) error {
 		if only {
 			key = "check.not_selected"
 		}
-		for _, f := range p.families {
+		for _, f := range c.families {
 			c.skips[f] = result.Message{Key: key}
 		}
 	}
@@ -119,22 +146,19 @@ func (p *Plan) planOpen(ctx context.Context) error {
 	if outbound == nil {
 		outbound = netenv.Outbound
 	}
-	var routed []string
 	for _, f := range p.families {
-		if _, err := outbound(ctx, f); errors.Is(err, netenv.ErrNoRoute) {
-			for _, c := range active {
+		if _, err := outbound(ctx, f); !errors.Is(err, netenv.ErrNoRoute) {
+			continue
+		}
+		for _, c := range active {
+			if c.route {
 				c.skips[f] = result.Message{Key: "check.open_no_family", Params: map[string]any{"family": f}}
 			}
-		} else {
-			routed = append(routed, f)
 		}
-	}
-	if len(routed) == 0 {
-		return nil
 	}
 	for _, c := range active {
 		if c.serverHost != "" {
-			c.skipMissingFamilies(ctx, routed, cfg.lookup)
+			c.skipMissingFamilies(ctx, cfg.lookup)
 		}
 	}
 	if !p.NeedsSave() {
@@ -150,13 +174,15 @@ func (p *Plan) planOpen(ctx context.Context) error {
 	}
 	for _, c := range active {
 		if c.countsDaily() {
-			c.applyDailyLimit(runs, routed)
+			c.applyDailyLimit(runs)
 		}
 	}
 	return nil
 }
 
-func (c openCheck) applyDailyLimit(runs []result.Run, routed []string) {
+// applyDailyLimit skips the families left to run once the earlier tests in runs and
+// this run's preceding families reach openDailyLimit.
+func (c openCheck) applyDailyLimit(runs []result.Run) {
 	used := 0
 	for _, run := range runs {
 		for _, saved := range run.Checks {
@@ -165,10 +191,14 @@ func (c openCheck) applyDailyLimit(runs []result.Run, routed []string) {
 			}
 		}
 	}
-	for i, f := range routed {
-		if used+i >= openDailyLimit {
+	for _, f := range c.families {
+		if _, skipped := c.skips[f]; skipped {
+			continue
+		}
+		if used >= openDailyLimit {
 			c.skips[f] = result.Message{Key: "check.open_daily", Params: map[string]any{"limit": openDailyLimit}}
 		}
+		used++
 	}
 }
 
@@ -182,7 +212,7 @@ func savedResultsSince(since time.Time) ([]result.Run, error) {
 
 // skipMissingFamilies skips a family only when the custom server's addresses are
 // known. A DNS failure is left to the measurement so it can report the error.
-func (c openCheck) skipMissingFamilies(ctx context.Context, routed []string, lookup nodeclient.Lookup) {
+func (c openCheck) skipMissingFamilies(ctx context.Context, lookup nodeclient.Lookup) {
 	var ips []netip.Addr
 	if addr, err := netip.ParseAddr(c.serverHost); err == nil {
 		ips = []netip.Addr{addr}
@@ -200,14 +230,14 @@ func (c openCheck) skipMissingFamilies(ctx context.Context, routed []string, loo
 			has["ipv6"] = true
 		}
 	}
-	for _, f := range routed {
-		if !has[f] {
+	for _, f := range c.families {
+		if _, skipped := c.skips[f]; !skipped && !has[f] {
 			c.skips[f] = result.Message{Key: "check.server_without_family", Params: map[string]any{"family": f}}
 		}
 	}
 }
 
-func (p Plan) openRuns(c openCheck) int { return len(p.families) - len(c.skips) }
+func (c openCheck) runs() int { return len(c.families) - len(c.skips) }
 
 // NeedsSave reports whether a non-interactive run will use a public service
 // whose daily limit is counted from saved results.
@@ -216,7 +246,7 @@ func (p Plan) NeedsSave() bool {
 		return false
 	}
 	for _, c := range p.open {
-		if c.countsDaily() && p.openRuns(c) > 0 {
+		if c.countsDaily() && c.runs() > 0 {
 			return true
 		}
 	}
@@ -226,7 +256,7 @@ func (p Plan) NeedsSave() bool {
 // OffersMLab reports whether the default check needs a separate M-Lab answer.
 func (p Plan) OffersMLab() bool {
 	ndt := p.open[0] // the table's first row
-	return !ndt.named && p.openRuns(ndt) > 0
+	return !ndt.named && ndt.runs() > 0
 }
 
 // DeclineMLab skips the offered checks while preserving reasons for unavailable families.
@@ -240,13 +270,13 @@ func (p *Plan) DeclineMLab() {
 	}
 }
 
-// appendOpen runs each open check on its planned families after the preceding
+// appendOpen runs each open or external check on its planned families after the preceding
 // load has drained, and reports the others as SKIP.
 func (p Plan) appendOpen(ctx context.Context, checks []result.Check, version string, loaded bool) ([]result.Check, error) {
 	for _, c := range p.open {
-		for _, f := range p.families {
+		for _, f := range c.families {
 			if why, ok := c.skips[f]; ok {
-				path := result.Path{Family: f, Protocol: "tcp"}
+				path := result.Path{Node: c.skipNode, Family: f, Protocol: "tcp"}
 				checks = append(checks, skipped(c.id, c.methodVersion, path, why.Key, why.Params))
 				continue
 			}
