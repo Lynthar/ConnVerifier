@@ -22,6 +22,8 @@
 没有节点也能测带宽，默认检查在终端里会先问你要不要测到 M-Lab。你也可以点名 Cloudflare 或 LibreSpeed，
 或把本机装的 Ookla Speedtest CLI 和 iperf3 的结果放进同一份报告。用法见[公共测速与外部工具](#公共测速与外部工具)。
 
+不想用命令行的话，`connverifier ui` 会在本机浏览器里打开一个页面，测的是同样的东西；在 Windows 上双击程序就是这样打开的（见[在浏览器里用](#在浏览器里用)）。
+
 单个程序。依赖是 Go 项目自己的 `golang.org/x/term`、`golang.org/x/sys`、`golang.org/x/crypto` 与
 `golang.org/x/net`，以及做 QUIC 的 [quic-go](https://github.com/quic-go/quic-go) 和 ndt7 用的
 [`github.com/coder/websocket`](https://github.com/coder/websocket)。
@@ -87,7 +89,7 @@ ulimit -n 20480
 ./bin/connverifier                 # 在终端里：同一个检查
 ```
 
-在终端里不带任何命令，`connverifier` 就跑 `check`。手头没有邀请串时（`CONNVERIFIER_NODE` 没设、也没有记住的），
+在终端里不带任何命令，`connverifier` 就跑 `check`（在 Windows 上双击则打开[浏览器界面](#在浏览器里用)）。手头没有邀请串时（`CONNVERIFIER_NODE` 没设、也没有记住的），
 它请你粘贴一段，并问要不要记住——记在一个只有你能读的文件里，`connverifier forget` 删掉它。各个命令都一样：
 `-node` 与环境变量排在记住的邀请串之前。
 
@@ -213,6 +215,16 @@ TCP 长连接容量：注意（WARN）
 `-max-load-mb`（10000）、`-max-load-mb-per-day`（100000）、`-max-load-connections`（48）、`-max-port-rate`（500）。
 
 两端都不开 TCP keepalive：keepalive 会不断刷新 NAT 映射，那样测出来的结果永远是「NAT 很稳」。
+
+### 在浏览器里用
+
+`connverifier ui` 在本机起一个页面并用浏览器打开；在 Windows 上双击 `connverifier.exe` 也是这样。
+页面上能安排 `check`，另一页是 `capacity` 和 `ports`，开跑前的告知与确认和命令行一样。测的时候逐项显示进度和实时速率；
+测完打开结果：先是视频会议、联机游戏、大文件下载各一句结论，再是每项检查一行，点开能看全部指标，
+最后可以复制或下载脱敏的分享版。结果存在命令行存的同一个地方，两边都看得到对方存的。
+
+页面只在 127.0.0.1 上，程序开着才有。地址里带一把每次启动都换的钥匙，所以要用程序打出来的那个地址打开
+（`-no-browser` 只打地址、不开浏览器）。关掉程序的窗口或按 Ctrl+C 就退出；这时还在测的那一次可能来不及保存。
 
 ### 公共测速与外部工具
 

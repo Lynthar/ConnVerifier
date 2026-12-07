@@ -33,6 +33,9 @@ You can also select Cloudflare or LibreSpeed, or include results from a locally
 installed Ookla Speedtest CLI or iperf3 in the same report
 ([flags and traffic estimates](#public-speed-tests-and-external-tools)).
 
+`connverifier ui` opens the same checks as a page in this computer's browser;
+on Windows, double-clicking the program does that ([in a browser](#in-a-browser)).
+
 One binary. Its dependencies are the Go project's `golang.org/x/term`,
 `golang.org/x/sys`, `golang.org/x/crypto` and `golang.org/x/net`,
 [quic-go](https://github.com/quic-go/quic-go) for QUIC and
@@ -118,7 +121,8 @@ runs.
 ./bin/connverifier                 # in a terminal: the same check
 ```
 
-Without a command, in a terminal, `connverifier` runs `check`. When it knows no
+Without a command, in a terminal, `connverifier` runs `check` (double-clicked on
+Windows, it opens the [browser interface](#in-a-browser) instead). When it knows no
 invite — none in `CONNVERIFIER_NODE`, none remembered — it asks you to paste one and
 offers to remember it, in a file only you can read; `connverifier forget` removes
 that file. `-node` and the variable come before a remembered invite, for every
@@ -279,6 +283,22 @@ Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50),
 
 Neither side enables TCP keepalive: keepalive probes would refresh the NAT
 mapping and quietly turn every result into "the NAT is fine".
+
+### In a browser
+
+`connverifier ui` serves the checks as a page on this computer and opens it in
+the browser; on Windows, double-clicking `connverifier.exe` does the same. The
+page plans `check`, and on a page of its own `capacity` and `ports`, with the
+same notices and confirmation as the command line. While a check runs it shows
+each step and the live rate; then it opens the result: the answers for video
+calls, online games and large downloads first, a line per check that expands to
+every metric, and the shareable version to copy or download. Results are saved
+where the command line saves them, and both list each other's.
+
+The page is served on 127.0.0.1 only, for as long as the program runs. Its
+address carries a key that changes on every start, so open the address the
+program prints (`-no-browser` only prints it). Closing the program's window, or
+Ctrl+C, stops it; a check still running then may not be saved.
 
 ### Public speed tests and external tools
 

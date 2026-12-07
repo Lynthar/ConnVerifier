@@ -12,7 +12,7 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | The node operator's address and reputation | A node used as a reflector draws abuse complaints |
 | The node host's other services | Port checks redirect every port not excluded to the node |
 | The user's own network | A stress check can briefly cut off other devices on it |
-| Credentials | Invite tokens, the node's private key and the Cloudflare account token |
+| Credentials | Invite tokens, the node's private key, the Cloudflare account token and the browser interface's per-start key |
 | Privacy | The node, public speed-test services and servers contacted by external tools see the client's source address. Local results can hold client and server addresses, server locations, ndt7 test IDs and Ookla result links |
 | Measurement integrity | A result must not be made to look better or worse than the path was |
 
@@ -27,6 +27,7 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | A5 | A malicious node | Answers a client that was given its invite with anything at all |
 | A6 | A speed-test service or its operator, including librespeed.org and the volunteers on its list | Sees the client's source address and can return arbitrary content. The list can point to any host |
 | A7 | A locally installed Ookla CLI or iperf3 | Can read its arguments and environment and return untrusted output, including malformed data, misleading measurements or arbitrary diagnostics |
+| A8 | A web page open in the user's browser, or another program or user on the same computer | Makes the browser send requests to any port of 127.0.0.1, points a name of its own at 127.0.0.1 (DNS rebinding), connects to loopback ports itself |
 
 ## Threats and mitigations
 
@@ -57,6 +58,10 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | The Cloudflare token leaks | A4, A6, A7 | Only the fixed Cloudflare HTTPS endpoints receive the bearer header, and the client does not follow redirects. It keeps no token file, leaves request headers out of results and logs, and removes the token from child environments. If a server echoes a secret in a recorded response field, that field can still reach the local report |
 | A tampered LibreSpeed list directs traffic to a third party | A6 | After explicit selection and load confirmation, each candidate receives up to three GETs with empty bodies per family. Only the selected server gets the load, with six download connections and three upload connections for 10 s each way and up to 5 s more for uploads in flight. An unattended run checks the four-test limit against the past 24 hours of saved results, counting each family once. Concurrent runs can see the same remaining allowance. The list can still name a host whose operator never agreed to receive probes or test traffic |
 | An external tool interprets a server name as an option or inherits credentials | A7 | Tools receive an argument list without a shell. The iperf3 host and port are separate arguments. The client rejects a leading dash in the hostname, whitespace or control characters in the address, and a port outside 1–65535. The child environment omits `CONNVERIFIER_NODE` and `CONNVERIFIER_CLOUDFLARE_TOKEN` |
+| A web page drives the local interface: starts a stress check, reads results or the invite | A8 | `connverifier ui` listens on 127.0.0.1 only. Every request must name `127.0.0.1` or `localhost` with the interface's port as its host, which a rebound name cannot. Requests carrying another origin, or marked cross-site or same-site by the browser, are refused, and no CORS header is ever sent. Every API request needs a key that is random on each start, in an `Authorization` header that another origin cannot set without a preflight that is refused; there are no cookies, which browsers share across the ports of a host. The page sends `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` |
+| The interface's key is read by someone else | A8 | The key reaches the browser in the address's fragment, which is not sent to the server, and the page moves it out of the address bar. The browser is opened on a redirect file that only the user can read, so the key appears in no process's command line. It changes on every start. A program running as the same user can still read it, as it could run the checks itself |
+| The interface reveals an invite | A8 | An invite goes to the interface and never back: the page sees the node's label and whether the invite is remembered, nothing else |
+| A node's label or a result injects markup into the page | A5 | The page sets every text from the server as text, never as markup, and the policy above forbids inline scripts |
 | External tool output exhausts resources or distorts a verdict | A7 | Each process is stopped above 4 MiB of stdout or 64 KiB of stderr. Ookla has 120 s in total and each iperf3 direction has 40 s. Both JSON parsers have fuzz targets. The report attributes the measurements to the tool and version and excludes them from use verdicts |
 
 ## Out of scope
