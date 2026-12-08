@@ -18,6 +18,7 @@ const S = {
 };
 
 const TRACE_SPAN = 60e3; // ms of readings a trace shows
+const FRESH = 2500; // ms a reading stays current; rates come once a second
 
 // ---- text -----------------------------------------------------------------
 
@@ -562,20 +563,27 @@ function drawRun() {
     root.querySelector('[data-sub]').textContent = r.done.error;
   }
 
-  // the sequence
+  // the sequence, rebuilt only when it changes: rate events redraw every second,
+  // and a rebuilt item would replay its rise
   const list = root.querySelector('[data-steps]');
-  list.replaceChildren(...r.steps.map((s) => {
-    const open = s === r.current && !r.done && s.ends.length < s.checks.length;
-    const single = s.ends.length === 1 && s.ends[0].text === s.text;
-    return h('li', { class: open ? 'open' : 'closed' },
-      h('span', { class: 'num' }, String(s.step).padStart(2, '0')),
-      h('div', { class: 'step' },
-        h('div', { class: 'name' }, s.text, single ? statusChip(s.ends[0].status, t('status.' + s.ends[0].status)) : null),
-        s.ends.length && !single ? h('ul', { class: 'ends' }, s.ends.map((e) => h('li', {}, statusChip(e.status, t('status.' + e.status)), h('span', {}, e.text)))) : null));
-  }));
-  if (r.current && !r.done) {
-    for (let k = r.current.step + 1; k <= r.current.steps; k++) {
-      list.append(h('li', { class: 'pending' }, h('span', { class: 'num' }, String(k).padStart(2, '0')), h('div', { class: 'step' }, h('div', { class: 'name' }, '—'))));
+  const shape = r.steps.map((s) => s.ends.length).join() + '/' + (r.current ? r.current.step + ':' + r.current.steps : '') + '/' + !!r.done;
+  if (list.dataset.shape !== shape) {
+    const shown = list.dataset.shape === undefined ? 0 : Number(list.dataset.shown);
+    list.dataset.shape = shape;
+    list.dataset.shown = String(r.steps.length);
+    list.replaceChildren(...r.steps.map((s, i) => {
+      const open = s === r.current && !r.done && s.ends.length < s.checks.length;
+      const single = s.ends.length === 1 && s.ends[0].text === s.text;
+      return h('li', { class: (open ? 'open' : 'closed') + (i >= shown ? ' new' : '') },
+        h('span', { class: 'num' }, String(s.step).padStart(2, '0')),
+        h('div', { class: 'step' },
+          h('div', { class: 'name' }, s.text, single ? statusChip(s.ends[0].status, t('status.' + s.ends[0].status)) : null),
+          s.ends.length && !single ? h('ul', { class: 'ends' }, s.ends.map((e) => h('li', {}, statusChip(e.status, t('status.' + e.status)), h('span', {}, e.text)))) : null));
+    }));
+    if (r.current && !r.done) {
+      for (let k = r.current.step + 1; k <= r.current.steps; k++) {
+        list.append(h('li', { class: 'pending' }, h('span', { class: 'num' }, String(k).padStart(2, '0')), h('div', { class: 'step' }, h('div', { class: 'name' }, '—'))));
+      }
     }
   }
 
@@ -590,7 +598,7 @@ function drawRun() {
   meter.hidden = true;
   wrap.hidden = true;
   if (!r.done) sub.textContent = '';
-  const fresh = [...r.live.values()].filter((x) => Date.now() - x.at < 2500);
+  const fresh = [...r.live.values()].filter((x) => Date.now() - x.at < FRESH);
   if (r.done) {
     what.textContent = t('ui.run.saving');
     readout.replaceChildren(h('span', { class: 'idle' }, '✓'));
@@ -640,7 +648,8 @@ function rateText(bps) {
 }
 
 // drawTrace plots the readings of the last TRACE_SPAN on one time axis, now at
-// the right edge; scale gives a fixed top and its label, else the top fits the rates.
+// the right edge, breaking a line where its readings stopped for over FRESH (a
+// phase without that direction); scale gives a fixed top, else it fits the rates.
 function drawTrace(canvas, maxEl, series, scale) {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth;
@@ -680,7 +689,7 @@ function drawTrace(canvas, maxEl, series, scale) {
     ctx.lineJoin = 'round';
     ctx.beginPath();
     pts.forEach((p, i) => {
-      if (i === 0) ctx.moveTo(x(p.at), y(p.v)); else ctx.lineTo(x(p.at), y(p.v));
+      if (i === 0 || p.at - pts[i - 1].at > FRESH) ctx.moveTo(x(p.at), y(p.v)); else ctx.lineTo(x(p.at), y(p.v));
     });
     ctx.stroke();
     const last = pts[pts.length - 1];

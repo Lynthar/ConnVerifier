@@ -699,8 +699,9 @@ ol.timeline > li {
   gap: 4px;
   padding: 10px 0;
   border-bottom: 1px solid var(--rule);
-  animation: rise 0.3s ease both;
 }
+
+ol.timeline > li.new { animation: rise 0.3s ease both; }
 
 ol.timeline .num {
   font: 12px/1.65 var(--mono);
@@ -708,7 +709,6 @@ ol.timeline .num {
 }
 
 ol.timeline .name { font-size: 14.5px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-ol.timeline li.pending { animation: none; }
 ol.timeline li.pending .name, ol.timeline li.pending .num { color: var(--rule); }
 ol.timeline li.open .num { color: var(--accent); }
 ol.timeline li.open .name::before {
