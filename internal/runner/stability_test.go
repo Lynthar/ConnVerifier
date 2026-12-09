@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"context"
 	"flag"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
+	"github.com/Lynthar/ConnVerifier/internal/store"
 )
 
 func parsedStability(t *testing.T, v6 bool, args ...string) StabilityConfig {
@@ -162,7 +166,7 @@ func TestStabilityFamilies(t *testing.T) {
 				defer mu.Unlock()
 				events = append(events, e)
 			})
-			checks, err := Stability(ctx, p, "test")
+			checks, err := Stability(ctx, p, "test", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -217,10 +221,108 @@ func TestStabilityFamiliesOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checks, err := Stability(ctx, p, "test")
+	checks, err := Stability(ctx, p, "test", nil)
 	want := []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:PASS", "stability/ipv4:PASS", "tcp-idle/ipv6:PASS", "udp-idle/ipv6:PASS", "stability/ipv6:PASS"}
 	if got := statuses(checks); err != nil || !slices.Equal(got, want) || ctx.Err() != nil {
 		t.Fatalf("IPv6 finished first: %v, %v, context %v", got, err, ctx.Err())
+	}
+}
+
+func TestStabilityRecording(t *testing.T) {
+	inv, dial := stabilityNode(t, node.DefaultInviteLimits)
+	for _, save := range []bool{true, false} {
+		root := t.TempDir()
+		for _, key := range []string{"HOME", "XDG_STATE_HOME", "LocalAppData"} {
+			t.Setenv(key, root)
+		}
+		dir, err := store.Dir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		started, id := time.Now(), NewRunID()
+		var r *store.Recorder
+		if save {
+			r, err = store.Begin(dir, started, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		t.Cleanup(cancel)
+		var recorded atomic.Int32
+		cfg := parsedStability(t, true, "-node", inv.Encode(), "-only=stability")
+		cfg.dial = dial
+		cfg.monitor = func(ctx context.Context, sc stability.Config, s *nodeclient.Session, inv protocol.Invite, family string) result.Check {
+			if save {
+				sent := uint64(4)
+				if family == "ipv6" {
+					sent = 6
+				}
+				sc.OnWindow(stability.Window{Start: started.UTC(), End: started.Add(time.Second).UTC(), Sent: sent})
+				sc.OnEvent(result.Event{At: started.UTC(), Kind: "drop", Params: map[string]any{"bucket": "closed", "count": sent}})
+				if recorded.Add(1) == 2 {
+					cancel()
+				}
+				<-ctx.Done()
+			} else if sc.OnWindow != nil || sc.OnEvent != nil {
+				t.Error("installed recording callbacks with saving disabled")
+			}
+			return passingMonitor(ctx, sc, s, inv, family)
+		}
+		p, err := cfg.Plan(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checks, err := Stability(ctx, p, "test", r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := NewRunWithID(id, started, time.Now(), p.Families(), "test", checks...)
+		var name string
+		for _, c := range checks {
+			value, ok := c.Params["windows"].(string)
+			if ok != (save && c.ID == stability.ID) {
+				t.Fatalf("save %t: %s %s has params %v", save, c.ID, c.Path.Family, c.Params)
+			}
+			if ok {
+				if value == "" || filepath.Base(value) != value || (name != "" && value != name) {
+					t.Fatalf("families referred to %q and %q", name, value)
+				}
+				name = value
+			}
+		}
+		if !save {
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Fatalf("results directory with saving disabled: %v", err)
+			}
+			continue
+		}
+		replay, err := store.Load(filepath.Join(dir, name))
+		if err != nil || len(replay.Checks) != 2 {
+			t.Fatalf("recording: %+v, %v", replay, err)
+		}
+		for i, c := range replay.Checks {
+			family, sent := []string{"ipv4", "ipv6"}[i], []uint64{4, 6}[i]
+			if c.Path.Family != family || len(c.Events) != 1 || c.Events[0].Params["count"] != float64(sent) || c.ElapsedMs != 1000 {
+				t.Fatalf("recorded %s: %+v", family, c)
+			}
+			found := false
+			for _, m := range c.Metrics {
+				if m.ID == "loss" && m.Samples == sent {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("%s windows: %+v", family, c.Metrics)
+			}
+		}
+		file, err := store.Save(dir, run)
+		if err != nil || file != filepath.Join(dir, strings.TrimSuffix(name, ".d")+".json") || run.RunID != id || !run.Started.Equal(started) {
+			t.Fatalf("final result %q, id %q, start %v, error %v", file, run.RunID, run.Started, err)
+		}
+		if dirs, err := store.Interrupted(dir); err != nil || len(dirs) != 0 {
+			t.Fatalf("completed run listed as interrupted: %v, %v", dirs, err)
+		}
 	}
 }
 
@@ -232,7 +334,7 @@ func TestStabilitySessionBudget(t *testing.T) {
 		idleCap  int
 		wantIdle int
 	}{
-		{"default", nil, 30 * time.Minute, 3600, 1860},
+		{"default", nil, 32 * time.Minute, 3600, 1980},
 		{"short grant", []string{"-duration=2m"}, 2 * time.Minute, 60, 60},
 		{"grant covers only the reply wait", []string{"-duration=2m"}, 2 * time.Minute, 35, 35},
 		{"protocol maximum", []string{"-duration=24h"}, 24 * time.Hour, protocol.MaxIdleTimeoutS, protocol.MaxIdleTimeoutS},
@@ -275,7 +377,7 @@ func TestStabilitySessionBudget(t *testing.T) {
 				t.Fatalf("plan families %v, notice %+v", p.Families(), p.Notice())
 			}
 			start := time.Now()
-			checks, err := Stability(ctx, p, "test")
+			checks, err := Stability(ctx, p, "test", nil)
 			if err != nil || len(checks) != 3 {
 				t.Fatalf("session: %v, %v", checks, err)
 			}

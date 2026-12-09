@@ -132,6 +132,10 @@ func TestMonitorClean(t *testing.T) {
 
 func TestMonitorOutageAndChangedSource(t *testing.T) {
 	n := startNode(t, 1000)
+	var windows []Window
+	var recorded []result.Event
+	n.cfg.OnWindow = func(w Window) { windows = append(windows, w) }
+	n.cfg.OnEvent = func(e result.Event) { recorded = append(recorded, e) }
 	start := time.Now()
 	n.pc.Out = func(b []byte) [][]byte {
 		elapsed := time.Since(start)
@@ -159,6 +163,16 @@ func TestMonitorOutageAndChangedSource(t *testing.T) {
 	}
 	wantValue(t, c, "unreachable.count", 1)
 	wantValue(t, c, "route.changes", 1)
+	wantValue(t, c, "windows", float64(len(windows)))
+	var outageUpdates []result.Event
+	for _, e := range recorded {
+		if e.Kind == unreachable {
+			outageUpdates = append(outageUpdates, e)
+		}
+	}
+	if len(outageUpdates) != 2 || outageUpdates[0].DurationMs != 0 || outageUpdates[1].DurationMs == 0 {
+		t.Fatalf("recorded outage: %+v", outageUpdates)
+	}
 	for _, e := range c.Events {
 		switch e.Kind {
 		case unreachable:
@@ -189,6 +203,8 @@ func TestMonitorWithoutEcho(t *testing.T) {
 	}{{"no UDP port", 0, 10}, {"no STAMP grant", 7443, 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			n := startNode(t, tc.grant)
+			var windows []Window
+			n.cfg.OnWindow = func(w Window) { windows = append(windows, w) }
 			n.inv.UDPPort = tc.port
 			n.cfg.dialUDP = func(context.Context, string) (net.Conn, error) {
 				t.Error("opened an ungranted echo socket")
@@ -223,6 +239,18 @@ func TestMonitorWithoutEcho(t *testing.T) {
 				t.Fatal("loss without echo")
 			}
 			for _, e := range c.Events {
+				if e.Kind == drop {
+					var drops uint64
+					for _, w := range windows {
+						if w.Drops > 0 && (e.At.Before(w.Start) || !e.At.Before(w.End)) {
+							t.Errorf("drop %v outside its recorded window %+v", e.At, w)
+						}
+						drops += w.Drops
+					}
+					if drops != 1 {
+						t.Errorf("recorded %d drops in windows", drops)
+					}
+				}
 				if e.Kind == address && (e.Params["from"] != "198.51.100.2" || e.Params["to"] != "192.0.2.200") {
 					t.Error(e)
 				}

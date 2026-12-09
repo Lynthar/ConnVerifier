@@ -13,9 +13,20 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
 
+// NewRunID returns a random ID for a run whose recording starts before it ends.
+func NewRunID() string { return rand.Text() }
+
 // NewRun wraps checks in the run envelope with the given tool version and the
 // families they ran on. The run ID is random per run, so nothing ties two runs together.
 func NewRun(started, ended time.Time, families []string, version string, checks ...result.Check) result.Run {
+	return NewRunWithID("", started, ended, families, version, checks...)
+}
+
+// NewRunWithID uses the ID assigned at startup, or generates one when id is empty.
+func NewRunWithID(id string, started, ended time.Time, families []string, version string, checks ...result.Check) result.Run {
+	if id == "" {
+		id = NewRunID()
+	}
 	uses := verdict.Uses(checks)
 	return result.Run{
 		Schema: result.Schema,
@@ -26,7 +37,7 @@ func NewRun(started, ended time.Time, families []string, version string, checks 
 			OS:      runtime.GOOS,
 			Arch:    runtime.GOARCH,
 		},
-		RunID:     rand.Text(),
+		RunID:     id,
 		Started:   started.UTC(),
 		Ended:     ended.UTC(),
 		ElapsedMs: ended.Sub(started).Milliseconds(),

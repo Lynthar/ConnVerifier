@@ -27,10 +27,33 @@ func Check(path string) error {
 	if err != nil {
 		return err
 	}
+	return checkMode(path, fi)
+}
+
+func checkMode(path string, fi os.FileInfo) error {
 	if fi.Mode().Perm()&0o077 != 0 {
 		return fmt.Errorf("%s is accessible to other users (mode %v); restrict it to the owner", path, fi.Mode().Perm())
 	}
 	return nil
+}
+
+// OpenAppend opens an owner-only file for appending, creating it if needed.
+func OpenAppend(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if runtime.GOOS != "windows" {
+		fi, err := f.Stat()
+		if err == nil {
+			err = checkMode(path, fi)
+		}
+		if err != nil {
+			f.Close()
+			return nil, err
+		}
+	}
+	return f, nil
 }
 
 // Write replaces path atomically with an owner-only file, so a reader never sees

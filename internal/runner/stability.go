@@ -20,6 +20,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/stability"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
+	"github.com/Lynthar/ConnVerifier/internal/store"
 )
 
 var stabilityIDs = []string{idle.TCPID, idle.UDPID, stability.ID}
@@ -45,7 +46,7 @@ func (cfg *StabilityConfig) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.only, "only", "", "")
 	fs.StringVar(&cfg.family, "family", "", "")
 	fs.StringVar(&cfg.node, "node", "", "")
-	fs.DurationVar(&cfg.duration, "duration", 30*time.Minute, "")
+	fs.DurationVar(&cfg.duration, "duration", 32*time.Minute, "") // the 30-minute rung and its reply wait fit
 	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "")
 }
 
@@ -152,8 +153,9 @@ func (p StabilityPlan) Notice() result.Message {
 }
 
 // Stability measures all reachable families concurrently and returns their checks
-// in family order, with each timeline after the two idle checks.
-func Stability(ctx context.Context, p StabilityPlan, version string) ([]result.Check, error) {
+// in family order, with each timeline after the two idle checks. It closes the
+// recorder before returning and preserves the checks if only recording failed.
+func Stability(ctx context.Context, p StabilityPlan, version string, recorder *store.Recorder) ([]result.Check, error) {
 	rows := make([][]result.Check, len(p.groups))
 	errs := make([]error, len(p.groups))
 	steps := runSteps{total: p.Runs()}
@@ -163,22 +165,35 @@ func Stability(ctx context.Context, p StabilityPlan, version string) ([]result.C
 			steps.begin(ctx, g.family, p.ids...)
 		}
 		workers.Go(func() {
-			rows[i], errs[i] = p.runFamily(ctx, g, version)
+			rows[i], errs[i] = p.runFamily(ctx, g, version, recorder)
 		})
 	}
 	workers.Wait()
-	if err := errors.Join(errs...); err != nil {
-		return nil, err
+	var recordErr error
+	if recorder != nil {
+		recordErr = recorder.Close()
 	}
-	return slices.Concat(rows...), nil
+	if err := errors.Join(errs...); err != nil {
+		return nil, errors.Join(err, recordErr)
+	}
+	checks := slices.Concat(rows...)
+	if recorder != nil {
+		for i := range checks {
+			c := &checks[i]
+			if c.ID == stability.ID && c.Status != result.Skip && c.Status != result.Error {
+				recorder.Annotate(c)
+			}
+		}
+	}
+	return checks, recordErr
 }
 
-func (p StabilityPlan) runFamily(ctx context.Context, g group, version string) ([]result.Check, error) {
+func (p StabilityPlan) runFamily(ctx context.Context, g group, version string, recorder *store.Recorder) ([]result.Check, error) {
 	checks := make([]result.Check, len(stabilityIDs))
 	var failure *nodeclient.Error
 	start := time.Now()
 	if g.runs() {
-		err := p.measure(ctx, g, version, start, checks)
+		err := p.measure(ctx, g, version, start, checks, recorder)
 		if err != nil && !errors.As(err, &failure) {
 			return nil, err
 		}
@@ -209,7 +224,7 @@ func (p StabilityPlan) runFamily(ctx context.Context, g group, version string) (
 	return checks, nil
 }
 
-func (p StabilityPlan) measure(ctx context.Context, g group, version string, start time.Time, checks []result.Check) error {
+func (p StabilityPlan) measure(ctx context.Context, g group, version string, start time.Time, checks []result.Check, recorder *store.Recorder) error {
 	cfg := p.cfg
 	dial := cfg.dial
 	if dial == nil {
@@ -247,6 +262,10 @@ func (p StabilityPlan) measure(ctx context.Context, g group, version string, sta
 			monitor = stability.Monitor
 		}
 		sc := stability.Config{Until: until, DialTimeout: cfg.dialTimeout}
+		if recorder != nil {
+			sc.OnWindow = func(w stability.Window) { recorder.Window(g.family, w) }
+			sc.OnEvent = func(e result.Event) { recorder.Event(g.family, e) }
+		}
 		workers.Go(func() { checks[2] = monitor(ctx, sc, sess, g.inv, g.family) })
 	}
 	workers.Wait()

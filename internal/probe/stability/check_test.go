@@ -224,6 +224,59 @@ func TestBaselineSampleFloorAndLossDenominator(t *testing.T) {
 	}
 }
 
+func TestWindowAndEventCallbacks(t *testing.T) {
+	var windows []Window
+	var journal []result.Event
+	tl := timeline{baselineSpan: time.Minute,
+		onWindow: func(w Window) { windows = append(windows, w) },
+		onEvent:  func(e result.Event) { journal = append(journal, e) },
+	}
+	tl.point(result.Event{At: at(10), Kind: drop})
+	tl.point(result.Event{At: at(8), Kind: route})
+	for i, n := range []int{0, 0, 1, 2, 19, 20} {
+		w := sample(i, 20, n, 0)
+		for j := range w.rtt {
+			w.rtt[j] = time.Duration(n-j) * time.Millisecond
+		}
+		w.invalid = i == 4
+		tl.observe(w)
+	}
+	tl.finish(at(60))
+	if len(windows) != 6 || windows[0].Drops != 0 || windows[1].Drops != 1 || !windows[4].Invalid {
+		t.Fatalf("window callbacks: %+v", windows)
+	}
+	for i, w := range windows {
+		if w.Start != at(10*i) || w.End != at(10*(i+1)) || w.Start.Location() != time.UTC || w.Sent != 20 {
+			t.Errorf("window %d: %+v", i, w)
+		}
+		if (w.MinMs != nil) != (w.Received > 0) || (w.MaxMs != nil) != (w.Received > 0) ||
+			(w.P50Ms != nil) != (w.Received >= 2) || (w.P95Ms != nil) != (w.Received >= 20) {
+			t.Fatalf("window statistics with %d samples: %+v", w.Received, w)
+		}
+	}
+	w := windows[5]
+	if *w.MinMs != 1 || *w.P50Ms != 10 || *w.P95Ms != 19 || *w.MaxMs != 20 {
+		t.Errorf("unexpected RTTs: %+v", w)
+	}
+	var outage, losses []result.Event
+	for _, e := range journal {
+		switch e.Kind {
+		case unreachable:
+			outage = append(outage, e)
+		case loss:
+			losses = append(losses, e)
+		}
+	}
+	if journal[0].Kind != drop || journal[1].Kind != route ||
+		len(outage) != 2 || outage[0].At != outage[1].At || !outage[0].Open || outage[0].DurationMs != 0 ||
+		outage[1].Open || outage[1].DurationMs != 20_000 || outage[1].Params["after_route"] != true {
+		t.Fatalf("point and closed interval callbacks: %+v", journal)
+	}
+	if len(losses) != 2 || losses[0].At != losses[1].At || !losses[1].Open || losses[1].DurationMs != 40_000 {
+		t.Fatalf("interval open at shutdown: %+v", losses)
+	}
+}
+
 func TestAfterRoute(t *testing.T) {
 	for _, offset := range []int{-21, -20, 0, 20, 21} {
 		tl := timeline{baselineSpan: 2 * time.Minute}

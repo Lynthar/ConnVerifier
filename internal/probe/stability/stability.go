@@ -32,6 +32,8 @@ const (
 type Config struct {
 	Until       time.Time
 	DialTimeout time.Duration
+	OnWindow    func(Window)       // called once per resolved window on the observer
+	OnEvent     func(result.Event) // later snapshots with the same At and Kind update the interval
 
 	window, baselineSpan       time.Duration
 	echoRate                   int
@@ -40,11 +42,6 @@ type Config struct {
 	dial                       nodeclient.DialFunc
 	dialUDP                    func(context.Context, string) (net.Conn, error)
 	route                      func(context.Context, string) (netenv.Route, error)
-}
-
-type observation struct {
-	window window
-	point  result.Event
 }
 
 func (cfg *Config) defaults() {
@@ -76,8 +73,21 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 	var workers sync.WaitGroup
 	stream, echoDone := cfg.startEcho(ctx, run, sess, inv)
 
-	updates := make(chan observation)
-	point := func(e result.Event) { updates <- observation{point: e} }
+	updates := make(chan window, 1)
+	var pointMu sync.Mutex
+	var points []result.Event
+	point := func(e result.Event) {
+		// Publish the timestamp under the same lock the observer takes at each
+		// window, so a drop before its boundary is counted even if disk I/O stalls.
+		pointMu.Lock()
+		e.At = time.Now()
+		points = append(points, e)
+		pointMu.Unlock()
+		select {
+		case updates <- window{}:
+		default: // the pending update will also collect these points
+		}
+	}
 	for range 4 {
 		workers.Go(func() { cfg.watchConnection(run, sess, point) })
 	}
@@ -113,7 +123,7 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 			if stream != nil {
 				w.sent, w.rtt = stream.Window(w.start, w.end, observed, wait)
 			}
-			updates <- observation{window: w}
+			updates <- w
 		}
 		if echoDone != nil {
 			<-echoDone
@@ -121,21 +131,26 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 	})
 	go func() { workers.Wait(); close(updates) }()
 
-	t := timeline{baselineSpan: cfg.baselineSpan}
+	t := timeline{baselineSpan: cfg.baselineSpan, onWindow: cfg.OnWindow, onEvent: cfg.OnEvent}
 	announce := func(first int) {
 		for _, e := range t.events[first:] {
 			progress.Send(ctx, progress.Event{Kind: progress.TimelineEvent, Check: ID, Family: family, Timeline: eventUTC(e)})
 		}
 	}
 	end := start
-	for obs := range updates {
+	for w := range updates {
 		first := len(t.events)
-		if obs.point.Kind != "" {
-			t.point(obs.point)
+		pointMu.Lock()
+		batch := points
+		points = nil
+		pointMu.Unlock()
+		for _, e := range batch {
+			t.point(e)
+		}
+		if w.end.IsZero() {
 			announce(first)
 			continue
 		}
-		w := obs.window
 		t.observe(w)
 		end = w.end
 		announce(first)
@@ -239,9 +254,8 @@ func (cfg Config) watchConnection(ctx context.Context, sess *nodeclient.Session,
 		} else {
 			var err error
 			survived, err = capacity.Maintain(ctx, conn, cfg.heartbeat, 5*time.Second, nil)
-			at := time.Now()
-			conn.Close()
 			if ctx.Err() != nil {
+				conn.Close()
 				return
 			}
 			bucket, reason := capacity.DropReason(err)
@@ -249,7 +263,8 @@ func (cfg Config) watchConnection(ctx context.Context, sess *nodeclient.Session,
 			if bucket == "node_closed" {
 				params["reason"] = reason.String()
 			}
-			point(result.Event{At: at, Kind: drop, Params: params})
+			point(result.Event{Kind: drop, Params: params})
+			conn.Close()
 		}
 		timer := time.NewTimer(slot.RetryDelay(survived, floor))
 		select {
@@ -283,7 +298,7 @@ func (cfg Config) watchAddress(ctx context.Context, sess *nodeclient.Session, po
 		}
 		from, to := prev.Addr().Unmap(), next.Addr().Unmap()
 		if from.IsValid() && from != to {
-			point(result.Event{At: time.Now(), Kind: address, Params: map[string]any{"from": from.String(), "to": to.String()}})
+			point(result.Event{Kind: address, Params: map[string]any{"from": from.String(), "to": to.String()}})
 		}
 		prev = next
 	}
@@ -297,7 +312,7 @@ func (cfg Config) watchRoute(ctx context.Context, addr string, point func(result
 		if r, err := cfg.route(ctx, addr); err == nil {
 			next := r.Interface + " " + r.Source.String()
 			if previous != "" && previous != next {
-				point(result.Event{At: time.Now(), Kind: route, Params: map[string]any{"from": previous, "to": next}})
+				point(result.Event{Kind: route, Params: map[string]any{"from": previous, "to": next}})
 			}
 			previous = next
 		}

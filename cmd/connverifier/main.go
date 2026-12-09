@@ -10,8 +10,10 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -180,12 +182,19 @@ func main() {
 		plan, err := cfg.Plan(ctx)
 		invalidIf(out.cat, err)
 		fmt.Fprintln(os.Stderr, report.Message(out.cat, plan.Notice()))
-		ctx, pw := out.startProgress(ctx)
 		started := time.Now()
-		checks, err := runner.Stability(ctx, plan, buildVersion())
+		recorder, err := out.beginRecording(started)
+		if err != nil {
+			log.Fatal(out.cat.Text("stability.recording_failed", map[string]any{"error": err}))
+		}
+		ctx, pw := out.startProgress(ctx)
+		checks, err := runner.Stability(ctx, plan, buildVersion(), recorder)
 		pw.Close()
 		if err != nil {
-			log.Fatal(i18n.Text(out.cat, err))
+			if checks == nil {
+				log.Fatal(i18n.Text(out.cat, err))
+			}
+			fmt.Fprintln(os.Stderr, out.cat.Text("stability.recording_failed", map[string]any{"error": err}))
 		}
 		out.deliver(ctx, stop, started, plan.Families(), checks...)
 	case "report":
@@ -323,6 +332,11 @@ func loadSaved(cat *i18n.Catalog, dir string, files []string) result.Run {
 	var file string
 	if len(files) > 0 {
 		file = files[0]
+		if base := filepath.Clean(file); filepath.Base(base) == base && filepath.Ext(base) == ".d" {
+			if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+				file = filepath.Join(dir, base)
+			}
+		}
 	} else {
 		var err error
 		if file, err = store.Latest(dir); errors.Is(err, store.ErrNone) {
@@ -346,17 +360,33 @@ func listSaved(cat *i18n.Catalog, dir string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if len(saved) == 0 {
+	interrupted, err := store.Interrupted(dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	paths := append(saved, interrupted...)
+	if len(paths) == 0 {
 		fmt.Fprintln(os.Stderr, cat.Text("report.none", map[string]any{"dir": dir}))
 		return
 	}
-	for _, path := range saved {
-		run, err := store.Load(path)
-		if err != nil {
-			fmt.Println(cat.Text("report.list.unreadable", map[string]any{"file": path, "error": err}))
-			continue
+	slices.Sort(paths)
+	for _, path := range slices.Backward(paths) {
+		var line string
+		var err error
+		if filepath.Ext(path) == ".d" {
+			var started time.Time
+			var events, segments int
+			started, events, segments, err = store.InterruptedCounts(path)
+			line = report.InterruptedLine(cat, path, started, events, segments)
+		} else {
+			var run result.Run
+			run, err = store.Load(path)
+			line = report.ListLine(cat, path, run)
 		}
-		fmt.Println(report.ListLine(cat, path, run))
+		if err != nil {
+			line = cat.Text("report.list.unreadable", map[string]any{"file": path, "error": err})
+		}
+		fmt.Println(line)
 	}
 }
 
@@ -395,6 +425,7 @@ func invalidIf(cat *i18n.Catalog, err error) {
 
 // output holds the flags that choose how a result is written and whether it is kept.
 type output struct {
+	runID  string
 	format string
 	lang   string
 	detail bool
@@ -402,6 +433,18 @@ type output struct {
 	failOn string
 	fail   map[result.Status]bool
 	cat    *i18n.Catalog
+}
+
+func (o *output) beginRecording(started time.Time) (*store.Recorder, error) {
+	o.runID = runner.NewRunID()
+	if o.noSave {
+		return nil, nil
+	}
+	dir, err := store.Dir()
+	if err != nil {
+		return nil, err
+	}
+	return store.Begin(dir, started, o.runID)
 }
 
 func (o *output) startProgress(ctx context.Context) (context.Context, *report.Progress) {
@@ -419,7 +462,7 @@ func (o *output) registerSave(fs *flag.FlagSet) {
 // deliver wraps checks into a run, writes it to stdout, keeps it unless told not
 // to, and exits with the run's status. stop must be the cancel of ctx's signals.
 func (o *output) deliver(ctx context.Context, stop context.CancelFunc, started time.Time, families []string, checks ...result.Check) {
-	run := runner.NewRun(started, time.Now(), families, buildVersion(), checks...)
+	run := runner.NewRunWithID(o.runID, started, time.Now(), families, buildVersion(), checks...)
 	run.Interrupted = ctx.Err() != nil
 	if err := o.write(os.Stdout, run); err != nil {
 		log.Fatal(err)

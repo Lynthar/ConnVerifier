@@ -8,36 +8,72 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/stats"
 )
 
-func (t *timeline) check(c *result.Check, elapsed time.Duration, failed uint64) {
-	var sent, invalid uint64
-	var invalidTime time.Duration
-	var rtt []time.Duration
-	for _, w := range t.windows {
-		if w.invalid {
-			invalid++
-			invalidTime += w.end.Sub(w.start)
-			continue
-		}
-		sent += w.sent
-		rtt = append(rtt, w.rtt...)
+type windowTotals struct {
+	windows, invalid, sent, received uint64
+	elapsed, invalidTime             time.Duration
+}
+
+func (s *windowTotals) add(duration time.Duration, invalid bool, sent, received uint64) {
+	s.windows++
+	s.elapsed += duration
+	if invalid {
+		s.invalid++
+		s.invalidTime += duration
+		return
 	}
+	s.sent += sent
+	s.received += received
+}
+
+func (s windowTotals) metrics(outages uint64, outageTime time.Duration) []result.Metric {
+	return []result.Metric{
+		result.Count("windows", s.windows), result.Count("windows.invalid", s.invalid),
+		result.Millis("invalid.ms", s.invalidTime, 0), result.Count("unreachable.count", outages),
+		result.Millis("unreachable.ms", outageTime, 0),
+	}
+}
+
+func (s windowTotals) loss() result.Metric { return result.Ratio("loss", s.sent-s.received, s.sent) }
+
+func eventCounts(events []result.Event) (map[string]uint64, map[string]int64) {
 	counts := map[string]uint64{}
 	longest := map[string]int64{}
-	slices.SortStableFunc(t.events, func(a, b *result.Event) int { return a.At.Compare(b.At) })
-	for _, e := range t.events {
-		c.Events = append(c.Events, eventUTC(e))
+	for _, e := range events {
 		counts[e.Kind]++
 		longest[e.Kind] = max(longest[e.Kind], e.DurationMs)
 		if e.Kind == drop {
-			counts["drops."+e.Params["bucket"].(string)]++
+			if bucket, ok := e.Params["bucket"].(string); ok {
+				counts["drops."+bucket]++
+			}
 		}
 	}
-	c.ElapsedMs = elapsed.Milliseconds()
-	c.Metrics = []result.Metric{
-		result.Count("windows", uint64(len(t.windows))), result.Count("windows.invalid", invalid),
-		result.Millis("invalid.ms", invalidTime, 0), result.Count("unreachable.count", counts[unreachable]),
-		result.Millis("unreachable.ms", t.unreachableTime, 0), result.Ratio("loss", sent-uint64(len(rtt)), sent),
+	return counts, longest
+}
+
+func appendChangeMetrics(metrics []result.Metric, counts map[string]uint64) []result.Metric {
+	metrics = append(metrics, result.Count("drops", counts[drop]))
+	for _, id := range []string{"drops.timeout", "drops.closed", "drops.error", "drops.bad_ack", "drops.node_closed"} {
+		metrics = append(metrics, result.Count(id, counts[id]))
 	}
+	return append(metrics, result.Count("address.changes", counts[address]), result.Count("route.changes", counts[route]))
+}
+
+func (t *timeline) check(c *result.Check, elapsed time.Duration, failed uint64) {
+	var totals windowTotals
+	var rtt []time.Duration
+	for _, w := range t.windows {
+		totals.add(w.end.Sub(w.start), w.invalid, w.sent, uint64(len(w.rtt)))
+		if !w.invalid {
+			rtt = append(rtt, w.rtt...)
+		}
+	}
+	slices.SortStableFunc(t.events, func(a, b *result.Event) int { return a.At.Compare(b.At) })
+	for _, e := range t.events {
+		c.Events = append(c.Events, eventUTC(e))
+	}
+	counts, longest := eventCounts(c.Events)
+	c.ElapsedMs = elapsed.Milliseconds()
+	c.Metrics = append(totals.metrics(counts[unreachable], t.unreachableTime), totals.loss())
 	n := uint64(len(rtt))
 	for _, q := range []struct {
 		id       string
@@ -53,16 +89,12 @@ func (t *timeline) check(c *result.Check, elapsed time.Duration, failed uint64) 
 	if t.baselineN > 0 {
 		base = result.Millis(base.ID, t.baseline, t.baselineN)
 	}
-	c.Metrics = append(c.Metrics, base, result.Count("drops", counts[drop]))
-	for _, id := range []string{"drops.timeout", "drops.closed", "drops.error", "drops.bad_ack", "drops.node_closed"} {
-		c.Metrics = append(c.Metrics, result.Count(id, counts[id]))
-	}
-	c.Metrics = append(c.Metrics, result.Count("address.changes", counts[address]), result.Count("route.changes", counts[route]),
-		result.Count("address.queries.failed", failed), result.Count("events", uint64(len(c.Events))))
+	c.Metrics = appendChangeMetrics(append(c.Metrics, base), counts)
+	c.Metrics = append(c.Metrics, result.Count("address.queries.failed", failed), result.Count("events", uint64(len(c.Events))))
 
-	if invalidTime > elapsed/2 {
+	if totals.invalidTime > elapsed/2 {
 		c.Status = result.Invalid
-		c.Warnings = []result.Message{{Key: "stability.warning.invalid", Params: map[string]any{"invalid_ms": invalidTime.Milliseconds()},
+		c.Warnings = []result.Message{{Key: "stability.warning.invalid", Params: map[string]any{"invalid_ms": totals.invalidTime.Milliseconds()},
 			Basis: []string{"invalid.ms"}}}
 		return
 	}

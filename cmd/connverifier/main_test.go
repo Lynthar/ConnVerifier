@@ -1,12 +1,15 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
@@ -16,8 +19,83 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
+	"github.com/Lynthar/ConnVerifier/internal/result"
+	"github.com/Lynthar/ConnVerifier/internal/share"
+	"github.com/Lynthar/ConnVerifier/internal/store"
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
+
+func TestReportInterruptedRecording(t *testing.T) {
+	root := t.TempDir()
+	for _, key := range []string{"HOME", "XDG_STATE_HOME", "LocalAppData"} {
+		t.Setenv(key, root)
+	}
+	dir, err := store.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	o := output{noSave: true}
+	if r, err := o.beginRecording(at); err != nil || r != nil {
+		t.Fatalf("-no-save started a recording: %v, %v", r, err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("-no-save created the results directory: %v", err)
+	}
+	const name = "20260102T030405Z-abcd.d"
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for file, data := range map[string]string{
+		"windows-0001.jsonl":       `{"family":"ipv4","start":"2026-01-02T03:04:05Z","end":"2026-01-02T03:04:15Z","sent":4,"received":3}`,
+		"events.jsonl":             `{"family":"ipv4","at":"2026-01-02T03:04:07Z","kind":"loss","params":{"peak_pct":25}}`,
+		".windows-0002.jsonl.part": "unfinished",
+	} {
+		if err := os.WriteFile(filepath.Join(path, file), []byte(data+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, err := store.Save(dir, result.Run{Schema: result.Schema, RunID: "old1", Started: at.Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := strings.Split(strings.TrimSpace(runCLI(t, "zh-CN", 0, "report", "-list")), "\n")
+	if len(list) != 2 || !strings.Contains(list[0], name) || !strings.Contains(list[0], "中断 · 1 个事件 · 1 个窗口段") ||
+		!strings.Contains(list[1], filepath.Base(file)) {
+		t.Fatalf("report -list: %v", list)
+	}
+	out := runCLI(t, "en", 0, "report", "-format=json", name)
+	var run result.Run
+	if err := json.Unmarshal([]byte(out), &run); err != nil || !run.Interrupted || len(run.Checks) != 1 {
+		t.Fatalf("report by basename: %s, %v", out, err)
+	}
+	c := run.Checks[0]
+	if c.Status != result.Invalid || c.Path.Family != "ipv4" || c.Params["windows"] != name || c.ElapsedMs != 10000 ||
+		len(c.Events) != 1 || !c.Events[0].Open || c.Events[0].DurationMs != 8000 {
+		t.Fatalf("replayed check: %+v", c)
+	}
+	for _, tt := range []struct {
+		lang string
+		args []string
+		want []string
+	}{
+		{"zh-CN", []string{"report", name}, []string{"运行中断，只有已落盘的部分", "25%"}},
+		{"en", []string{"report", "-detail", path}, []string{"INVALID", "Time in valid windows: 10 s", "25%", "Only the recorded portion", name}},
+	} {
+		out := runCLI(t, tt.lang, 0, tt.args...)
+		for _, want := range tt.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("%v missing %q:\n%s", tt.args, want, out)
+			}
+		}
+	}
+	out = runCLI(t, "en", 0, "share", "-format=json", name)
+	if err := json.Unmarshal([]byte(out), &run); err != nil || !run.Shared || run.Checks[0].Params["windows"] != share.Removed ||
+		strings.Contains(out, name) {
+		t.Fatalf("shared recording: %s, %v", out, err)
+	}
+}
 
 func TestCommandArgs(t *testing.T) {
 	for _, tc := range []struct {

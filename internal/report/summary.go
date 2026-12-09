@@ -440,6 +440,12 @@ func ListLine(cat *i18n.Catalog, file string, r result.Run) string {
 	return cat.Text("report.list.line", p)
 }
 
+// InterruptedLine describes the events and sealed segments available to replay.
+func InterruptedLine(cat *i18n.Catalog, dir string, started time.Time, events, segments int) string {
+	return cat.Text("report.list.interrupted", map[string]any{"file": dir, "time": started.In(zone).Format("2006-01-02 15:04"),
+		"events": events, "segments": segments})
+}
+
 // NewListView gives the start time, node label and nonzero check counts in display order.
 func NewListView(r result.Run, cat *i18n.Catalog) ListView {
 	v := ListView{Time: r.Started.In(zone).Format("2006-01-02 15:04"), Node: nodeLabel(r.Checks, ""), Counts: []StatusCount{}}

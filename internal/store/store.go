@@ -26,9 +26,17 @@ const fileTime = "20060102T150405Z"
 // ErrNone is Latest's answer when no result has been saved.
 var ErrNone = errors.New("no saved result")
 
-// name is a saved result's file name: when its run started, UTC, then the first
-// characters of its run ID. Only files so named are listed or removed.
-var name = regexp.MustCompile(`^\d{8}T\d{6}Z-[a-z0-9]{4}\.json$`)
+// runBase matches the UTC start and ID prefix shared by a result and its recording.
+var runBase = regexp.MustCompile(`^\d{8}T\d{6}Z-[a-z0-9]{4}$`)
+
+func resultBase(started time.Time, runID string) (string, error) {
+	id := strings.ToLower(runID)
+	base := started.UTC().Format(fileTime) + "-" + id[:min(4, len(id))]
+	if !runBase.MatchString(base) {
+		return "", errors.New("the run has no usable ID to name its file by")
+	}
+	return base, nil
+}
 
 // Dir is where results are kept, by each platform's convention for data a program
 // keeps for its user: under XDG_STATE_HOME, Application Support, or LocalAppData.
@@ -63,23 +71,29 @@ func Save(dir string, run result.Run) (string, error) {
 	if err := privfile.EnsureDir(dir); err != nil {
 		return "", err
 	}
-	id := strings.ToLower(run.RunID)
-	if len(id) > 4 {
-		id = id[:4]
+	base, err := resultBase(run.Started, run.RunID)
+	if err != nil {
+		return "", err
 	}
-	path := filepath.Join(dir, run.Started.UTC().Format(fileTime)+"-"+id+".json")
-	if !name.MatchString(filepath.Base(path)) {
-		return "", errors.New("the run has no usable ID to name its file by")
-	}
+	path := filepath.Join(dir, base+".json")
 	if err := privfile.Write(path, b.Bytes()); err != nil {
 		return "", err
 	}
-	saved, err := List(dir)
+	saved, err := inventory(dir)
 	if err != nil {
 		return path, err
 	}
 	for _, old := range saved[min(Keep, len(saved)):] {
-		os.Remove(old)
+		if old.recording != "" {
+			if err := os.RemoveAll(old.recording); err != nil {
+				return path, err
+			}
+		}
+		if old.file != "" {
+			if err := os.Remove(old.file); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return path, err
+			}
+		}
 	}
 	return path, nil
 }
@@ -87,6 +101,31 @@ func Save(dir string, run result.Run) (string, error) {
 // List returns the saved results in dir, newest first. A directory that does not
 // exist holds none.
 func List(dir string) ([]string, error) {
+	runs, err := inventory(dir)
+	var paths []string
+	for _, r := range runs {
+		if r.file != "" {
+			paths = append(paths, r.file)
+		}
+	}
+	return paths, err
+}
+
+// Interrupted lists recording directories without a final result, newest first.
+func Interrupted(dir string) ([]string, error) {
+	runs, err := inventory(dir)
+	var paths []string
+	for _, r := range runs {
+		if r.recording != "" && r.file == "" {
+			paths = append(paths, r.recording)
+		}
+	}
+	return paths, err
+}
+
+type diskRun struct{ file, recording string }
+
+func inventory(dir string) ([]diskRun, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -94,15 +133,28 @@ func List(dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
-	for _, e := range entries {
-		if e.Type().IsRegular() && name.MatchString(e.Name()) {
-			paths = append(paths, filepath.Join(dir, e.Name()))
+	var runs []diskRun
+	var previous string
+	for _, e := range slices.Backward(entries) {
+		ext := filepath.Ext(e.Name())
+		base := strings.TrimSuffix(e.Name(), ext)
+		file := ext == ".json" && e.Type().IsRegular()
+		recording := ext == ".d" && e.IsDir()
+		if (!file && !recording) || !runBase.MatchString(base) {
+			continue
+		}
+		if base != previous {
+			runs = append(runs, diskRun{})
+			previous = base
+		}
+		r := &runs[len(runs)-1]
+		if recording {
+			r.recording = filepath.Join(dir, e.Name())
+		} else {
+			r.file = filepath.Join(dir, e.Name())
 		}
 	}
-	slices.Sort(paths)
-	slices.Reverse(paths)
-	return paths, nil
+	return runs, nil
 }
 
 // Since returns readable results whose runs started at or after since.
@@ -137,12 +189,21 @@ func Latest(dir string) (string, error) {
 	return saved[0], nil
 }
 
-// Load reads a result from a file Save wrote, or any file holding a result's JSON.
+// Load reads a result's JSON or replays the finalized contents of a recording directory.
 func Load(path string) (result.Run, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return result.Run{}, err
 	}
 	defer f.Close()
+	if filepath.Ext(filepath.Clean(path)) == ".d" {
+		info, err := f.Stat()
+		if err != nil {
+			return result.Run{}, err
+		}
+		if info.IsDir() {
+			return replay(filepath.Clean(path))
+		}
+	}
 	return report.Parse(f)
 }

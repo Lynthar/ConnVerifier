@@ -17,6 +17,7 @@ const (
 	drop        = "drop"
 	address     = "address"
 	route       = "route"
+	routeSpan   = 20 * time.Second
 )
 
 type window struct {
@@ -28,6 +29,36 @@ type window struct {
 	mature     bool // every probe's reply deadline has passed
 	outage     bool // inside a confirmed unreachable interval
 	disturbed  bool // a confirmed event intersects the baseline candidate
+}
+
+// Window is one resolved observation, with UTC boundaries and RTTs in milliseconds.
+type Window struct {
+	Start    time.Time `json:"start"`
+	End      time.Time `json:"end"`
+	Sent     uint64    `json:"sent"`
+	Received uint64    `json:"received"`
+	MinMs    *float64  `json:"min_ms"`
+	P50Ms    *float64  `json:"p50_ms"`
+	P95Ms    *float64  `json:"p95_ms"`
+	MaxMs    *float64  `json:"max_ms"`
+	Invalid  bool      `json:"invalid"`
+	Drops    uint64    `json:"drops"`
+}
+
+func (w window) record(drops uint64) Window {
+	n := uint64(len(w.rtt))
+	out := Window{Start: w.start.UTC(), End: w.end.UTC(), Sent: w.sent, Received: n, Invalid: w.invalid, Drops: drops}
+	if n > 0 {
+		out.MinMs = new(millis(slices.Min(w.rtt)))
+		out.MaxMs = new(millis(slices.Max(w.rtt)))
+	}
+	if stats.Sufficient(n, 500) {
+		out.P50Ms = new(millis(stats.Quantile(w.rtt, 500)))
+	}
+	if stats.Sufficient(n, 950) {
+		out.P95Ms = new(millis(w.p95))
+	}
+	return out
 }
 
 func (w window) lost() uint64 { return w.sent - uint64(len(w.rtt)) }
@@ -75,19 +106,19 @@ type timeline struct {
 	baseline                       time.Duration
 	baselineN                      uint64
 	baseFirst, baseNext, delayNext int
-	points                         []time.Time // points ahead of the latest resolved window
+	points                         []*result.Event // points ahead of the latest resolved window
+	onWindow                       func(Window)
+	onEvent                        func(result.Event)
 }
 
 func (t *timeline) add(e result.Event) *result.Event {
 	if e.Kind == route || e.Kind == unreachable {
 		for _, other := range t.events {
-			if e.At.Sub(other.At).Abs() <= 20*time.Second {
-				switch {
-				case e.Kind == unreachable && other.Kind == route:
-					e.Params = map[string]any{"after_route": true}
-				case e.Kind == route && other.Kind == unreachable:
-					other.Params = map[string]any{"after_route": true}
-				}
+			switch {
+			case e.Kind == unreachable && other.Kind == route:
+				markAfterRoute(&e, other.At)
+			case e.Kind == route && other.Kind == unreachable:
+				markAfterRoute(other, e.At)
 			}
 		}
 	}
@@ -95,11 +126,18 @@ func (t *timeline) add(e result.Event) *result.Event {
 	return &e
 }
 
-func (t *timeline) point(e result.Event) {
-	t.add(e)
-	if t.baselineN != 0 {
-		return
+func markAfterRoute(outage *result.Event, at time.Time) {
+	if outage.At.Sub(at).Abs() <= routeSpan {
+		if outage.Params == nil {
+			outage.Params = map[string]any{}
+		}
+		outage.Params["after_route"] = true
 	}
+}
+
+func (t *timeline) point(e result.Event) {
+	point := t.add(e)
+	t.emit(point)
 	i := sort.Search(len(t.windows), func(i int) bool { return t.windows[i].end.After(e.At) })
 	if i < len(t.windows) {
 		t.windows[i].disturbed = true
@@ -107,14 +145,24 @@ func (t *timeline) point(e result.Event) {
 			t.baseFirst = max(t.baseFirst, i+1)
 		}
 	} else {
-		t.points = append(t.points, e.At)
+		t.points = append(t.points, point)
+	}
+}
+
+func (t *timeline) emit(e *result.Event) {
+	if t.onEvent != nil {
+		t.onEvent(eventUTC(e))
 	}
 }
 
 func (t *timeline) observe(w window) {
-	t.points = slices.DeleteFunc(t.points, func(at time.Time) bool {
-		if at.Before(w.end) {
+	var drops uint64
+	t.points = slices.DeleteFunc(t.points, func(e *result.Event) bool {
+		if e.At.Before(w.end) {
 			w.disturbed = true
+			if e.Kind == drop && !e.At.Before(w.start) {
+				drops++
+			}
 			return true
 		}
 		return false
@@ -133,6 +181,9 @@ func (t *timeline) observe(w window) {
 	t.observeLoss(limit)
 	t.findBaseline(t.losses.settled(limit))
 	t.observeLatency()
+	if t.onWindow != nil {
+		t.onWindow(w.record(drops))
+	}
 }
 
 func (t *timeline) observeLoss(limit int) {
@@ -162,8 +213,9 @@ func (t *timeline) update(d *interval, kind string, i int, enter, leave bool) {
 	switch {
 	case d.active == nil && enter:
 		d.first = first
-		d.active = t.add(result.Event{At: t.windows[first].start, Kind: kind})
+		d.active = t.add(result.Event{At: t.windows[first].start, Kind: kind, Open: true})
 		t.peaks(d, i+1)
+		t.emit(d.active)
 	case d.active != nil && leave:
 		t.endInterval(d, first, t.windows[first].start, false)
 	}
@@ -208,6 +260,7 @@ func (t *timeline) endInterval(d *interval, limit int, end time.Time, open bool)
 		}
 	}
 	d.active = nil
+	t.emit(e)
 }
 
 func (t *timeline) findBaseline(limit int) {
