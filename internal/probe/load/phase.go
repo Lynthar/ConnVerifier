@@ -482,8 +482,9 @@ func (p *phaseRun) start(tr http.RoundTripper, d *direction, arm func()) {
 	})
 }
 
-// download reads the large object; its end means the node's grant ran out. A
-// connection that fails before the response begins never carried its stream.
+// download reads the large object until the phase stops; its end means the node's
+// grant ran out. A connection that fails before the response begins never carried
+// its stream.
 func (p *phaseRun) download(tr http.RoundTripper, d *direction, arm func()) {
 	resp, err := tr.RoundTrip(p.t.request(p.ctx, http.MethodGet, protocol.LoadLarge+"?"+protocol.LoadPhase+"="+p.name, nil))
 	if err != nil {
@@ -510,6 +511,8 @@ func (p *phaseRun) download(tr http.RoundTripper, d *direction, arm func()) {
 		case err != nil:
 			p.fail(err)
 			return
+		case p.stopped():
+			return // closing the body ends the stream: what follows is past the measurement
 		}
 	}
 }

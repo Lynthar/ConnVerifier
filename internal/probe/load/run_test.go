@@ -3,6 +3,7 @@ package load
 import (
 	"context"
 	"flag"
+	"fmt"
 	"net"
 	"path/filepath"
 	"runtime"
@@ -118,13 +119,18 @@ func waitGoroutines(t *testing.T, base int) {
 	}
 }
 
+// limitRate bounds the path of the traffic-limit tests at 10 MB/s each way: in
+// memory a phase stopping late moves as much as the CPU allows, and its 1 MB of
+// tolerance is 100 ms at this rate.
+const limitRate = 10e6
+
 // Every phase runs against a real node and stops at its traffic limit, 2 MB a
 // direction; what the client counted and what the node counted agree, and nothing
 // is left running.
 func TestPhasesStopAtTheTrafficLimit(t *testing.T) {
 	base := runtime.NumGoroutine()
 	n := startNode(t, node.DefaultInviteLimits)
-	c, err := Run(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
+	c, err := Run(context.Background(), throttle(memConfig(n, 2), n, limitRate), n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +207,7 @@ func TestASmallGrantStopsAtTheNodeBudget(t *testing.T) {
 func TestQUICPhasesStopAtTheTrafficLimit(t *testing.T) {
 	base := runtime.NumGoroutine()
 	n := startNode(t, node.DefaultInviteLimits)
-	c, err := RunQUIC(context.Background(), memConfig(n, 2), n.inv, "vtest", nil)
+	c, err := RunQUIC(context.Background(), throttle(memConfig(n, 2), n, limitRate), n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,18 +352,10 @@ func TestGoodputSettlesAtTheBottleneck(t *testing.T) {
 	base := runtime.NumGoroutine()
 	t.Cleanup(func() { waitGoroutines(t, base) })
 	n := startNode(t, node.DefaultInviteLimits)
-	down, up := newLink(rate), newLink(rate)
-	cfg := memConfig(n, 100)
+	cfg := throttle(memConfig(n, 100), n, rate)
 	// The node reports upload progress every 50 ms per stream: an interval needs
 	// several reports, or the counts per interval jump by whole reports.
 	cfg.interval, cfg.phaseTime = 250*time.Millisecond, 5*time.Second
-	cfg.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		c, err := n.ln.Dial(ctx, network, addr)
-		if err != nil {
-			return nil, err
-		}
-		return &throttled{Conn: c, down: down, up: up}, nil
-	}
 	var rates []progress.Event
 	ctx := progress.With(t.Context(), func(e progress.Event) { rates = append(rates, e) })
 	c, err := Run(ctx, cfg, n.inv, "vtest", nil)
@@ -371,12 +369,30 @@ func TestGoodputSettlesAtTheBottleneck(t *testing.T) {
 		conf := value(t, c, strings.TrimSuffix(id, "goodput")+"goodput.confidence")
 		t.Logf("%s %v Mbit/s at least %v, confidence %v", id, *m.Value, m.AtLeast, conf)
 		if got := *m.Value; got < 0.9*rate*8/1e6 || got > 1.02*rate*8/1e6 {
-			t.Errorf("%s = %v Mbit/s; want the %v Mbit/s bottleneck less framing and probes", id, got, rate*8/1e6)
+			t.Errorf("%s = %v Mbit/s; want the %v Mbit/s bottleneck less framing and probes; per interval %s",
+				id, got, rate*8/1e6, phaseRates(rates, strings.TrimSuffix(id, ".goodput")))
 		}
 		if conf != result.High || m.AtLeast {
 			t.Errorf("%s: confidence %v, at least %v; want settled", id, conf, m.AtLeast)
 		}
 	}
+}
+
+// throttle puts cfg's TCP and QUIC connections behind one link of rate bytes per
+// second each way.
+func throttle(cfg Config, n memNode, rate float64) Config {
+	down, up := newLink(rate), newLink(rate)
+	cfg.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := n.ln.Dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return &throttled{Conn: c, down: down, up: up}, nil
+	}
+	cfg.listenUDP = func(context.Context) (net.PacketConn, error) {
+		return &throttledPacket{PacketConn: n.qc.Dial().PacketConn(), down: down, up: up}, nil
+	}
+	return cfg
 }
 
 // throttledPacket passes a QUIC socket's datagrams through the two directions
@@ -405,12 +421,8 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 	}
 	const rate = 4e6
 	n := startNode(t, node.DefaultInviteLimits)
-	down, up := newLink(rate), newLink(rate)
-	cfg := memConfig(n, 100)
+	cfg := throttle(memConfig(n, 100), n, rate)
 	cfg.interval, cfg.phaseTime = 250*time.Millisecond, 5*time.Second
-	cfg.listenUDP = func(context.Context) (net.PacketConn, error) {
-		return &throttledPacket{PacketConn: n.qc.Dial().PacketConn(), down: down, up: up}, nil
-	}
 	var rates []progress.Event
 	ctx := progress.With(t.Context(), func(e progress.Event) { rates = append(rates, e) })
 	c, err := RunQUIC(ctx, cfg, n.inv, "vtest", nil)
@@ -424,7 +436,8 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 		conf := value(t, c, strings.TrimSuffix(id, "goodput")+"goodput.confidence")
 		t.Logf("%s %v Mbit/s at least %v, confidence %v", id, *m.Value, m.AtLeast, conf)
 		if got := *m.Value; got < 0.9*rate*8/1e6 || got > 1.02*rate*8/1e6 {
-			t.Errorf("%s = %v Mbit/s; want the %v Mbit/s bottleneck less framing and probes", id, got, rate*8/1e6)
+			t.Errorf("%s = %v Mbit/s; want the %v Mbit/s bottleneck less framing and probes; per interval %s",
+				id, got, rate*8/1e6, phaseRates(rates, strings.TrimSuffix(id, ".goodput")))
 		}
 		if conf != result.High || m.AtLeast {
 			t.Errorf("%s: confidence %v, at least %v; want settled", id, conf, m.AtLeast)
@@ -440,6 +453,20 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 			t.Errorf("%s = %+v; want what the node's QUIC downloads sent, as it reported", id, m)
 		}
 	}
+}
+
+// phaseRates lists in Mbit/s the rate of each interval of the phase that loads
+// dir alone: the first run of dir's events, as the bidirectional phase alternates.
+func phaseRates(events []progress.Event, dir string) string {
+	var b strings.Builder
+	for _, e := range events {
+		if e.Direction == dir {
+			fmt.Fprintf(&b, " %.1f", e.BitsPerSecond/1e6)
+		} else if b.Len() > 0 {
+			break
+		}
+	}
+	return "[" + strings.TrimSpace(b.String()) + "]"
 }
 
 func checkPhaseRates(t *testing.T, c result.Check, events []progress.Event) {
