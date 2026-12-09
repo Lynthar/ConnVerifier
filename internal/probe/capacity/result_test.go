@@ -59,6 +59,8 @@ func TestEvaluateStatusRules(t *testing.T) {
 			status: result.Error, errKey: "handshake_failed"},
 		{name: "1 node full from the start", snap: snapshot{rejectedBusy: 2},
 			status: result.Invalid, warnings: []string{"warning.node_busy"}},
+		{name: "1 session ended before any admission", snap: snapshot{rejectedOther: 2},
+			status: result.Invalid, warnings: []string{"warning.ended_before_connect"}},
 		{name: "1 ended before any connection", snap: snapshot{},
 			status: result.Invalid, warnings: []string{"warning.ended_before_connect"}},
 		{name: "2 host ran out while dialing", snap: snapshot{connects: 5, dialErrors: 1, dialErrorsHost: 1, dropClosed: 1, host: roomy},

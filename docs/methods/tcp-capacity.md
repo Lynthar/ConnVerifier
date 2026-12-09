@@ -1,6 +1,6 @@
 # `tcp-capacity` — long-lived TCP connections
 
-Method version **4**.
+Method version **5**.
 
 ## 1. Question
 
@@ -56,9 +56,11 @@ The wire format is in [../protocol.md](../protocol.md).
   descriptors, ephemeral ports or socket buffers.
 - **Handshake error:** a connection that was dialed but got no valid answer to its
   ticket within `io_timeout_ms`.
-- **Rejection:** a REJECT from the node, by reason: `rejected.busy` (node at its
+- **Rejection:** a REJECT from the node, or a CLOSE before ACCEPT (the session
+  ended or the node is shutting down), by reason: `rejected.busy` (node at its
   connection limit), `rejected.quota` (session limit or dial rate),
-  `rejected.auth` (ticket refused), `rejected.other`. A rejection is not a drop.
+  `rejected.auth` (ticket refused), `rejected.other` (any other reason, a CLOSE's
+  included). A rejection is not a drop.
 - **Drop:** an admitted connection that broke before the run ended. Each drop falls
   in exactly one bucket, so `drops` is their sum:
   - `drops.timeout` — a heartbeat reply did not arrive within `io_timeout_ms`;
@@ -161,6 +163,7 @@ status rules change.
 
 | Version | Change |
 |---|---|
+| 5 | A CLOSE from the node before ACCEPT is a rejection (`rejected.other`), no longer a handshake error: a run that ended that way before any connection was admitted is `INVALID`, not `ERROR`. |
 | 4 | On Windows, heartbeat round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
 | 3 | Runs against a node session (protocol v2): rejections and node closes are counted apart from drops; closes are detected on arrival; node limits make the result `INVALID`. |
 | 2 | Host resource limits make the result `INVALID`. |

@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "tcp-capacity",
-      "method_version": 4,
+      "method_version": 5,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7443",

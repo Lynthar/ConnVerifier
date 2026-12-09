@@ -397,6 +397,27 @@ func TestMaintainSeesNodeCloseAtOnce(t *testing.T) {
 	}
 }
 
+// A CLOSE before ACCEPT is the node ending the session, not a broken handshake.
+func TestCloseBeforeAcceptIsARejection(t *testing.T) {
+	client, node := net.Pipe()
+	go func() {
+		defer node.Close()
+		if _, err := io.ReadFull(node, make([]byte, protocol.HelloSize)); err == nil {
+			protocol.WriteFrame(node, protocol.Frame{Type: protocol.TypeClose, Reason: protocol.ReasonSessionEnded})
+		}
+	}()
+	p := &pool{cfg: validClientConfig(), stats: &Stats{rtt: newRttHistogram()},
+		dial: func(context.Context, string, string) (net.Conn, error) { return client, nil }}
+	_, err := p.openConn(context.Background())
+	var rej *rejectError
+	if !errors.As(err, &rej) || rej.reason != protocol.ReasonSessionEnded {
+		t.Fatalf("err = %v, want a session_ended rejection", err)
+	}
+	if s := p.stats.snapshot(); s.rejectedOther != 1 || s.handshakeErrors != 0 {
+		t.Fatalf("rejected.other = %d, handshake_errors = %d; want 1 and 0", s.rejectedOther, s.handshakeErrors)
+	}
+}
+
 func TestMaintainBadAck(t *testing.T) {
 	client, node := net.Pipe()
 	frameNode(t, node, func(_ int, ping protocol.Frame) bool { pong(node, ping.Seq+1); return true })

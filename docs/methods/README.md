@@ -6,7 +6,7 @@ document below with that id is the one that version follows.
 
 | Check id | Method version | Document |
 |---|---|---|
-| `tcp-capacity` | 4 | [tcp-capacity.md](tcp-capacity.md) |
+| `tcp-capacity` | 5 | [tcp-capacity.md](tcp-capacity.md) |
 | `gateway` | 2 | [gateway.md](gateway.md) |
 | `dns` | 2 | [dns.md](dns.md) |
 | `udp-baseline` | 2 | [udp-baseline.md](udp-baseline.md) |

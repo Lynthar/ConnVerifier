@@ -186,7 +186,8 @@ func scheduleSlot(ctx context.Context, slot *Slot, delay time.Duration, readySlo
 }
 
 // openConn dials the node and presents the session ticket. It returns the
-// connection only once the node has admitted it; a REJECT is a *rejectError.
+// connection only once the node has admitted it; a REJECT, or a CLOSE before
+// ACCEPT (the session ended or the node is stopping), is a *rejectError.
 func (p *pool) openConn(ctx context.Context) (net.Conn, error) {
 	stats := p.stats
 	atomic.AddUint64(&stats.dialAttempts, 1)
@@ -222,7 +223,7 @@ func (p *pool) openConn(ctx context.Context) (net.Conn, error) {
 		atomic.AddUint64(&stats.connections, 1)
 		p.noteFamily(conn)
 		return conn, nil
-	case err == nil && f.Type == protocol.TypeReject:
+	case err == nil && (f.Type == protocol.TypeReject || f.Type == protocol.TypeClose):
 		conn.Close()
 		p.countReject(f.Reason)
 		return nil, &rejectError{reason: f.Reason, retryAfter: time.Duration(f.RetryAfterS) * time.Second}

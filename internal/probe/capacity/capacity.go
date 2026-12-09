@@ -36,7 +36,7 @@ const ID = "tcp-capacity"
 
 // MethodVersion goes up with any change to a rule, a bucket, the heartbeat or
 // the estimator.
-const MethodVersion = 4
+const MethodVersion = 5
 
 const fdReserve = 32
 
