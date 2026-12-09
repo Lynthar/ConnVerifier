@@ -58,7 +58,7 @@ The wire format is in [../protocol.md](../protocol.md).
   ticket within `io_timeout_ms`.
 - **Rejection:** a REJECT from the node, or a CLOSE before ACCEPT (the session
   ended or the node is shutting down), by reason: `rejected.busy` (node at its
-  connection limit), `rejected.quota` (session limit or dial rate),
+  connection limit), `rejected.quota` (dial rate),
   `rejected.auth` (ticket refused), `rejected.other` (any other reason, a CLOSE's
   included). A rejection is not a drop.
 - **Drop:** an admitted connection that broke before the run ended. Each drop falls
@@ -68,7 +68,7 @@ The wire format is in [../protocol.md](../protocol.md).
   - `drops.error` — a reset or any other error;
   - `drops.bad_ack` — the reply did not carry the sequence number sent;
   - `drops.node_closed` — the node sent CLOSE with a reason (idle timeout, session
-    ended, shutting down).
+    ended, shutting down, replaced by a new connection of the session).
 - **Interval heartbeat:** any heartbeat after the first on a connection. A
   connection with one acknowledged interval heartbeat has survived at least one full
   `heartbeat_ms` of idleness.
@@ -125,9 +125,20 @@ the start and end. The result is printed and not sent anywhere.
 
 ## 9. Verification
 
-No controlled-environment accuracy test exists for this method yet. The status
-rules, metric construction and the node interaction are covered by unit tests and by
+Three Linux network namespaces — client, router, node — with the router masquerading
+IPv4 as a NAT does. It forgets an established TCP connection after 8 s without a
+packet, takes no connection up mid-stream and drops packets it does not track, so a
+packet after the timeout is lost rather than reaching the node untranslated. Each run
+holds 4 connections for 70 s with a 3 s reply timeout. The status rules, metric
+construction and the node interaction are also covered by unit tests and by
 in-memory and loopback runs against a real node.
+
+| # | Heartbeat | Pass condition | Last result |
+|---|---|---|---|
+| K1 | 20 s, longer than the NAT keeps state | `WARN` with the silent-drop inference; drops all `drops.timeout`, at least two per connection; no `rejected.quota`; no interval heartbeat acknowledged; `dropped_session.mean` within 1 s of 23 s | 3/3: 8 timeouts and nothing else, mean lifetime 23.00 s |
+| K2 | 5 s, shorter than the NAT keeps state | `PASS`; no drop; at least 10 interval heartbeats acknowledged per connection | 3/3: no drop, 52 interval heartbeats acknowledged |
+
+Last run: 2026-12-09, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 
 ## Status rules
 
@@ -163,7 +174,7 @@ status rules change.
 
 | Version | Change |
 |---|---|
-| 5 | A CLOSE from the node before ACCEPT is a rejection (`rejected.other`), no longer a handshake error: a run that ended that way before any connection was admitted is `INVALID`, not `ERROR`. |
+| 5 | A CLOSE from the node before ACCEPT is a rejection (`rejected.other`), no longer a handshake error: a run that ended that way before any connection was admitted is `INVALID`, not `ERROR`. A node at the session's connections admits a new one in place of the one it heard from longest ago, so a connection dropped in silence no longer holds its place until the node's idle timeout: the reconnects were refused for `quota`, which made the result `INVALID`. |
 | 4 | On Windows, heartbeat round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
 | 3 | Runs against a node session (protocol v2): rejections and node closes are counted apart from drops; closes are detected on arrival; node limits make the result `INVALID`. |
 | 2 | Host resource limits make the result `INVALID`. |

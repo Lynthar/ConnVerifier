@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -35,8 +36,18 @@ func (b *bucket) allow(now time.Time) bool {
 // dataConn is one admitted data-plane connection. Writes are serialized because
 // the session's expiry may send CLOSE while the connection's own loop sends PONG.
 type dataConn struct {
-	conn net.Conn
-	wmu  sync.Mutex
+	conn     net.Conn
+	wmu      sync.Mutex
+	heard    atomic.Int64 // UnixNano of its admission or its latest frame
+	replaced atomic.Bool
+}
+
+// replace has the connection's own goroutine send CLOSE(replaced) and end it: a
+// write from here could wait on a peer that stopped reading. The flag goes first,
+// as serveData checks it after setting each read deadline.
+func (c *dataConn) replace() {
+	c.replaced.Store(true)
+	c.conn.SetReadDeadline(time.Now())
 }
 
 func (c *dataConn) send(f protocol.Frame) error {
@@ -276,23 +287,43 @@ func (s *store) loadSession(id [16]byte, invite string, now time.Time) *session 
 
 // admit decides one data-plane HELLO. On success the connection counts as live
 // until release; a rejected connection is never counted, not even briefly.
-func (s *store) admit(h protocol.Hello, c *dataConn, now time.Time) protocol.Reason {
+// admit takes c into its session, or says why not. At the session's granted
+// connections, c takes the place of the one heard from longest ago, which the
+// caller replaces: a connection a middlebox dropped in silence still looks live here,
+// and would hold its place until the idle timeout.
+func (s *store) admit(h protocol.Hello, c *dataConn, now time.Time) (protocol.Reason, *dataConn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess := s.sessions[h.SessionID]
-	switch {
-	case s.closing:
-		return protocol.ReasonShuttingDown
-	case sess == nil || !now.Before(sess.expires) || !h.Verify(sess.secret):
-		return protocol.ReasonAuth
-	case s.liveConns >= s.maxConns:
-		return protocol.ReasonBusy
-	case len(sess.conns) >= sess.granted.Connections || !sess.dials.allow(now):
-		return protocol.ReasonQuota
+	if s.closing {
+		return protocol.ReasonShuttingDown, nil
 	}
+	if sess == nil || !now.Before(sess.expires) || !h.Verify(sess.secret) {
+		return protocol.ReasonAuth, nil
+	}
+	full := len(sess.conns) >= sess.granted.Connections
+	switch {
+	case !full && s.liveConns >= s.maxConns:
+		return protocol.ReasonBusy, nil
+	case full && len(sess.conns) == 0: // granted none
+		return protocol.ReasonQuota, nil
+	case !sess.dials.allow(now):
+		return protocol.ReasonQuota, nil
+	}
+	var replaced *dataConn
+	if full {
+		for old := range sess.conns {
+			if replaced == nil || old.heard.Load() < replaced.heard.Load() {
+				replaced = old
+			}
+		}
+		delete(sess.conns, replaced)
+		s.liveConns--
+	}
+	c.heard.Store(now.UnixNano())
 	sess.conns[c] = struct{}{}
 	s.liveConns++
-	return 0
+	return 0, replaced
 }
 
 func (s *store) release(id [16]byte, c *dataConn) {

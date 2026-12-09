@@ -158,30 +158,54 @@ func TestAdmit(t *testing.T) {
 	hello := func(secret []byte) protocol.Hello {
 		return protocol.NewHello(secret, sess.id, [16]byte{byte(time.Now().UnixNano())})
 	}
-	if r := st.admit(hello(make([]byte, 32)), &dataConn{}, now); r != protocol.ReasonAuth {
+	if r, _ := st.admit(hello(make([]byte, 32)), &dataConn{}, now); r != protocol.ReasonAuth {
 		t.Fatalf("wrong secret = %v, want auth", r)
 	}
 	c1 := &dataConn{}
-	if r := st.admit(hello(sess.secret), c1, now); r != 0 {
-		t.Fatalf("first connection = %v", r)
-	}
-	if r := st.admit(hello(sess.secret), &dataConn{}, now); r != protocol.ReasonQuota {
-		t.Fatalf("over session connections = %v, want quota", r)
-	}
-	if l := st.load(); l.Connections != 1 {
-		t.Fatalf("rejected connection counted: %d live", l.Connections)
+	if r, old := st.admit(hello(sess.secret), c1, now); r != 0 || old != nil {
+		t.Fatalf("first connection = %v, replacing %v", r, old)
 	}
 	other, _ := st.create("inv2", DefaultInviteLimits, want(5), netip.Addr{}, "", now)
 	st.admit(protocol.NewHello(other.secret, other.id, [16]byte{1}), &dataConn{}, now)
-	if r := st.admit(protocol.NewHello(other.secret, other.id, [16]byte{2}), &dataConn{}, now); r != protocol.ReasonBusy {
+	if r, _ := st.admit(protocol.NewHello(other.secret, other.id, [16]byte{2}), &dataConn{}, now); r != protocol.ReasonBusy {
 		t.Fatalf("over node connections = %v, want busy", r)
 	}
-	st.release(sess.id, c1)
-	if l := st.load(); l.Connections != 1 {
-		t.Fatalf("after release %d live, want 1", l.Connections)
+	// A full session takes a new connection in place of its old one, the node full or not.
+	c2 := &dataConn{}
+	if r, old := st.admit(hello(sess.secret), c2, now); r != 0 || old != c1 {
+		t.Fatalf("over session connections = %v, replacing %v; want c1 replaced", r, old)
 	}
-	if r := st.admit(hello(sess.secret), &dataConn{}, sess.expires); r != protocol.ReasonAuth {
+	st.release(sess.id, c1) // the replaced connection's own end
+	if l := st.load(); l.Connections != 2 {
+		t.Fatalf("after a replacement %d live, want 2", l.Connections)
+	}
+	if r, _ := st.admit(hello(sess.secret), &dataConn{}, sess.expires); r != protocol.ReasonAuth {
 		t.Fatalf("expired session = %v, want auth", r)
+	}
+	none, _ := st.create("inv", DefaultInviteLimits, want(0), netip.Addr{}, "", now)
+	if r, _ := st.admit(protocol.NewHello(none.secret, none.id, [16]byte{3}), &dataConn{}, now); r != protocol.ReasonQuota {
+		t.Fatalf("session granted no connections = %v, want quota", r)
+	}
+}
+
+// The connection replaced is the one heard from longest ago.
+func TestFullSessionReplacesTheQuietest(t *testing.T) {
+	now := time.Now()
+	st := newStore(10, 4, 1, now)
+	sess, _ := st.create("inv", DefaultInviteLimits, want(2), netip.Addr{}, "", now)
+	admit := func(at time.Time) (*dataConn, *dataConn) {
+		c := &dataConn{}
+		r, old := st.admit(protocol.NewHello(sess.secret, sess.id, [16]byte{byte(at.UnixNano())}), c, at)
+		if r != 0 {
+			t.Fatalf("admit = %v", r)
+		}
+		return c, old
+	}
+	a, _ := admit(now)
+	b, _ := admit(now.Add(time.Second))
+	a.heard.Store(now.Add(2 * time.Second).UnixNano()) // a frame on a
+	if _, old := admit(now.Add(3 * time.Second)); old != b {
+		t.Fatalf("replaced %p, want b %p (a %p was heard later)", old, b, a)
 	}
 }
 
@@ -195,7 +219,7 @@ func TestStoreCloseRefusesWithShuttingDown(t *testing.T) {
 	if conns := st.close(); len(conns) != 1 || conns[0] != c {
 		t.Fatalf("close returned %d connections, want the live one", len(conns))
 	}
-	if r := st.admit(protocol.NewHello(sess.secret, sess.id, [16]byte{2}), &dataConn{}, now); r != protocol.ReasonShuttingDown {
+	if r, _ := st.admit(protocol.NewHello(sess.secret, sess.id, [16]byte{2}), &dataConn{}, now); r != protocol.ReasonShuttingDown {
 		t.Fatalf("HELLO during shutdown = %v, want shutting_down", r)
 	}
 	if _, reason := st.create("inv", DefaultInviteLimits, want(1), netip.Addr{}, "", now); reason != protocol.ErrReasonBusy {
@@ -274,18 +298,38 @@ func TestDataPlaneIdleTimeoutSaysWhy(t *testing.T) {
 
 func TestDataPlaneRejectsWithReason(t *testing.T) {
 	s, inv := testServer(t, 10)
-	sess, _ := s.store.create(tokenHash(inv.Token[:]), DefaultInviteLimits, want(1), netip.Addr{}, "", time.Now())
-	first, _ := dataPipe(t, s, sess)
-	defer first.Close()
-	readFrame(t, first, protocol.TypeAccept)
-	second, done := dataPipe(t, s, sess)
-	defer second.Close()
-	if f := readFrame(t, second, protocol.TypeReject); f.Reason != protocol.ReasonQuota {
+	sess, _ := s.store.create(tokenHash(inv.Token[:]), DefaultInviteLimits, want(0), netip.Addr{}, "", time.Now())
+	conn, done := dataPipe(t, s, sess)
+	defer conn.Close()
+	if f := readFrame(t, conn, protocol.TypeReject); f.Reason != protocol.ReasonQuota {
 		t.Fatalf("reject reason %v, want quota", f.Reason)
 	}
 	<-done
-	if _, err := second.Read(make([]byte, 1)); err != io.EOF {
+	if _, err := conn.Read(make([]byte, 1)); err != io.EOF {
 		t.Fatalf("after reject read = %v, want EOF", err)
+	}
+}
+
+// A session at its granted connections takes a new one, and the connection it
+// replaces hears why and is closed.
+func TestDataPlaneReplacesAtTheSessionLimit(t *testing.T) {
+	s, inv := testServer(t, 10)
+	sess, _ := s.store.create(tokenHash(inv.Token[:]), DefaultInviteLimits, want(1), netip.Addr{}, "", time.Now())
+	first, firstDone := dataPipe(t, s, sess)
+	defer first.Close()
+	readFrame(t, first, protocol.TypeAccept)
+	second, _ := dataPipe(t, s, sess)
+	defer second.Close()
+	readFrame(t, second, protocol.TypeAccept)
+	if f := readFrame(t, first, protocol.TypeClose); f.Reason != protocol.ReasonReplaced {
+		t.Fatalf("close reason %v, want replaced", f.Reason)
+	}
+	<-firstDone
+	if _, err := first.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("after replacement read = %v, want EOF", err)
+	}
+	if l := s.store.load(); l.Connections != 1 {
+		t.Fatalf("%d live connections, want 1", l.Connections)
 	}
 }
 

@@ -24,12 +24,16 @@ func (s *server) serveData(conn net.Conn, release func()) {
 	if err != nil {
 		return
 	}
-	if reason := s.store.admit(h, c, time.Now()); reason != 0 {
+	reason, replaced := s.store.admit(h, c, time.Now())
+	if reason != 0 {
 		s.countReject(reason)
 		c.send(protocol.Frame{Type: protocol.TypeReject, Reason: reason, RetryAfterS: retryAfter(reason)})
 		return
 	}
 	defer s.store.release(h.SessionID, c)
+	if replaced != nil {
+		replaced.replace()
+	}
 
 	idle := s.store.idleTimeout(h.SessionID)
 	if idle <= 0 {
@@ -40,7 +44,16 @@ func (s *server) serveData(conn net.Conn, release func()) {
 	}
 	for {
 		conn.SetReadDeadline(time.Now().Add(idle))
-		f, err := protocol.ReadFrame(conn)
+		var f protocol.Frame
+		var err error
+		if !c.replaced.Load() { // after the deadline: replace may have just reset it
+			f, err = protocol.ReadFrame(conn)
+			c.heard.Store(time.Now().UnixNano())
+		}
+		if c.replaced.Load() {
+			c.send(protocol.Frame{Type: protocol.TypeClose, Reason: protocol.ReasonReplaced})
+			return
+		}
 		if err != nil {
 			var ne net.Error
 			if errors.As(err, &ne) && ne.Timeout() {

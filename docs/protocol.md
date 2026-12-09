@@ -217,12 +217,18 @@ the connection.
 | Reason | Name | Sent when |
 |---|---|---|
 | 1 | `busy` | The node has its maximum of live connections |
-| 2 | `quota` | The session has its granted live connections, or exceeds its granted dial rate |
+| 2 | `quota` | The session was granted no connections, or exceeds its granted dial rate |
 | 3 | `auth` | Unknown or expired session, or a HELLO whose MAC does not verify |
 | 4 | `version` | The HELLO's version is not supported |
 | 5 | `idle_timeout` | Nothing arrived for the granted idle period |
 | 6 | `session_ended` | The session expired or was ended |
 | 7 | `shutting_down` | The node is stopping |
+| 8 | `replaced` | The session had its granted live connections and a new one took this one's place |
+
+A session at its granted live connections still admits a new connection: it takes
+the place of the session's connection the node heard from longest ago, which gets
+`CLOSE(replaced)`. A connection a middlebox dropped without a word looks live to the
+node until its idle timeout, and would otherwise hold its place until then.
 
 A client must not count a REJECT or a CLOSE as a network failure: the node said
 why. The node sends nothing before the HELLO and nothing unprompted afterwards

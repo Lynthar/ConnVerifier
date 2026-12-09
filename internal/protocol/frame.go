@@ -135,11 +135,13 @@ const (
 	ReasonIdleTimeout  Reason = 5 // the agreed idle limit passed
 	ReasonSessionEnded Reason = 6
 	ReasonShuttingDown Reason = 7
+	ReasonReplaced     Reason = 8 // a new connection of the session took its place
 )
 
 var reasonNames = map[Reason]string{
 	ReasonBusy: "busy", ReasonQuota: "quota", ReasonAuth: "auth", ReasonVersion: "version",
 	ReasonIdleTimeout: "idle_timeout", ReasonSessionEnded: "session_ended", ReasonShuttingDown: "shutting_down",
+	ReasonReplaced: "replaced",
 }
 
 // String names the reason; values this build does not know are "other", so a
