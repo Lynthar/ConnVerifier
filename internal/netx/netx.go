@@ -146,6 +146,9 @@ func IsClientResource(err error) bool {
 // IsRefused reports whether a dial failed because the peer answered with a reset.
 func IsRefused(err error) bool { return errors.Is(err, refused) }
 
+// IsReset reports whether the peer reset an established connection.
+func IsReset(err error) bool { return errors.Is(err, reset) }
+
 // IsUnreachable reports whether a dial failed because the host or its network
 // was reported unreachable, as an ICMP error on the path reports it.
 func IsUnreachable(err error) bool {

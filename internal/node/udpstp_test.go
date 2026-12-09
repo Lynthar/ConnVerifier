@@ -20,7 +20,7 @@ func speedServer(t *testing.T, s *server, ip netip.Addr) (*memnet.PacketConn, *s
 	stopped := make(chan struct{})
 	go func() { s.serve(ctx, Sockets{TCP: memnet.NewListener(), Speed: pc}); close(stopped) }()
 	t.Cleanup(func() { cancel(); <-stopped })
-	sess, reason := s.store.create("inv", DefaultInviteLimits, loadWant(1<<30, 1), ip, protocol.TransportUDP, time.Now())
+	sess, reason := s.store.create("inv", DefaultInviteLimits, loadWant(1<<30, 1), ip, "", protocol.TransportUDP, time.Now())
 	if reason != "" || sess.speed == nil {
 		t.Fatalf("no UDP speed test grant: %q %+v", reason, sess)
 	}

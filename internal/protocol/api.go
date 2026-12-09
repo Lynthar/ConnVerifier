@@ -30,6 +30,9 @@ func LoadPath(sessionID, endpoint string) string { return PathSessions + "/" + s
 // record of the session's UDP probes.
 const PortsSeen = "/ports/udp"
 
+// IdlePath, under PathSessions/{id}, answers GET with an IdleResponse.
+const IdlePath = "/idle"
+
 // LoadPhase is the query parameter that names a LoadLarge request's phase: the node
 // adds what the download's connection sent to that phase's SenderCounts. A name is
 // 1 to MaxPhaseName lowercase letters; a session's first MaxPhases names count.
@@ -52,8 +55,12 @@ func ValidPhase(name string) bool {
 	return true
 }
 
-// MaxBody bounds every control-plane request and response body.
-const MaxBody = 4096
+// MaxBody bounds every control-plane request and response body but an
+// IdleResponse, which MaxIdleBody bounds: it lists up to 96 measurements.
+const (
+	MaxBody     = 4096
+	MaxIdleBody = 16 << 10
+)
 
 // Checks a session can be opened for.
 const (
@@ -61,6 +68,7 @@ const (
 	CheckBaseline    = "baseline" // udp-baseline and tcp-baseline, side by side
 	CheckLoad        = "load"     // tcp-load or quic-load: load endpoints, with STAMP and an echo connection beside them
 	CheckPorts       = "ports"    // tcp-ports and udp-ports: a probe to every port
+	CheckStability   = "stability"
 )
 
 // Transports a load session may ask for; "" is TCP.
@@ -353,6 +361,71 @@ type StampCounts struct {
 	OtherAddr uint64 `json:"other_addr"`
 }
 
+// Limits on idle measurements over the lifetime of a stability session.
+const (
+	MaxIdleTCP      = 64
+	MaxIdleUDP      = 32
+	MaxHoldRequests = 4 // the original and three retries per mapping
+	HoldProbes      = 3 // per mapping, including after retries
+)
+
+// TCPIdle outcomes observed by the node.
+const (
+	IdlePending = "pending"
+	IdleAcked   = "acked"
+	IdleReset   = "reset"
+	IdleSilent  = "silent"
+	IdleClosed  = "closed"
+)
+
+// IdleResponse reports the source of this HTTPS request and the session's idle
+// measurements in sequence order. Send times are Unix milliseconds, zero until sent.
+type IdleResponse struct {
+	Client string    `json:"client"`
+	TCP    []TCPIdle `json:"tcp"`
+	UDP    []UDPIdle `json:"udp"`
+}
+
+type TCPIdle struct {
+	Seq         uint64 `json:"seq"`
+	IdleMs      uint32 `json:"idle_ms"`
+	ProbeSentMs int64  `json:"probe_sent_ms"`
+	Outcome     string `json:"outcome"`
+}
+
+type UDPIdle struct {
+	Seq         uint32 `json:"seq"`
+	IdleMs      uint32 `json:"idle_ms"`
+	Requests    int    `json:"requests"`
+	ProbesSent  int    `json:"probes_sent"`
+	FirstSentMs int64  `json:"first_sent_ms"`
+	LastSentMs  int64  `json:"last_sent_ms"`
+}
+
+func (r *IdleResponse) Validate() error {
+	if r.Client != "" {
+		if _, err := netip.ParseAddrPort(r.Client); err != nil {
+			return fmt.Errorf("client: %w", err)
+		}
+	}
+	if len(r.TCP) > MaxIdleTCP || len(r.UDP) > MaxIdleUDP {
+		return errors.New("too many idle measurements")
+	}
+	for _, p := range r.TCP {
+		switch p.Outcome {
+		case IdlePending, IdleAcked, IdleReset, IdleSilent, IdleClosed:
+		default:
+			return errors.New("unknown TCP idle outcome")
+		}
+	}
+	for _, p := range r.UDP {
+		if p.Requests < 1 || p.Requests > MaxHoldRequests || p.ProbesSent < 0 || p.ProbesSent > HoldProbes {
+			return errors.New("HOLD counts out of range")
+		}
+	}
+	return nil
+}
+
 func (r *SessionResponse) Validate() error {
 	if _, err := r.ID(); err != nil {
 		return fmt.Errorf("session_id: %w", err)
@@ -486,12 +559,17 @@ func shortStrings(ss ...string) error {
 // DecodeJSON reads exactly one JSON value of at most MaxBody bytes from r into v
 // and validates it. Larger bodies, trailing data and invalid values are refused.
 func DecodeJSON(r io.Reader, v interface{ Validate() error }) error {
-	data, err := io.ReadAll(io.LimitReader(r, MaxBody+1))
+	return DecodeJSONUpTo(r, v, MaxBody)
+}
+
+// DecodeJSONUpTo is DecodeJSON with a limit of limit bytes.
+func DecodeJSONUpTo(r io.Reader, v interface{ Validate() error }, limit int) error {
+	data, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
 	if err != nil {
 		return err
 	}
-	if len(data) > MaxBody {
-		return fmt.Errorf("%w: body over %d bytes", ErrMalformed, MaxBody)
+	if len(data) > limit {
+		return fmt.Errorf("%w: body over %d bytes", ErrMalformed, limit)
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(v); err != nil {

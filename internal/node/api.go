@@ -21,6 +21,7 @@ func (s *server) routes() http.Handler {
 	control.HandleFunc("POST "+protocol.PathSessions, s.createSession)
 	control.HandleFunc("DELETE "+protocol.PathSessions+"/{id}", s.endSession)
 	control.HandleFunc("GET "+protocol.PathSessions+"/{id}"+protocol.PortsSeen, s.portsSeen)
+	control.HandleFunc("GET "+protocol.PathSessions+"/{id}"+protocol.IdlePath, s.idleResults)
 	limited := s.requests.wrap(control)
 	load := s.loadRoutes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,10 +68,13 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, protocol.ErrReasonBadRequest, 0, err.Error())
 		return
 	}
-	switch {
-	case (req.Check == protocol.CheckBaseline || req.Check == protocol.CheckLoad) && s.udp:
-	case req.Check == protocol.CheckBaseline, req.Check == protocol.CheckLoad, req.Check == protocol.CheckTCPCapacity, req.Check == protocol.CheckPorts:
-		req.Want.StampRate = 0 // no reflector here, or a check that sends no STAMP
+	switch req.Check {
+	case protocol.CheckBaseline, protocol.CheckLoad, protocol.CheckStability:
+		if !s.udp {
+			req.Want.StampRate = 0
+		}
+	case protocol.CheckTCPCapacity, protocol.CheckPorts:
+		req.Want.StampRate = 0
 	default:
 		writeError(w, http.StatusBadRequest, protocol.ErrReasonBadRequest, 0, "unsupported check")
 		return
@@ -88,7 +92,7 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		transport = req.Transport
 	}
 	now := time.Now()
-	sess, reason := s.store.create(inv.TokenSHA256, inv.Limits, req.Want, requestIP(r), transport, now)
+	sess, reason := s.store.create(inv.TokenSHA256, inv.Limits, req.Want, requestIP(r), req.Check, transport, now)
 	switch reason {
 	case protocol.ErrReasonQuota:
 		writeError(w, http.StatusTooManyRequests, reason, 60, "this invite already has its maximum number of sessions")
@@ -97,10 +101,7 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, reason, 60, "the node has no room for another session")
 		return
 	}
-	observed := ""
-	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		observed = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()).String()
-	}
+	observed := observedAddr(r)
 	if s.cfg.logConnections {
 		log.Printf("session for %q from %s granted %+v", inv.Label, observed, sess.granted)
 	}
@@ -135,20 +136,52 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, resp)
 }
 
-func (s *server) endSession(w http.ResponseWriter, r *http.Request) {
+func observedAddr(r *http.Request) string {
+	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()).String()
+	}
+	return ""
+}
+
+func (s *server) sessionID(w http.ResponseWriter, r *http.Request) ([16]byte, string, bool) {
 	inv, ok := s.authenticate(r)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, protocol.ErrReasonAuth, 0, "unknown or revoked invite")
-		return
+		return [16]byte{}, "", false
 	}
 	id, err := protocol.DecodeID(r.PathValue("id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, protocol.ErrReasonBadRequest, 0, "bad session id")
+		return id, "", false
+	}
+	return id, inv.TokenSHA256, true
+}
+
+func (s *server) idleResults(w http.ResponseWriter, r *http.Request) {
+	id, invite, ok := s.sessionID(w, r)
+	if !ok {
+		return
+	}
+	sess := s.store.liveSession(id)
+	if sess == nil || sess.invite != invite {
+		writeError(w, http.StatusNotFound, protocol.ErrReasonBadRequest, 0, "no such session")
+		return
+	}
+	if sess.idle == nil {
+		writeError(w, http.StatusBadRequest, protocol.ErrReasonBadRequest, 0, "not a stability session")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.store.idleResponse(sess.idle, observedAddr(r)))
+}
+
+func (s *server) endSession(w http.ResponseWriter, r *http.Request) {
+	id, invite, ok := s.sessionID(w, r)
+	if !ok {
 		return
 	}
 	var ended *session
 	conns := s.store.end(func(sess *session) bool {
-		match := sess.id == id && sess.invite == inv.TokenSHA256
+		match := sess.id == id && sess.invite == invite
 		if match {
 			ended = sess
 		}

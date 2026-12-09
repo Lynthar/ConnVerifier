@@ -20,6 +20,7 @@ func TestFrameRoundTrip(t *testing.T) {
 		{Type: TypePong, Seq: ^uint64(0)},
 		{Type: TypeProbe, Seq: 42},
 		{Type: TypeProbeAck, Seq: 42},
+		{Type: TypeIdle, Seq: 1<<60 + 7, IdleTimeoutMs: 60000},
 	}
 	var stream bytes.Buffer
 	for _, f := range frames {
@@ -129,6 +130,7 @@ func FuzzReadFrame(f *testing.F) {
 	f.Add(Frame{Type: TypePing, Seq: 7}.Append(nil))
 	f.Add(Frame{Type: TypeReject, Reason: ReasonQuota, RetryAfterS: 5}.Append(nil))
 	f.Add(Frame{Type: TypeAccept, IdleTimeoutMs: 120000}.Append(nil))
+	f.Add(Frame{Type: TypeIdle, Seq: 3, IdleTimeoutMs: 60000}.Append(nil))
 	f.Add([]byte{0xff, 0xff, 0xff})
 	f.Fuzz(func(t *testing.T, data []byte) {
 		fr, err := ReadFrame(bytes.NewReader(data))
@@ -180,7 +182,8 @@ func (s *stutterReader) Read(p []byte) (int, error) {
 }
 
 func TestFrameReaderResumesAfterTimeouts(t *testing.T) {
-	want := []Frame{{Type: TypePong, Seq: 1}, {Type: TypeClose, Reason: ReasonIdleTimeout}, {Type: TypeAccept, IdleTimeoutMs: 9}}
+	want := []Frame{{Type: TypePong, Seq: 1}, {Type: TypeClose, Reason: ReasonIdleTimeout},
+		{Type: TypeIdle, Seq: 1<<60 + 3, IdleTimeoutMs: 60000}, {Type: TypeAccept, IdleTimeoutMs: 9}}
 	var wire []byte
 	for _, f := range want {
 		wire = f.Append(wire)
@@ -225,4 +228,24 @@ func TestFrameReaderRejectsMalformed(t *testing.T) {
 	if _, err := fr.Next(bytes.NewReader([]byte{byte(TypePing), 0, 8, 1})); err != io.ErrUnexpectedEOF {
 		t.Fatalf("truncated = %v, want io.ErrUnexpectedEOF", err)
 	}
+}
+
+func FuzzFrameReader(f *testing.F) {
+	f.Add(Frame{Type: TypeIdle, Seq: 3, IdleTimeoutMs: 60000}.Append(nil))
+	f.Add([]byte{byte(TypeIdle), 0, 12, 1})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		want, wantErr := ReadFrame(bytes.NewReader(data))
+		r := &stutterReader{data: data}
+		var reader FrameReader
+		for {
+			got, err := reader.Next(r)
+			if errors.As(err, new(timeoutErr)) {
+				continue
+			}
+			if got != want || !errors.Is(err, wantErr) {
+				t.Fatalf("after timeouts: %+v, %v; uninterrupted: %+v, %v", got, err, want, wantErr)
+			}
+			break
+		}
+	})
 }

@@ -52,11 +52,11 @@ func TestQUICOnlyForGrantedAddresses(t *testing.T) {
 	if _, err := dial(); err == nil {
 		t.Fatal("handshake without any grant")
 	}
-	s.store.create("tcp", DefaultInviteLimits, loadWant(1<<20, 4), memClient, "", time.Now())
+	s.store.create("tcp", DefaultInviteLimits, loadWant(1<<20, 4), memClient, "", "", time.Now())
 	if _, err := dial(); err == nil {
 		t.Fatal("handshake with a TCP load grant only")
 	}
-	s.store.create("quic", DefaultInviteLimits, loadWant(1<<20, 4), memClient, protocol.TransportQUIC, time.Now())
+	s.store.create("quic", DefaultInviteLimits, loadWant(1<<20, 4), memClient, "", protocol.TransportQUIC, time.Now())
 	c, err := dial()
 	if err != nil {
 		t.Fatalf("handshake with a QUIC load grant: %v", err)
@@ -70,7 +70,7 @@ func TestQUICOnlyForGrantedAddresses(t *testing.T) {
 func TestQUICConnectionsCapped(t *testing.T) {
 	s, _ := testServer(t, 10)
 	dial := quicServer(t, s)
-	s.store.create("quic", DefaultInviteLimits, loadWant(1<<20, 2), memClient, protocol.TransportQUIC, time.Now())
+	s.store.create("quic", DefaultInviteLimits, loadWant(1<<20, 2), memClient, "", protocol.TransportQUIC, time.Now())
 	var live []*quic.Conn
 	for range 2 + maxHTTPPerIP {
 		c, err := dial()
@@ -125,7 +125,7 @@ func TestQUICGrant(t *testing.T) {
 func TestQUICDownloadCountsItsSender(t *testing.T) {
 	s, inv := testServer(t, 10)
 	dial := quicServer(t, s)
-	sess, refused := s.store.create(tokenHash(inv.Token[:]), DefaultInviteLimits, loadWant(4<<20, 4), memClient, protocol.TransportQUIC, time.Now())
+	sess, refused := s.store.create(tokenHash(inv.Token[:]), DefaultInviteLimits, loadWant(4<<20, 4), memClient, "", protocol.TransportQUIC, time.Now())
 	if sess == nil {
 		t.Fatalf("no session: %s", refused)
 	}

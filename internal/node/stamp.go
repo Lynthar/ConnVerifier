@@ -45,20 +45,20 @@ func (s *store) freeSSID() uint16 {
 	}
 }
 
-// stampSession returns the reflector state of the live session holding ssid.
-func (s *store) stampSession(ssid uint16, now time.Time) *stampState {
+// stampSession returns the live session whose reflector holds ssid.
+func (s *store) stampSession(ssid uint16, now time.Time) *session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess := s.bySSID[ssid]
 	if s.closing || sess == nil || !now.Before(sess.expires) {
 		return nil
 	}
-	return sess.stamp
+	return sess
 }
 
-// reflect answers STAMP packets on pc until it is closed. A packet is answered
-// only when its SSID names a live session, its HMAC verifies, it comes from the
-// session's source address and fits the granted rate; the reply has its length.
+// reflect serves STAMP and HOLD until pc closes. STAMP requires a live SSID, valid MAC,
+// the session's source address and its granted rate. Each HOLD reply or probe goes
+// only to the source of an authenticated request. Both protocols reply at request size.
 func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
 	buf := make([]byte, protocol.StampLen+1) // one spare byte exposes oversized packets
 	for {
@@ -70,14 +70,21 @@ func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
 			continue // e.g. Windows reports an ICMP port unreachable here
 		}
 		received := time.Now()
+		if ssid, ok := protocol.HoldSSID(buf[:n]); ok {
+			if sess := s.store.stampSession(ssid, received); sess != nil && sess.idle != nil {
+				s.store.handleHold(ctx, sess, pc, from, buf[:n], received)
+			}
+			continue
+		}
 		ssid, ok := protocol.StampSSID(buf[:n])
 		if !ok {
 			continue
 		}
-		st := s.store.stampSession(ssid, received)
-		if st == nil {
+		sess := s.store.stampSession(ssid, received)
+		if sess == nil {
 			continue
 		}
+		st := sess.stamp
 		p, err := protocol.ParseStampSender(buf[:n], st.key)
 		if err != nil {
 			continue

@@ -111,6 +111,7 @@ const (
 	TypePong     FrameType = 0x11 // node → client: Seq echoed
 	TypeProbe    FrameType = 0x20 // node → client: Seq (node-initiated idle probe)
 	TypeProbeAck FrameType = 0x21 // client → node: Seq
+	TypeIdle     FrameType = 0x22 // client → node: Seq, IdleTimeoutMs
 	TypeClose    FrameType = 0x30 // either way: Reason, RetryAfterS
 )
 
@@ -118,11 +119,11 @@ const (
 // length is malformed.
 var payloadLen = map[FrameType]int{
 	TypeAccept: 4, TypeReject: 3, TypePing: 8, TypePong: 8,
-	TypeProbe: 8, TypeProbeAck: 8, TypeClose: 3,
+	TypeProbe: 8, TypeProbeAck: 8, TypeIdle: 12, TypeClose: 3,
 }
 
 // MaxFrameSize bounds a frame on the wire, header included.
-const MaxFrameSize = frameHeaderLen + 8
+const MaxFrameSize = frameHeaderLen + 12
 
 // Reason says why a node rejected or closed a connection.
 type Reason uint8
@@ -154,6 +155,7 @@ func (r Reason) String() string {
 }
 
 // Frame is one data-plane frame. Only the fields of its Type are carried.
+// In IDLE, IdleTimeoutMs is how long the node waits in silence before sending PROBE.
 type Frame struct {
 	Type          FrameType
 	Seq           uint64
@@ -176,6 +178,9 @@ func (f Frame) Append(dst []byte) []byte {
 	case TypeReject, TypeClose:
 		dst = append(dst, byte(f.Reason))
 		dst = binary.BigEndian.AppendUint16(dst, f.RetryAfterS)
+	case TypeIdle:
+		dst = binary.BigEndian.AppendUint64(dst, f.Seq)
+		dst = binary.BigEndian.AppendUint32(dst, f.IdleTimeoutMs)
 	default:
 		dst = binary.BigEndian.AppendUint64(dst, f.Seq)
 	}
@@ -201,7 +206,7 @@ func ReadFrame(r io.Reader) (Frame, error) {
 	if !ok || int(binary.BigEndian.Uint16(hdr[1:3])) != want {
 		return Frame{}, ErrMalformed
 	}
-	var p [8]byte
+	var p [MaxFrameSize - frameHeaderLen]byte
 	if _, err := io.ReadFull(r, p[:want]); err != nil {
 		if err == io.EOF {
 			err = io.ErrUnexpectedEOF
@@ -214,6 +219,9 @@ func ReadFrame(r io.Reader) (Frame, error) {
 	case TypeReject, TypeClose:
 		f.Reason = Reason(p[0])
 		f.RetryAfterS = binary.BigEndian.Uint16(p[1:3])
+	case TypeIdle:
+		f.Seq = binary.BigEndian.Uint64(p[:8])
+		f.IdleTimeoutMs = binary.BigEndian.Uint32(p[8:12])
 	default:
 		f.Seq = binary.BigEndian.Uint64(p[:8])
 	}

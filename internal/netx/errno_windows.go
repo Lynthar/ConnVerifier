@@ -8,5 +8,6 @@ import "syscall"
 var resourceErrnos = []error{syscall.Errno(10024), syscall.Errno(10049), syscall.Errno(10055)}
 
 var refused error = syscall.Errno(10061)
+var reset error = syscall.WSAECONNRESET
 
 var unreachable = []error{syscall.Errno(10065), syscall.Errno(10051)}

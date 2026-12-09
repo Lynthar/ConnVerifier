@@ -40,6 +40,7 @@ type dataConn struct {
 	wmu      sync.Mutex
 	heard    atomic.Int64 // UnixNano of its admission or its latest frame
 	replaced atomic.Bool
+	idle     *protocol.TCPIdle // guarded by store.mu
 }
 
 // replace has the connection's own goroutine send CLOSE(replaced) and end it: a
@@ -66,6 +67,7 @@ type session struct {
 	dials   bucket
 	conns   map[*dataConn]struct{} // live; guarded by store.mu
 	stamp   *stampState            // nil unless granted a STAMP rate
+	idle    *idleState             // stability sessions only
 	load    *loadState             // nil unless granted load
 	loadAns *protocol.LoadGrant    // what to answer about load; nil when not asked or not offered
 	ports   *portsState            // nil unless granted port probes
@@ -119,11 +121,11 @@ func (s *store) load() protocol.Load {
 }
 
 // create grants want within the invite's limits; ip is where the request came
-// from, transport what its load runs over: protocol.TransportQUIC, TransportUDP,
-// or anything else for TCP. It returns the API error reason when the invite or the
-// node has no room for another session. Load that cannot be granted now does not
-// refuse the session.
-func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip netip.Addr, transport string, now time.Time) (*session, string) {
+// from, check what the session is for, transport what its load runs over:
+// protocol.TransportQUIC, TransportUDP, or anything else for TCP. It returns the API
+// error reason when the invite or the node has no room for another session. Load
+// that cannot be granted now does not refuse the session.
+func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip netip.Addr, check, transport string, now time.Time) (*session, string) {
 	g := protocol.Limits{
 		Connections:  min(want.Connections, lim.MaxConnections),
 		DialRate:     min(want.DialRate, lim.MaxDialRate),
@@ -156,6 +158,9 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 	}
 	if len(s.sessions) >= s.maxSessions {
 		return nil, protocol.ErrReasonBusy
+	}
+	if check == protocol.CheckStability {
+		sess.idle = &idleState{key: protocol.HoldKey(sess.secret), udp: make(map[uint32]*holdMapping)}
 	}
 	if g.StampRate > 0 {
 		sess.stamp = newStampState(s.freeSSID(), protocol.StampKey(sess.secret), g.StampRate, now)
@@ -285,12 +290,9 @@ func (s *store) loadSession(id [16]byte, invite string, now time.Time) *session 
 	return sess
 }
 
-// admit decides one data-plane HELLO. On success the connection counts as live
-// until release; a rejected connection is never counted, not even briefly.
-// admit takes c into its session, or says why not. At the session's granted
-// connections, c takes the place of the one heard from longest ago, which the
-// caller replaces: a connection a middlebox dropped in silence still looks live here,
-// and would hold its place until the idle timeout.
+// admit counts c as live until release and counts no rejection. At the grant's limit the
+// caller replaces the least recently heard connection so a silent drop cannot hold a slot.
+// An unfinished IDLE must stay quiet. Replacing it would report a break on a live path.
 func (s *store) admit(h protocol.Hello, c *dataConn, now time.Time) (protocol.Reason, *dataConn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -305,17 +307,21 @@ func (s *store) admit(h protocol.Hello, c *dataConn, now time.Time) (protocol.Re
 	switch {
 	case !full && s.liveConns >= s.maxConns:
 		return protocol.ReasonBusy, nil
-	case full && len(sess.conns) == 0: // granted none
-		return protocol.ReasonQuota, nil
 	case !sess.dials.allow(now):
 		return protocol.ReasonQuota, nil
 	}
 	var replaced *dataConn
 	if full {
 		for old := range sess.conns {
+			if old.idle != nil && old.idle.Outcome == protocol.IdlePending {
+				continue
+			}
 			if replaced == nil || old.heard.Load() < replaced.heard.Load() {
 				replaced = old
 			}
+		}
+		if replaced == nil {
+			return protocol.ReasonQuota, nil
 		}
 		delete(sess.conns, replaced)
 		s.liveConns--
@@ -337,21 +343,21 @@ func (s *store) release(id [16]byte, c *dataConn) {
 	}
 }
 
-func (s *store) idleTimeout(id [16]byte) time.Duration {
+func (s *store) liveSession(id [16]byte) *session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if sess := s.sessions[id]; sess != nil {
-		return time.Duration(sess.granted.IdleTimeoutS) * time.Second
+	if sess := s.sessions[id]; !s.closing && sess != nil && time.Now().Before(sess.expires) {
+		return sess
 	}
-	return 0
+	return nil
 }
 
 // end removes sessions matching pick and returns their live connections, so the
 // caller can tell them why they are closing without holding the lock on writes.
 func (s *store) end(pick func(*session) bool) []*dataConn {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	var conns []*dataConn
+	var idle []*idleState
 	returned := false
 	for id, sess := range s.sessions {
 		if !pick(sess) {
@@ -361,6 +367,9 @@ func (s *store) end(pick func(*session) bool) []*dataConn {
 			conns = append(conns, c)
 		}
 		s.liveConns -= len(sess.conns)
+		if sess.idle != nil {
+			idle = append(idle, sess.idle)
+		}
 		if sess.stamp != nil {
 			delete(s.bySSID, sess.stamp.ssid)
 		}
@@ -383,6 +392,10 @@ func (s *store) end(pick func(*session) bool) []*dataConn {
 	}
 	if returned {
 		s.saveUsage()
+	}
+	s.mu.Unlock()
+	for _, st := range idle {
+		st.stopHolds()
 	}
 	return conns
 }

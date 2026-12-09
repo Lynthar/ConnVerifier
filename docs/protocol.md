@@ -1,6 +1,6 @@
 # Node protocol, version 2
 
-A node serves clients on **one TCP port**, answers STAMP on a UDP port — by
+A node serves clients on **one TCP port**, answers STAMP and HOLD on a UDP port — by
 default the same number — serves load over HTTP/3 on another UDP port, by
 default the TCP port + 1, and takes [UDP speed tests](#udp-speed-tests) on a
 third, by default the TCP port + 2. With port checks on, it also takes
@@ -50,8 +50,8 @@ stores only the SHA-256 of each token, with the invite's label and limits.
 
 ## Control plane
 
-Every request carries `Authorization: Bearer <token>`. Bodies are JSON of at most
-4096 bytes; headers at most 8 KiB.
+Every request carries `Authorization: Bearer <token>`. JSON bodies are limited to
+4096 bytes, except for the 16 KiB idle results response. Headers are limited to 8 KiB.
 
 ### `POST /v2/sessions`
 
@@ -63,15 +63,20 @@ Every request carries `Authorization: Bearer <token>`. Bodies are JSON of at mos
 }
 ```
 
-`check` is `tcp-capacity`, `baseline`, `load` or `ports`. A `load` session may also carry
-`"transport": "quic"` to run its load over HTTP/3, or `"udp"` to run UDP speed
-tests; absent or `"tcp"`, it runs over this TLS port. A `baseline` or `load` session may
-also ask for `stamp_rate`, STAMP packets per second; a node without a reflector,
-or a `tcp-capacity` session, is granted none. A `load` session also asks for
-`load_bytes`, its traffic on the load endpoints in both directions together, and
-`load_connections`, the load connections it may hold; other checks are granted no
-load. A `ports` session asks for `port_rate`, port probes per second over TCP and
-UDP together; other checks are granted none.
+Every session has a connection count, dial rate, duration and idle timeout.
+
+| `check` | Additional grants |
+|---|---|
+| `tcp-capacity` | None |
+| `baseline` | STAMP |
+| `load` | STAMP and load traffic (`load_bytes` in both directions together, up to `load_connections` connections) |
+| `ports` | `port_rate` probes per second over TCP and UDP together |
+| `stability` | TCP IDLE measurements and STAMP. The STAMP grant also enables UDP HOLD measurements |
+
+Sessions that use STAMP can request `stamp_rate` packets per second. A node
+without a reflector grants zero. A `load` session can set `"transport": "quic"`
+for HTTP/3 or `"udp"` for UDP speed tests. With `"tcp"` or the field absent,
+load uses the TLS port.
 
 `duration_s` 0 asks for as long as the invite allows. The node grants each value
 up to the invite's limit: `connections`, `dial_rate` and `idle_timeout_s` are the
@@ -117,6 +122,27 @@ the port that takes probes, on the host the session was opened on, and for each
 protocol at most 64 ranges of ports that do not reach it — the node's own ports and
 those its operator excluded. Every other port of that protocol does. A node or
 invite that offers no port checks omits `ports` and grants `port_rate` 0.
+
+### `GET /v2/sessions/{session_id}/idle`
+
+The token that opened a live `stability` session can read its idle measurements.
+A different session type returns `400 bad_request`. A successful response looks like this.
+
+```json
+{
+  "client": "203.0.113.7:51234",
+  "tcp": [{"seq": 3, "idle_ms": 60000, "probe_sent_ms": 1765000000000, "outcome": "acked"}],
+  "udp": [{"seq": 5, "idle_ms": 30000, "requests": 1, "probes_sent": 3,
+           "first_sent_ms": 1765000000000, "last_sent_ms": 1765000002000}]
+}
+```
+
+`client` is the source address and port of this GET. Each array is sorted by
+`seq` and is empty until the node accepts a measurement. Send times are Unix
+milliseconds on the node's clock, zero until a probe has been sent. TCP outcomes
+are `pending`, `acked`, `reset` (while sending the probe or waiting for its ACK),
+`silent` (the ACK wait expired) or `closed`. UDP counts accepted requests and
+probes sent. The records last until the session ends.
 
 ### `DELETE /v2/sessions/{session_id}`
 
@@ -210,14 +236,15 @@ the connection.
 | `0x03` REJECT | node → client | reason (1), retry after s (2) | Refused; the node closes |
 | `0x10` PING | client → node | sequence (8) | Heartbeat |
 | `0x11` PONG | node → client | sequence (8) | Echo of the PING's sequence |
-| `0x20` PROBE | node → client | sequence (8) | Node-initiated probe |
-| `0x21` PROBE_ACK | client → node | sequence (8) | Answer to PROBE |
+| `0x20` PROBE | node → client | sequence (8) | Sent after the silence requested by IDLE, with its sequence |
+| `0x21` PROBE_ACK | client → node | sequence (8) | Acknowledges the matching PROBE within 30 s |
+| `0x22` IDLE | client → node | sequence (8), idle ms (4) | Requests one idle probe on this connection |
 | `0x30` CLOSE | either | reason (1), retry after s (2) | Closing, with the reason |
 
 | Reason | Name | Sent when |
 |---|---|---|
 | 1 | `busy` | The node has its maximum of live connections |
-| 2 | `quota` | The session was granted no connections, or exceeds its granted dial rate |
+| 2 | `quota` | The session has no connection available for admission or replacement, exceeds its dial rate, or the IDLE request exceeds its limits |
 | 3 | `auth` | Unknown or expired session, or a HELLO whose MAC does not verify |
 | 4 | `version` | The HELLO's version is not supported |
 | 5 | `idle_timeout` | Nothing arrived for the granted idle period |
@@ -229,6 +256,16 @@ A session at its granted live connections still admits a new connection: it take
 the place of the session's connection the node heard from longest ago, which gets
 `CLOSE(replaced)`. A connection a middlebox dropped without a word looks live to the
 node until its idle timeout, and would otherwise hold its place until then.
+An unfinished IDLE measurement is exempt from replacement, including while
+waiting for PROBE_ACK. If every place is protected, a new HELLO gets `REJECT(quota)`.
+
+After ACCEPT a client in a `stability` session may send IDLE once on a connection.
+The node waits the requested time from the last complete frame it received,
+sends PROBE, then waits up to 30 s for the matching PROBE_ACK. After the ACK the
+connection resumes ordinary operation. A second IDLE closes the connection.
+The interval must be at least 1000 ms and leave 30 s within the granted idle
+timeout. An interval outside those bounds or a 65th measurement in a session
+gets `CLOSE(quota)`.
 
 A client must not count a REJECT or a CLOSE as a network failure: the node said
 why. The node sends nothing before the HELLO and nothing unprompted afterwards
@@ -263,6 +300,37 @@ verifies, it comes from the source address of that session's first authenticated
 packet, and it fits the granted rate (a token bucket holding one second's worth).
 Everything else is dropped without an answer. The reply has the length of the
 request.
+
+## HOLD (UDP)
+
+A `stability` session with a STAMP grant uses the same UDP port and SSID to
+measure idle mappings. Every HOLD datagram is 64 bytes, with big-endian integers.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | Magic `CVH1` |
+| 4 | 1 | Kind 1 request, 2 acknowledgement, 3 probe |
+| 5 | 1 | Reserved, zero |
+| 6 | 2 | STAMP SSID |
+| 8 | 4 | Mapping sequence assigned by the client |
+| 12 | 4 | Idle interval in milliseconds |
+| 16 | 16 | Source IP seen by the node, IPv4 in IPv4-mapped IPv6 form. Zero in requests |
+| 32 | 2 | Source port seen by the node. Zero in requests |
+| 34 | 14 | Reserved, zero |
+| 48 | 16 | First 16 bytes of HMAC-SHA256 over bytes 0–47 |
+
+The key is HKDF-SHA256 of the session secret with info `CVH1 hold`, 32 bytes.
+The node accepts up to 32 distinct sequences per session and up to four
+authenticated requests per sequence, including the first. The interval must be
+at least 1000 ms and leave 10 s within the granted idle timeout. Invalid or
+excess requests are dropped silently. HOLD has its own limits and counters.
+
+Each accepted request gets an acknowledgement of the same size at its observed
+source address and port. A retry updates that destination and restarts the
+interval from receipt. When it elapses, the node sends three probes one second
+apart to the most recent authenticated request's source. The acknowledgement
+and probes echo the sequence and interval and report that source. A retry
+reschedules only the probes still due. Ending the session cancels them.
 
 ## UDP speed tests
 
