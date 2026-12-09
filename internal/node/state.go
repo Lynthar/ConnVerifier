@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
@@ -166,6 +167,38 @@ func loadInvites(dir string) ([]InviteRecord, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return doc.Invites, nil
+}
+
+// inviteList is the invite list as last read and the file it was read from.
+type inviteList struct {
+	mu      sync.Mutex
+	info    fs.FileInfo
+	invites []InviteRecord
+}
+
+// get returns the invite list in dir, read again when its file changed, so a
+// revocation takes effect for the next session. The list is shared: read only.
+func (l *inviteList) get(dir string) ([]InviteRecord, error) {
+	info, err := os.Stat(filepath.Join(dir, invitesFile))
+	if err != nil {
+		return loadInvites(dir) // missing is an empty list
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.info == nil || !unchanged(l.info, info) {
+		invites, err := loadInvites(dir)
+		if err != nil {
+			return nil, err
+		}
+		l.info, l.invites = info, invites
+	}
+	return l.invites, nil
+}
+
+// unchanged reports whether b is the file a was: saveInvites replaces the file
+// with a new one, and a chmod changes its mode, which loadInvites checks.
+func unchanged(a, b fs.FileInfo) bool {
+	return os.SameFile(a, b) && a.ModTime().Equal(b.ModTime()) && a.Size() == b.Size() && a.Mode() == b.Mode()
 }
 
 func saveInvites(dir string, invites []InviteRecord) error {

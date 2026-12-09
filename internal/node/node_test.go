@@ -477,6 +477,32 @@ func TestCreateSessionRefusals(t *testing.T) {
 	}
 }
 
+// The invite list is read again whenever its file changes, at once: a new invite
+// works and one the file's mode no longer protects does not.
+func TestInviteFileChangesTakeEffect(t *testing.T) {
+	s, inv := testServer(t, 10)
+	if w := apiRequest(t, s, "POST", protocol.PathSessions, protocol.EncodeID(inv.Token[:]), sessionBody); w.Code != 201 {
+		t.Fatalf("first invite = %d %s, want 201", w.Code, w.Body)
+	}
+	next, err := CreateInvite(s.cfg.stateDir, "next", []string{"192.0.2.10:7443"}, 0, DefaultInviteLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := protocol.EncodeID(next.Token[:])
+	if w := apiRequest(t, s, "POST", protocol.PathSessions, token, sessionBody); w.Code != 201 {
+		t.Fatalf("new invite = %d %s, want 201", w.Code, w.Body)
+	}
+	if runtime.GOOS == "windows" {
+		return // no permission bits to check
+	}
+	if err := os.Chmod(filepath.Join(s.cfg.stateDir, invitesFile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w := apiRequest(t, s, "POST", protocol.PathSessions, token, sessionBody); w.Code != 401 {
+		t.Fatalf("invites readable by others = %d, want 401", w.Code)
+	}
+}
+
 func TestRequestRateLimit(t *testing.T) {
 	s, _ := testServer(t, 10)
 	codes := map[int]int{}

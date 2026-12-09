@@ -32,8 +32,7 @@ func (s *server) routes() http.Handler {
 	})
 }
 
-// authenticate finds the invite whose token the request bears. The invite list
-// is reread on every call, so a revocation takes effect for the next session.
+// authenticate finds the invite whose token the request bears.
 func (s *server) authenticate(r *http.Request) (InviteRecord, bool) {
 	b64, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {
@@ -43,7 +42,7 @@ func (s *server) authenticate(r *http.Request) (InviteRecord, bool) {
 	if err != nil || len(token) != 32 {
 		return InviteRecord{}, false
 	}
-	invites, err := loadInvites(s.cfg.stateDir)
+	invites, err := s.invites.get(s.cfg.stateDir)
 	if err != nil {
 		log.Printf("read invites: %v", err)
 		return InviteRecord{}, false

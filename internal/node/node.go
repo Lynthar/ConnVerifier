@@ -183,6 +183,7 @@ type server struct {
 	version   string
 	tls       *tls.Config
 	store     *store
+	invites   inviteList
 	pending   *pending
 	httpConns *pending
 	requests  *requestLimiter
