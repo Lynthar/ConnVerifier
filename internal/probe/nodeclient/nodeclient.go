@@ -235,11 +235,17 @@ func (s *Session) PortsSeen(ctx context.Context) ([]byte, error) {
 }
 
 // Idle reads the node's idle-probe records and the source of this request.
-// Release the connection so the next query observes its own route to the node.
+// Each query opens its own connection so concurrent queries observe fresh routes.
 func (s *Session) Idle(ctx context.Context) (protocol.IdleResponse, error) {
-	defer s.ctl.close()
+	s.ctl.close() // retire the session-opening connection before it goes stale
+	ctl := *s.ctl
+	client := *ctl.http
+	ctl.tr = ctl.tr.Clone()
+	client.Transport = ctl.tr
+	ctl.http = &client
+	defer ctl.close()
 	var record protocol.IdleResponse
-	resp, err := s.ctl.do(ctx, http.MethodGet, protocol.PathSessions+"/"+s.Resp.SessionID+protocol.IdlePath, nil)
+	resp, err := ctl.do(ctx, http.MethodGet, protocol.PathSessions+"/"+s.Resp.SessionID+protocol.IdlePath, nil)
 	if err != nil {
 		return record, err
 	}

@@ -52,6 +52,7 @@ type CheckLine struct {
 	Status result.Status `json:"status"`
 	Name   string        `json:"name"`
 	Detail string        `json:"detail,omitempty"`
+	Events []string      `json:"events,omitempty"`
 	Text   string        `json:"text"`
 }
 

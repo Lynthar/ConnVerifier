@@ -8,6 +8,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -176,18 +177,21 @@ func measureRungs(parent context.Context, start time.Time, cfg Config, tcp, udp 
 		}
 	}
 
-	sleep := sleepWatch{last: start, wall: start.Round(0)}
+	var sleep netenv.SleepWatch
+	sleep.Sample(start)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for pending > 0 {
 		select {
 		case <-tick.C:
-			sleep.sample(time.Now())
+			sleep.Sample(time.Now())
 		case c := <-done:
 			pending--
 			now := time.Now()
-			sleep.sample(now) // a rung can finish on wake before the next tick
-			sleep.exclude(&c.rung)
+			sleep.Sample(now) // a rung can finish on wake before the next tick
+			if sleep.Overlaps(c.rung.start, c.rung.end) {
+				c.rung.outcome = hostSlept
+			}
 			s := c.series
 			s.rungs = append(s.rungs, c.rung)
 			if s.refined || !c.rung.outcome.isLost() {
@@ -219,28 +223,4 @@ func subdivisions(rungs []rung, upper time.Duration) []time.Duration {
 		ds = append(ds, (lower + k*(upper-lower)/7).Round(time.Millisecond))
 	}
 	return ds
-}
-
-type sleepWindow struct{ start, end time.Time }
-
-type sleepWatch struct {
-	last, wall time.Time
-	gaps       []sleepWindow
-}
-
-func (w *sleepWatch) sample(now time.Time) {
-	wall := now.Round(0)
-	if wall.Sub(w.wall)-now.Sub(w.last) > 5*time.Second {
-		w.gaps = append(w.gaps, sleepWindow{w.last, now})
-	}
-	w.last, w.wall = now, wall
-}
-
-func (w *sleepWatch) exclude(r *rung) {
-	for _, gap := range w.gaps {
-		if r.start.Before(gap.end) && gap.start.Before(r.end) {
-			r.outcome = hostSlept
-			return
-		}
-	}
 }

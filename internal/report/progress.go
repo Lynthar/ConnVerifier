@@ -66,17 +66,18 @@ func NewProgress(w io.Writer, cat *i18n.Catalog, live bool) *Progress {
 	return p
 }
 
-// Send queues one event. Rate, Hold and Scan are dropped while the queue is full
-// and only Begin and End wait for room. After Close it has no effect.
+// Send waits for room for step boundaries and timeline events. Live readings
+// may be dropped when the queue is full. After Close it has no effect.
 func (p *Progress) Send(e progress.Event) {
-	if !p.live && e.Kind != progress.Begin && e.Kind != progress.End {
+	keep := e.Kind == progress.Begin || e.Kind == progress.End || e.Kind == progress.TimelineEvent
+	if !p.live && !keep {
 		return
 	}
 	p.enter.RLock()
 	defer p.enter.RUnlock()
 	switch {
 	case p.closed:
-	case e.Kind == progress.Begin || e.Kind == progress.End:
+	case keep:
 		p.queue <- queued{e: e}
 	default:
 		select {
@@ -115,10 +116,14 @@ func (p *Progress) render(e progress.Event) {
 		p.redraw(p.rateLine(e))
 	case progress.Hold, progress.Scan:
 		p.redraw(p.prefix + ProgressText(p.cat, e))
+	case progress.Tick:
+		p.redraw(ProgressText(p.cat, e))
+	case progress.TimelineEvent:
+		p.writeLog([]byte(ProgressText(p.cat, e) + "\n"))
 	}
 }
 
-// ProgressText renders a Begin, End, Hold or Scan event in the reader's language.
+// ProgressText renders a progress update other than a rate in the reader's language.
 func ProgressText(cat *i18n.Catalog, e progress.Event) string {
 	switch e.Kind {
 	case progress.Begin:
@@ -131,6 +136,18 @@ func ProgressText(cat *i18n.Catalog, e progress.Event) string {
 		return cat.Text("progress.hold", map[string]any{
 			"check": progressNames(cat, e.Family, e.Check), "target": e.Target, "active": e.Active, "drops": e.Drops,
 		})
+	case progress.Tick:
+		var echo string
+		if e.P50Ms != nil {
+			echo = cat.Text("progress.tick.rtt", map[string]any{"rtt": formatMs(*e.P50Ms)})
+		}
+		if e.LossPct != nil {
+			echo += cat.Text("progress.tick.loss", map[string]any{"loss": sig3(*e.LossPct) + "%"})
+		}
+		return cat.Text("progress.tick", map[string]any{"check": ProgressName(cat, e), "elapsed": took(cat, e.Elapsed.Milliseconds()),
+			"duration": took(cat, e.Duration.Milliseconds()), "echo": echo, "count": e.EventCount})
+	case progress.TimelineEvent:
+		return cat.Text("progress.event", map[string]any{"check": ProgressName(cat, e), "event": eventText(cat, e.Timeline, true)})
 	case progress.Scan:
 		paused := ""
 		if e.Paused {

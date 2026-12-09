@@ -13,17 +13,19 @@ import (
 type Kind uint8
 
 const (
-	Begin Kind = iota + 1 // a step starts
-	End                   // one check of the step ended
-	Rate                  // current rate in one direction
-	Hold                  // connections held during a capacity check
-	Scan                  // progress through a pass of a port scan
+	Begin         Kind = iota + 1 // a step starts
+	End                           // one check of the step ended
+	Rate                          // current rate in one direction
+	Hold                          // connections held during a capacity check
+	Scan                          // progress through a pass of a port scan
+	Tick                          // a stability window was measured
+	TimelineEvent                 // a stability interval began or a point event occurred
 )
 
 type Event struct {
 	Kind   Kind
 	Family string // "ipv4", "ipv6", or empty when unknown or not family-specific
-	Check  string // End, Rate, Hold, Scan: the check ID
+	Check  string // the check ID, except on Begin
 
 	Checks      []string      // Begin: check IDs in result order
 	Step, Steps int           // Begin: 1-based step and total steps
@@ -37,6 +39,11 @@ type Event struct {
 
 	Pass, Done, Total, Reached int  // Scan
 	Paused                     bool // Scan
+
+	Elapsed, Duration time.Duration // Tick
+	P50Ms, LossPct    *float64      // Tick: nil when unavailable
+	EventCount        int           // Tick
+	Timeline          result.Event  // TimelineEvent
 }
 
 // Func receives events. It may be called from several goroutines at once and

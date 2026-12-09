@@ -1,8 +1,8 @@
 package capacity
 
 import (
+	"cmp"
 	"context"
-	"crypto/rand"
 	"errors"
 	"io"
 	"log"
@@ -15,6 +15,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/clock"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
+	"github.com/Lynthar/ConnVerifier/internal/probe/echo"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
@@ -37,6 +38,21 @@ type pool struct {
 type Slot struct {
 	id      int
 	backoff time.Duration
+}
+
+// RetryDelay advances this slot's backoff and applies jitter and the node's
+// retry floor. A zero Slot uses the capacity defaults.
+func (s *Slot) RetryDelay(survived bool, floor time.Duration) time.Duration {
+	return s.retryDelay(survived, defaultMinBackoff, defaultMaxBackoff, floor)
+}
+
+func (s *Slot) retryDelay(survived bool, minimum, maximum, floor time.Duration) time.Duration {
+	if survived {
+		s.backoff = minimum
+	} else {
+		s.backoff = increaseBackoff(cmp.Or(s.backoff, minimum), maximum)
+	}
+	return max(floor, jitter(s.backoff))
 }
 
 // errBadAck marks a heartbeat reply that did not echo the sequence number sent.
@@ -115,13 +131,12 @@ func (p *pool) runSlot(ctx context.Context, slot *Slot, readySlots chan *Slot) {
 		if ctx.Err() != nil {
 			return
 		}
-		slot.backoff = increaseBackoff(slot.backoff, p.cfg.maxBackoff)
-		wait := jitter(slot.backoff)
+		var floor time.Duration
 		var rej *rejectError
 		if errors.As(err, &rej) {
-			wait = max(wait, rej.retryAfter) // the node's hint is a floor, not a replacement
+			floor = rej.retryAfter
 		}
-		scheduleSlot(ctx, slot, wait, readySlots)
+		scheduleSlot(ctx, slot, slot.retryDelay(false, p.cfg.minBackoff, p.cfg.maxBackoff, floor), readySlots)
 		return
 	}
 
@@ -143,12 +158,7 @@ func (p *pool) runSlot(ctx context.Context, slot *Slot, readySlots chan *Slot) {
 	if p.cfg.logDrops {
 		log.Printf("slot %d dropped after %s: %v", slot.id, duration.Round(time.Millisecond), err)
 	}
-	if survived {
-		slot.backoff = p.cfg.minBackoff
-	} else {
-		slot.backoff = increaseBackoff(slot.backoff, p.cfg.maxBackoff)
-	}
-	scheduleSlot(ctx, slot, jitter(slot.backoff), readySlots)
+	scheduleSlot(ctx, slot, slot.retryDelay(survived, p.cfg.minBackoff, p.cfg.maxBackoff, 0), readySlots)
 }
 
 func scheduleSlot(ctx context.Context, slot *Slot, delay time.Duration, readySlots chan *Slot) {
@@ -191,49 +201,28 @@ func scheduleSlot(ctx context.Context, slot *Slot, delay time.Duration, readySlo
 func (p *pool) openConn(ctx context.Context) (net.Conn, error) {
 	stats := p.stats
 	atomic.AddUint64(&stats.dialAttempts, 1)
-	conn, err := p.dial(ctx, "tcp", p.addr)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, err // shutdown cancellation, not a dial failure
-		}
-		atomic.AddUint64(&stats.dialErrors, 1)
-		if netx.IsClientResource(err) {
-			atomic.AddUint64(&stats.dialErrorsHost, 1)
-		}
-		p.noteError(err)
-		return nil, err
-	}
-
-	var nonce [16]byte
-	rand.Read(nonce[:])
-	conn.SetDeadline(time.Now().Add(p.cfg.ioTimeout))
-	stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) }) // after, or it is overwritten
-	defer stop()
-	_, err = conn.Write(protocol.NewHello(p.secret, p.sessionID, nonce).MarshalBinary())
-	var f protocol.Frame
-	if err == nil {
-		f, err = protocol.ReadFrame(conn)
-	}
+	conn, fail := echo.OpenData(ctx, p.dial, p.addr, p.sessionID, p.secret, p.cfg.ioTimeout)
 	switch {
-	case ctx.Err() != nil:
-		conn.Close()
-		return nil, ctx.Err()
-	case err == nil && f.Type == protocol.TypeAccept:
-		conn.SetDeadline(time.Time{})
+	case fail == nil:
 		atomic.AddUint64(&stats.connections, 1)
 		p.noteFamily(conn)
 		return conn, nil
-	case err == nil && (f.Type == protocol.TypeReject || f.Type == protocol.TypeClose):
-		conn.Close()
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case fail.Kind == "dial":
+		atomic.AddUint64(&stats.dialErrors, 1)
+		if netx.IsClientResource(fail.Err) {
+			atomic.AddUint64(&stats.dialErrorsHost, 1)
+		}
+	case fail.Kind == "reject" || fail.Reject.Type == protocol.TypeClose:
+		f := fail.Reject
 		p.countReject(f.Reason)
 		return nil, &rejectError{reason: f.Reason, retryAfter: time.Duration(f.RetryAfterS) * time.Second}
-	case err == nil:
-		err = protocol.ErrMalformed
+	default:
+		atomic.AddUint64(&stats.handshakeErrors, 1)
 	}
-	conn.Close()
-	atomic.AddUint64(&stats.handshakeErrors, 1)
-	p.noteError(err)
-	return nil, err
+	p.noteError(fail.Err)
+	return nil, fail.Err
 }
 
 func (p *pool) countReject(r protocol.Reason) {
@@ -272,7 +261,14 @@ func (p *pool) noteFamily(conn net.Conn) {
 // whether an interval heartbeat was acked (it survived a full interval: that resets
 // the backoff). Reading never pauses, so only a silent drop waits for a reply timeout.
 func maintain(ctx context.Context, conn net.Conn, cfg Config, stats *Stats) (survived bool, err error) {
-	stop := context.AfterFunc(ctx, func() { conn.SetReadDeadline(time.Now()) })
+	return Maintain(ctx, conn, cfg.heartbeat, cfg.ioTimeout, stats)
+}
+
+// Maintain heartbeats an admitted connection until it breaks or ctx ends.
+// It reports whether an interval heartbeat was acknowledged. Pass nil for stats
+// when only the drop reason is needed.
+func Maintain(ctx context.Context, conn net.Conn, heartbeat, timeout time.Duration, stats *Stats) (survived bool, err error) {
+	stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) })
 	defer stop()
 
 	var (
@@ -287,17 +283,22 @@ func maintain(ctx context.Context, conn net.Conn, cfg Config, stats *Stats) (sur
 		now := time.Now()
 		if !awaiting && !now.Before(nextBeat) {
 			seq++
-			conn.SetWriteDeadline(now.Add(cfg.ioTimeout))
+			conn.SetWriteDeadline(now.Add(timeout))
+			if ctx.Err() != nil {
+				return survived, ctx.Err()
+			}
 			sent := clock.Now()
 			if err := protocol.WriteFrame(conn, protocol.Frame{Type: protocol.TypePing, Seq: seq}); err != nil {
 				return survived, err
 			}
-			atomic.AddUint64(&stats.heartbeatsSent, 1)
+			if stats != nil {
+				atomic.AddUint64(&stats.heartbeatsSent, 1)
+			}
 			awaiting, sentAt = true, sent
 		}
 		deadline := nextBeat
 		if awaiting {
-			deadline = sentAt.Add(cfg.ioTimeout)
+			deadline = sentAt.Add(timeout)
 		}
 		conn.SetReadDeadline(deadline)
 		if ctx.Err() != nil { // a cancel before this deadline would be overwritten by it
@@ -318,18 +319,23 @@ func maintain(ctx context.Context, conn net.Conn, cfg Config, stats *Stats) (sur
 			if !awaiting || f.Seq != seq {
 				return survived, errBadAck
 			}
-			atomic.AddUint64(&stats.heartbeatsAck, 1)
-			stats.rtt.Record(clock.Since(sentAt))
-			if !initial {
-				atomic.AddUint64(&stats.intervalAcks, 1)
-				survived = true
+			if stats != nil {
+				atomic.AddUint64(&stats.heartbeatsAck, 1)
+				stats.rtt.Record(clock.Since(sentAt))
+				if !initial {
+					atomic.AddUint64(&stats.intervalAcks, 1)
+				}
 			}
+			survived = !initial
 			initial, awaiting = false, false
-			nextBeat = sentAt.Add(cfg.heartbeat)
+			nextBeat = sentAt.Add(heartbeat)
 		case protocol.TypeClose:
 			return survived, &nodeClosedError{reason: f.Reason}
 		case protocol.TypeProbe:
-			conn.SetWriteDeadline(time.Now().Add(cfg.ioTimeout))
+			conn.SetWriteDeadline(time.Now().Add(timeout))
+			if ctx.Err() != nil {
+				return survived, ctx.Err()
+			}
 			if err := protocol.WriteFrame(conn, protocol.Frame{Type: protocol.TypeProbeAck, Seq: f.Seq}); err != nil {
 				return survived, err
 			}
@@ -343,13 +349,13 @@ func maintain(ctx context.Context, conn net.Conn, cfg Config, stats *Stats) (sur
 // node with a reason, timeout (likely a silent NAT/middlebox drop), closed (peer
 // EOF/FIN) or error (the rest).
 func recordDropReason(err error, stats *Stats) {
-	var nc *nodeClosedError
-	switch {
-	case errors.Is(err, errBadAck):
+	bucket, reason := DropReason(err)
+	switch bucket {
+	case "bad_ack":
 		atomic.AddUint64(&stats.badAcks, 1)
-	case errors.As(err, &nc):
+	case "node_closed":
 		atomic.AddUint64(&stats.dropNodeClosed, 1)
-		switch nc.reason {
+		switch reason {
 		case protocol.ReasonIdleTimeout:
 			atomic.AddUint64(&stats.nodeClosedIdle, 1)
 		case protocol.ReasonSessionEnded:
@@ -357,12 +363,30 @@ func recordDropReason(err error, stats *Stats) {
 		default:
 			atomic.AddUint64(&stats.nodeClosedOther, 1)
 		}
-	case isTimeout(err):
+	case "timeout":
 		atomic.AddUint64(&stats.dropTimeouts, 1)
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+	case "closed":
 		atomic.AddUint64(&stats.dropClosed, 1)
 	default:
 		atomic.AddUint64(&stats.dropErrors, 1)
+	}
+}
+
+// DropReason classifies a lost admitted connection. Only node_closed carries
+// a reason from the node.
+func DropReason(err error) (string, protocol.Reason) {
+	var nc *nodeClosedError
+	switch {
+	case errors.Is(err, errBadAck):
+		return "bad_ack", 0
+	case errors.As(err, &nc):
+		return "node_closed", nc.reason
+	case isTimeout(err):
+		return "timeout", 0
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "closed", 0
+	default:
+		return "error", 0
 	}
 }
 

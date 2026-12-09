@@ -17,11 +17,12 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/stability"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
-var stabilityIDs = []string{idle.TCPID, idle.UDPID}
+var stabilityIDs = []string{idle.TCPID, idle.UDPID, stability.ID}
 
 // StabilityCheckNames lists the check IDs accepted by stability -only.
 func StabilityCheckNames() string { return strings.Join(stabilityIDs, ", ") }
@@ -32,10 +33,11 @@ type StabilityConfig struct {
 	duration, dialTimeout time.Duration
 
 	// Tests replace the resolver, route, control connection and measurement.
-	lookup nodeclient.Lookup
-	route  routeFunc
-	dial   nodeclient.DialFunc
-	run    func(context.Context, idle.Config, *nodeclient.Session, protocol.Invite, string) (result.Check, result.Check)
+	lookup  nodeclient.Lookup
+	route   routeFunc
+	dial    nodeclient.DialFunc
+	run     func(context.Context, idle.Config, *nodeclient.Session, protocol.Invite, string) (result.Check, result.Check)
+	monitor func(context.Context, stability.Config, *nodeclient.Session, protocol.Invite, string) result.Check
 }
 
 // RegisterFlags binds the stability command's settings to fs.
@@ -142,11 +144,15 @@ func (p StabilityPlan) Runs() int {
 
 // Notice describes the time and traffic budget before the checks start.
 func (p StabilityPlan) Notice() result.Message {
-	return result.Message{Key: "stability.notice", Params: map[string]any{"duration_ms": p.cfg.duration.Milliseconds()}}
+	key := "stability.notice"
+	if !slices.Contains(p.ids, stability.ID) {
+		key = "stability.notice.idle"
+	}
+	return result.Message{Key: key, Params: map[string]any{"duration_ms": p.cfg.duration.Milliseconds()}}
 }
 
 // Stability measures all reachable families concurrently and returns their checks
-// in family order, TCP before UDP.
+// in family order, with each timeline after the two idle checks.
 func Stability(ctx context.Context, p StabilityPlan, version string) ([]result.Check, error) {
 	rows := make([][]result.Check, len(p.groups))
 	errs := make([]error, len(p.groups))
@@ -168,29 +174,31 @@ func Stability(ctx context.Context, p StabilityPlan, version string) ([]result.C
 }
 
 func (p StabilityPlan) runFamily(ctx context.Context, g group, version string) ([]result.Check, error) {
-	var tcp, udp result.Check
+	checks := make([]result.Check, len(stabilityIDs))
 	var failure *nodeclient.Error
 	start := time.Now()
 	if g.runs() {
-		var err error
-		tcp, udp, err = p.measure(ctx, g, version, start)
+		err := p.measure(ctx, g, version, start, checks)
 		if err != nil && !errors.As(err, &failure) {
 			return nil, err
 		}
 	} else if g.err != nil {
 		failure = &nodeclient.Error{Kind: nodeclient.KindUnreachable, Err: g.err}
 	}
-	checks := []result.Check{tcp, udp}
 	for i, id := range stabilityIDs {
 		transport, _, _ := strings.Cut(id, "-")
+		method := idle.MethodVersion
+		if id == stability.ID {
+			transport, method = "tcp+udp", stability.MethodVersion
+		}
 		path := result.Path{Node: g.inv.Addrs[0], Family: g.family, Protocol: transport}
 		switch {
 		case !slices.Contains(p.ids, id):
-			checks[i] = skipped(id, idle.MethodVersion, path, "check.not_selected", nil)
+			checks[i] = skipped(id, method, path, "check.not_selected", nil)
 		case g.skip != "":
-			checks[i] = skipped(id, idle.MethodVersion, path, g.skip, map[string]any{"family": g.family})
+			checks[i] = skipped(id, method, path, g.skip, map[string]any{"family": g.family})
 		case failure != nil:
-			checks[i] = result.Check{ID: id, MethodVersion: idle.MethodVersion, Path: path,
+			checks[i] = result.Check{ID: id, MethodVersion: method, Path: path,
 				Params: map[string]any{}, Metrics: []result.Metric{}, ElapsedMs: time.Since(start).Milliseconds()}
 			nodeclient.Failed(&checks[i], failure)
 		}
@@ -201,7 +209,7 @@ func (p StabilityPlan) runFamily(ctx context.Context, g group, version string) (
 	return checks, nil
 }
 
-func (p StabilityPlan) measure(ctx context.Context, g group, version string, start time.Time) (tcp, udp result.Check, err error) {
+func (p StabilityPlan) measure(ctx context.Context, g group, version string, start time.Time, checks []result.Check) error {
 	cfg := p.cfg
 	dial := cfg.dial
 	if dial == nil {
@@ -212,22 +220,39 @@ func (p StabilityPlan) measure(ctx context.Context, g group, version string, sta
 		IdleTimeoutS: min(seconds+60, protocol.MaxIdleTimeoutS), StampRate: 10}
 	sess, err := nodeclient.Open(ctx, g.inv, dial, cfg.dialTimeout, version, protocol.SessionRequest{Check: protocol.CheckStability, Want: want})
 	if err != nil {
-		return tcp, udp, err
+		return err
 	}
 	grant := sess.Resp.Granted
 	// Zero means uncapped to Measure. A grant of 35 s or less fits no rung.
 	maxIdle := max(time.Nanosecond, time.Duration(grant.IdleTimeoutS)*time.Second-35*time.Second)
-	ic := idle.Config{Until: start.Add(cfg.duration), MaxIdle: maxIdle, DialTimeout: cfg.dialTimeout}
-	if len(p.ids) == 1 {
-		ic.Only = p.ids[0]
+	until := start.Add(cfg.duration)
+	tcp, udp := slices.Contains(p.ids, idle.TCPID), slices.Contains(p.ids, idle.UDPID)
+	var workers sync.WaitGroup
+	if tcp || udp {
+		ic := idle.Config{Until: until, MaxIdle: maxIdle, DialTimeout: cfg.dialTimeout}
+		if !tcp {
+			ic.Only = idle.UDPID
+		} else if !udp {
+			ic.Only = idle.TCPID
+		}
+		run := cfg.run
+		if run == nil {
+			run = idle.Measure
+		}
+		workers.Go(func() { checks[0], checks[1] = run(ctx, ic, sess, g.inv, g.family) })
 	}
-	run := cfg.run
-	if run == nil {
-		run = idle.Measure
+	if slices.Contains(p.ids, stability.ID) {
+		monitor := cfg.monitor
+		if monitor == nil {
+			monitor = stability.Monitor
+		}
+		sc := stability.Config{Until: until, DialTimeout: cfg.dialTimeout}
+		workers.Go(func() { checks[2] = monitor(ctx, sc, sess, g.inv, g.family) })
 	}
-	tcp, udp = run(ctx, ic, sess, g.inv, g.family)
+	workers.Wait()
 	end := sess.End()
-	for _, c := range []*result.Check{&tcp, &udp} {
+	for i := range checks {
+		c := &checks[i]
 		if c.ID == "" {
 			continue
 		}
@@ -237,5 +262,5 @@ func (p StabilityPlan) measure(ctx context.Context, g group, version string, sta
 		c.Node.LoadStart = nodeclient.Load(&sess.Resp.Node)
 		c.Node.LoadEnd = nodeclient.EndLoad(end)
 	}
-	return tcp, udp, nil
+	return nil
 }

@@ -88,3 +88,24 @@ func TestScheduleIsSortedAndInRange(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowCountsOnlyResolvedFirstReplies(t *testing.T) {
+	s := Stream{Probes: []Probe{
+		sentAt(0),
+		sentAt(100, back(110, 1), back(112, 1)),
+		sentAt(110, back(161, 2)), // just past the 50 ms wait
+		{Sent: at(115)},           // a failed send keeps its place in the running stream
+		sentAt(120, back(170, 3)),
+		sentAt(125),
+		sentAt(150, back(160, 4)),
+	}}
+	wait := 50 * time.Millisecond
+	sent, rtt := s.Window(at(100), at(150), at(200), wait)
+	if sent != 4 || len(rtt) != 2 || rtt[0] != 10*time.Millisecond || rtt[1] != wait {
+		t.Fatalf("complete window: %d, %v", sent, rtt)
+	}
+	sent, rtt = s.Window(at(100), at(150), at(160), wait)
+	if sent != 2 || len(rtt) != 1 || rtt[0] != 10*time.Millisecond {
+		t.Fatalf("interrupted window: %d, %v", sent, rtt)
+	}
+}

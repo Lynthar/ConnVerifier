@@ -14,6 +14,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/node"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/stability"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -22,7 +23,7 @@ import (
 func parsedStability(t *testing.T, v6 bool, args ...string) StabilityConfig {
 	t.Helper()
 	network := parsedPorts(t, v6)
-	cfg := StabilityConfig{lookup: network.lookup, route: network.route}
+	cfg := StabilityConfig{lookup: network.lookup, route: network.route, monitor: passingMonitor}
 	fs := flag.NewFlagSet("stability", flag.ContinueOnError)
 	cfg.RegisterFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -74,6 +75,12 @@ func passingIdle(_ context.Context, cfg idle.Config, sess *nodeclient.Session, i
 	return tcp, udp
 }
 
+func passingMonitor(_ context.Context, _ stability.Config, sess *nodeclient.Session, inv protocol.Invite, family string) result.Check {
+	return result.Check{ID: stability.ID, Status: result.Pass, MethodVersion: stability.MethodVersion,
+		Path: result.Path{Node: sess.Addr, Family: family, Protocol: "tcp+udp"},
+		Node: &result.NodeReport{Label: inv.Label, Version: sess.Resp.Node.Version}}
+}
+
 func TestStabilityValidate(t *testing.T) {
 	v4 := invite("192.0.2.10:7443")
 	for _, tt := range []struct {
@@ -100,10 +107,7 @@ func TestStabilityValidate(t *testing.T) {
 }
 
 func TestStabilityFamilies(t *testing.T) {
-	inv, dial := stabilityNode(t, node.DefaultInviteLimits)
-	refused := inv
-	refused.Token[0] ^= 1
-	v4, v6 := onFamily("ipv4", idle.TCPID, idle.UDPID), onFamily("ipv6", idle.TCPID, idle.UDPID)
+	v4 := onFamily("ipv4", idle.TCPID, idle.UDPID, stability.ID)
 	for _, tt := range []struct {
 		name   string
 		v6     bool
@@ -112,22 +116,39 @@ func TestStabilityFamilies(t *testing.T) {
 		reason string
 		steps  []wantStep
 	}{
-		{"both", true, []string{"-node", inv.Encode(), "-only=udp-idle,tcp-idle"}, []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:PASS", "tcp-idle/ipv6:PASS", "udp-idle/ipv6:PASS"}, "", []wantStep{v4, v6}},
-		{"no IPv6 route", false, []string{"-node", inv.Encode()}, []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:PASS", "tcp-idle/ipv6:SKIP", "udp-idle/ipv6:SKIP"}, "check.no_family", []wantStep{v4}},
-		{"one check on IPv6", true, []string{"-node", inv.Encode(), "-family=6", "-only=udp-idle"}, []string{"tcp-idle/ipv6:SKIP", "udp-idle/ipv6:PASS"}, "check.not_selected", []wantStep{onFamily("ipv6", idle.UDPID)}},
-		{"no route", false, []string{"-node", inv.Encode(), "-family=6"}, []string{"tcp-idle/ipv6:ERROR", "udp-idle/ipv6:ERROR"}, "session.error.node_unreachable", nil},
-		{"no address", true, []string{"-node", invite("node.example:7443")}, []string{"tcp-idle/:ERROR", "udp-idle/:ERROR"}, "session.error.node_unreachable", nil},
-		{"session refused", true, []string{"-node", refused.Encode(), "-family=4"}, []string{"tcp-idle/ipv4:ERROR", "udp-idle/ipv4:ERROR"}, "session.error.session_refused", []wantStep{v4}},
+		{"idle only", true, []string{"-family=4", "-only=udp-idle,tcp-idle"}, []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:PASS", "stability/ipv4:SKIP"}, "check.not_selected", []wantStep{onFamily("ipv4", idle.TCPID, idle.UDPID)}},
+		{"timeline only", true, []string{"-family=4", "-only=stability"}, []string{"tcp-idle/ipv4:SKIP", "udp-idle/ipv4:SKIP", "stability/ipv4:PASS"}, "check.not_selected", []wantStep{onFamily("ipv4", stability.ID)}},
+		{"timeline with TCP", true, []string{"-family=4", "-only=stability,tcp-idle"}, []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:SKIP", "stability/ipv4:PASS"}, "check.not_selected", []wantStep{onFamily("ipv4", idle.TCPID, stability.ID)}},
+		{"no IPv6 route", false, nil, []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:PASS", "stability/ipv4:PASS", "tcp-idle/ipv6:SKIP", "udp-idle/ipv6:SKIP", "stability/ipv6:SKIP"}, "check.no_family", []wantStep{v4}},
+		{"one check on IPv6", true, []string{"-family=6", "-only=udp-idle"}, []string{"tcp-idle/ipv6:SKIP", "udp-idle/ipv6:PASS", "stability/ipv6:SKIP"}, "check.not_selected", []wantStep{onFamily("ipv6", idle.UDPID)}},
+		{"no route", false, []string{"-family=6"}, []string{"tcp-idle/ipv6:ERROR", "udp-idle/ipv6:ERROR", "stability/ipv6:ERROR"}, "session.error.node_unreachable", nil},
+		{"no address", true, []string{"-node", invite("node.example:7443")}, []string{"tcp-idle/:ERROR", "udp-idle/:ERROR", "stability/:ERROR"}, "session.error.node_unreachable", nil},
+		{"session refused", true, []string{"-node", "refused", "-family=4"}, []string{"tcp-idle/ipv4:ERROR", "udp-idle/ipv4:ERROR", "stability/ipv4:ERROR"}, "session.error.session_refused", []wantStep{v4}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			inv, dial := stabilityNode(t, node.DefaultInviteLimits)
 			cfg := parsedStability(t, tt.v6, tt.args...)
+			switch cfg.node {
+			case "refused":
+				inv.Token[0] ^= 1
+				fallthrough
+			case "":
+				cfg.node = inv.Encode()
+			}
 			cfg.dial, cfg.run = dial, passingIdle
-			if len(tt.steps) > 0 && len(tt.steps[0].checks) == 1 {
+			if len(tt.steps) > 0 {
 				cfg.run = func(ctx context.Context, ic idle.Config, s *nodeclient.Session, inv protocol.Invite, family string) (result.Check, result.Check) {
-					if want := tt.steps[0].checks[0]; ic.Only != want {
-						t.Errorf("measurement selected %q, want %q", ic.Only, want)
+					ids := slices.DeleteFunc(slices.Clone(tt.steps[0].checks), func(id string) bool { return id == stability.ID })
+					if len(ids) == 0 || (len(ids) == 1 && ic.Only != ids[0]) {
+						t.Errorf("idle measurement selected %q for %v", ic.Only, ids)
 					}
 					return passingIdle(ctx, ic, s, inv, family)
+				}
+				cfg.monitor = func(ctx context.Context, sc stability.Config, s *nodeclient.Session, inv protocol.Invite, family string) result.Check {
+					if !slices.Contains(tt.steps[0].checks, stability.ID) {
+						t.Error("ran the unselected timeline")
+					}
+					return passingMonitor(ctx, sc, s, inv, family)
 				}
 			}
 			p, err := cfg.Plan(t.Context())
@@ -197,7 +218,7 @@ func TestStabilityFamiliesOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks, err := Stability(ctx, p, "test")
-	want := []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:PASS", "tcp-idle/ipv6:PASS", "udp-idle/ipv6:PASS"}
+	want := []string{"tcp-idle/ipv4:PASS", "udp-idle/ipv4:PASS", "stability/ipv4:PASS", "tcp-idle/ipv6:PASS", "udp-idle/ipv6:PASS", "stability/ipv6:PASS"}
 	if got := statuses(checks); err != nil || !slices.Equal(got, want) || ctx.Err() != nil {
 		t.Fatalf("IPv6 finished first: %v, %v, context %v", got, err, ctx.Err())
 	}
@@ -225,8 +246,21 @@ func TestStabilitySessionBudget(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var measured idle.Config
+			started := make(chan *nodeclient.Session, 1)
+			cfg.monitor = func(ctx context.Context, sc stability.Config, s *nodeclient.Session, inv protocol.Invite, family string) result.Check {
+				started <- s
+				return passingMonitor(ctx, sc, s, inv, family)
+			}
 			cfg.run = func(ctx context.Context, ic idle.Config, s *nodeclient.Session, inv protocol.Invite, family string) (result.Check, result.Check) {
 				measured = ic
+				select {
+				case other := <-started:
+					if other != s {
+						t.Error("the monitor used a different session")
+					}
+				case <-time.After(2 * time.Second):
+					t.Error("the monitor did not run alongside the idle checks")
+				}
 				if _, err := s.Idle(ctx); err != nil {
 					t.Errorf("session did not serve idle records: %v", err)
 				}
@@ -242,7 +276,7 @@ func TestStabilitySessionBudget(t *testing.T) {
 			}
 			start := time.Now()
 			checks, err := Stability(ctx, p, "test")
-			if err != nil || len(checks) != 2 {
+			if err != nil || len(checks) != 3 {
 				t.Fatalf("session: %v, %v", checks, err)
 			}
 			if measured.Until.Before(start.Add(tt.duration)) || measured.Until.After(time.Now().Add(tt.duration)) || measured.DialTimeout != 5*time.Second {

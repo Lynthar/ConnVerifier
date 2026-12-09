@@ -25,8 +25,10 @@ const (
 	dialLogWindow = 10 * time.Second
 	// sessionMargin is how long before the session's end the run stops, so the
 	// node's CLOSE at expiry never lands on a connection still being measured.
-	sessionMargin = 5 * time.Second
-	minIdleAsk    = 60 * time.Second
+	sessionMargin     = 5 * time.Second
+	minIdleAsk        = 60 * time.Second
+	defaultMinBackoff = 500 * time.Millisecond
+	defaultMaxBackoff = time.Minute
 )
 
 // fdReserve is the descriptors a run needs besides its connections: stdio, the
@@ -62,8 +64,8 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.DurationVar(&cfg.heartbeat, "heartbeat", 30*time.Second, "")
 	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "")
 	fs.DurationVar(&cfg.ioTimeout, "io-timeout", 5*time.Second, "")
-	fs.DurationVar(&cfg.minBackoff, "min-backoff", 500*time.Millisecond, "")
-	fs.DurationVar(&cfg.maxBackoff, "max-backoff", time.Minute, "")
+	fs.DurationVar(&cfg.minBackoff, "min-backoff", defaultMinBackoff, "")
+	fs.DurationVar(&cfg.maxBackoff, "max-backoff", defaultMaxBackoff, "")
 	fs.DurationVar(&cfg.duration, "duration", 0, "")
 	fs.BoolVar(&cfg.logDrops, "log-drops", false, "")
 }

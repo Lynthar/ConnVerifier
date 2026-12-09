@@ -28,6 +28,7 @@ const (
 type Route struct {
 	Family    string // "ipv4" or "ipv6"
 	Interface string // the interface's name, "" when no interface holds the source address
+	Source    netip.Addr
 	Kind      string
 }
 
@@ -53,7 +54,7 @@ func RouteTo(ctx context.Context, hostPort string) (Route, error) {
 	if local.IsLinkLocalUnicast() && !remote.IsLinkLocalUnicast() {
 		return Route{}, ErrNoRoute
 	}
-	r := Route{Family: "ipv6", Kind: KindUnknown}
+	r := Route{Family: "ipv6", Source: local, Kind: KindUnknown}
 	if local.Is4() {
 		r.Family = "ipv4"
 	}

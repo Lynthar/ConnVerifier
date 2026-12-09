@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -179,6 +180,12 @@ func checkBlock(c result.Check, cat *i18n.Catalog) Block {
 	for _, m := range c.Metrics {
 		b.field(cat, "  ", metricLabel(cat, c.ID, m.ID), metricText(cat, m))
 	}
+	if len(c.Events) > 0 {
+		b.line(Section, "", cat.Text("section.events", nil))
+		for _, e := range c.Events {
+			b.item(eventText(cat, e, false))
+		}
+	}
 
 	messages := func(section string, msgs []result.Message) {
 		if len(msgs) == 0 {
@@ -196,6 +203,38 @@ func checkBlock(c result.Check, cat *i18n.Catalog) Block {
 		messages("section.error", []result.Message{*c.Error})
 	}
 	return b
+}
+
+func eventText(cat *i18n.Catalog, e result.Event, live bool) string {
+	key := "stability.event." + e.Kind
+	params := messageParams(cat, e.Params)
+	timing := "event.point"
+	switch e.Kind {
+	case "address", "route":
+		if e.Params["from"] != nil && e.Params["to"] != nil {
+			key += ".details"
+		}
+	case "drop":
+		bucket, _ := e.Params["bucket"].(string)
+		key += "." + bucket
+		if reason, ok := e.Params["reason"].(string); ok {
+			params["reason"] = cat.Text("stability.reason."+reason, nil)
+		}
+	case "unreachable", "loss", "latency":
+		if e.Params["after_route"] == true {
+			key += ".route"
+		}
+		switch {
+		case live:
+			timing = "event.started"
+		case e.Open:
+			timing = "event.open"
+		default:
+			timing = "event.interval"
+		}
+	}
+	return cat.Text(timing, map[string]any{"at": e.At.UTC().Format(time.RFC3339),
+		"duration": formatMs(float64(e.DurationMs)), "what": cat.Text(key, params)})
 }
 
 // metricLabel names a metric. An ID scoped to a phase, such as "download.rpm", is

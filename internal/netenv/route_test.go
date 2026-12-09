@@ -17,8 +17,8 @@ func TestRouteToLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Family != "ipv4" || r.Interface == "" || r.Kind != KindOther {
-		t.Fatalf("RouteTo(loopback) = %+v; want ipv4 on a named interface of kind other", r)
+	if r.Family != "ipv4" || r.Interface == "" || r.Kind != KindOther || !r.Source.IsLoopback() {
+		t.Fatalf("RouteTo(loopback) = %+v; want an IPv4 loopback source on a named interface of kind other", r)
 	}
 }
 

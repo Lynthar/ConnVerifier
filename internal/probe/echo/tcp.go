@@ -14,7 +14,8 @@ import (
 )
 
 // DataFailure is why no data-plane connection was admitted; Kind is "dial",
-// "handshake" or "reject", and Reject holds the node's REJECT.
+// "handshake" or "reject". Reject holds the node's reply if one was read,
+// including a CLOSE before admission.
 type DataFailure struct {
 	Kind   string
 	Reject protocol.Frame
@@ -39,6 +40,8 @@ func OpenData(ctx context.Context, dial nodeclient.DialFunc, addr string, id [16
 		f, err = protocol.ReadFrame(conn)
 	}
 	switch {
+	case ctx.Err() != nil:
+		err = ctx.Err()
 	case err != nil:
 	case f.Type == protocol.TypeAccept:
 		conn.SetDeadline(time.Time{})
@@ -50,7 +53,7 @@ func OpenData(ctx context.Context, dial nodeclient.DialFunc, addr string, id [16
 		err = protocol.ErrMalformed
 	}
 	conn.Close()
-	return nil, &DataFailure{Kind: "handshake", Err: err}
+	return nil, &DataFailure{Kind: "handshake", Reject: f, Err: err}
 }
 
 // TCPRun is an echo stream's raw observations; Broke is set when the connection

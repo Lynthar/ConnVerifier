@@ -1,0 +1,238 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-test",
+    "go": "go1.x",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "TESTRUNID",
+  "started": "2026-01-02T03:04:05Z",
+  "ended": "2026-01-02T03:07:55Z",
+  "elapsed_ms": 230000,
+  "checks": [
+    {
+      "id": "stability",
+      "method_version": 1,
+      "status": "WARN",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "tcp+udp"
+      },
+      "params": {
+        "duration_ms": 230000,
+        "heartbeat_ms": 30000,
+        "rate_per_s": 5,
+        "reply_wait_ms": 2000,
+        "window_ms": 10000
+      },
+      "elapsed_ms": 230000,
+      "metrics": [
+        {
+          "id": "windows",
+          "unit": "count",
+          "value": 23
+        },
+        {
+          "id": "windows.invalid",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "invalid.ms",
+          "unit": "ms",
+          "value": 0
+        },
+        {
+          "id": "unreachable.count",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "unreachable.ms",
+          "unit": "ms",
+          "value": 30000
+        },
+        {
+          "id": "loss",
+          "unit": "%",
+          "value": 13.913,
+          "low": 12.0327,
+          "high": 16.0337,
+          "samples": 1150
+        },
+        {
+          "id": "rtt.p50",
+          "unit": "ms",
+          "value": 12,
+          "samples": 990
+        },
+        {
+          "id": "rtt.p95",
+          "unit": "ms",
+          "value": 80,
+          "samples": 990
+        },
+        {
+          "id": "rtt.p99",
+          "unit": "ms",
+          "value": 80,
+          "samples": 990
+        },
+        {
+          "id": "rtt.baseline",
+          "unit": "ms",
+          "value": 12,
+          "samples": 600
+        },
+        {
+          "id": "drops",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "drops.timeout",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "drops.closed",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "drops.error",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "drops.bad_ack",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "drops.node_closed",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "address.changes",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "route.changes",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "address.queries.failed",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "events",
+          "unit": "count",
+          "value": 6
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-01-02T03:06:05Z",
+          "kind": "loss",
+          "duration_ms": 20000,
+          "open": false,
+          "params": {
+            "peak_pct": 10
+          }
+        },
+        {
+          "at": "2026-01-02T03:06:10Z",
+          "kind": "address",
+          "duration_ms": 0,
+          "open": false,
+          "params": {
+            "from": "198.51.100.4",
+            "to": "198.51.100.9"
+          }
+        },
+        {
+          "at": "2026-01-02T03:06:44Z",
+          "kind": "route",
+          "duration_ms": 0,
+          "open": false,
+          "params": {
+            "from": "eth0 192.0.2.20",
+            "to": "eth1 192.0.2.21"
+          }
+        },
+        {
+          "at": "2026-01-02T03:06:45Z",
+          "kind": "unreachable",
+          "duration_ms": 30000,
+          "open": false,
+          "params": {
+            "after_route": true
+          }
+        },
+        {
+          "at": "2026-01-02T03:06:52Z",
+          "kind": "drop",
+          "duration_ms": 0,
+          "open": false,
+          "params": {
+            "bucket": "node_closed",
+            "reason": "replaced"
+          }
+        },
+        {
+          "at": "2026-01-02T03:07:35Z",
+          "kind": "latency",
+          "duration_ms": 20000,
+          "open": true,
+          "params": {
+            "baseline_ms": 12,
+            "peak_ms": 80
+          }
+        }
+      ],
+      "inferences": [
+        {
+          "key": "stability.inference.unreachable",
+          "params": {
+            "count": 1,
+            "longest_ms": 30000
+          }
+        },
+        {
+          "key": "stability.inference.drop",
+          "params": {
+            "count": 1,
+            "longest_ms": 0
+          }
+        },
+        {
+          "key": "stability.inference.loss",
+          "params": {
+            "count": 1,
+            "longest_ms": 20000
+          }
+        },
+        {
+          "key": "stability.inference.latency",
+          "params": {
+            "count": 1,
+            "longest_ms": 20000
+          }
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-test",
+        "observed_addr": "198.51.100.4:51234"
+      }
+    }
+  ]
+}

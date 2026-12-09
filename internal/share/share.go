@@ -25,7 +25,7 @@ const Removed = "<removed>"
 var (
 	safeText = map[string]bool{"phase": true, "direction": true, "why": true, "family": true, "codes": true,
 		"ports": true, "reason": true, "reasons": true, "cc": true, "method": true, "quic_go": true,
-		"tool": true, "tool_version": true}
+		"tool": true, "tool_version": true, "bucket": true}
 	freeText = map[string]bool{"error": true, "last_error": true, "message": true}
 )
 
@@ -52,6 +52,14 @@ func Redact(run result.Run) (result.Run, error) {
 	r.walk(reflect.ValueOf(&out).Elem(), r.learn)
 	sort.Slice(r.known, func(i, j int) bool { return len(r.known[i][0]) > len(r.known[j][0]) })
 	r.walk(reflect.ValueOf(&out).Elem(), r.redact)
+	for _, check := range out.Checks {
+		for _, e := range check.Events {
+			if e.Kind == "address" || e.Kind == "route" {
+				delete(e.Params, "from")
+				delete(e.Params, "to")
+			}
+		}
+	}
 	out.Shared = true
 	return out, nil
 }

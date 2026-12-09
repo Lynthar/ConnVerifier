@@ -41,6 +41,9 @@ func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 	b.WriteString("\n" + v.ChecksTitle + "\n")
 	for _, check := range v.Checks {
 		b.WriteString(check.Text + "\n")
+		for _, e := range check.Events {
+			b.WriteString("  " + e + "\n")
+		}
 	}
 	notes := v.Notes
 	if v.OpenFlags != "" {
@@ -296,7 +299,14 @@ func checkLine(cat *i18n.Catalog, index int, c result.Check, said map[string]boo
 		for _, m := range c.Metrics {
 			params[m.ID] = shortValue(cat, m)
 		}
-		detail = placeholder.ReplaceAllString(cat.Text("summary.headline."+c.ID, params), cat.Text("summary.na", nil))
+		headline := "summary.headline." + c.ID
+		switch _, lost := params["idle.lost"]; {
+		case c.ID == "stability" && len(c.Events) == 0:
+			headline = "summary.stability.quiet"
+		case (c.ID == "tcp-idle" || c.ID == "udp-idle") && !lost:
+			headline += ".at_least" // nothing lost: no upper bound to state
+		}
+		detail = placeholder.ReplaceAllString(cat.Text(headline, params), cat.Text("summary.na", nil))
 		if why := firstWhy(cat, c); why != "" {
 			detail = cat.Text("summary.check.why", map[string]any{"detail": detail, "why": why})
 		}
@@ -320,6 +330,9 @@ func checkLine(cat *i18n.Catalog, index int, c result.Check, said map[string]boo
 		}
 	}
 	line.Text = cat.Text(key, p)
+	for _, e := range c.Events {
+		line.Events = append(line.Events, eventText(cat, e, false))
+	}
 	return line
 }
 
@@ -391,6 +404,11 @@ func summaryNotes(cat *i18n.Catalog, r result.Run) []string {
 		}
 	}
 	for _, c := range r.Checks {
+		if c.ID == "stability" {
+			for _, m := range c.NotProven {
+				notes = append(notes, Message(cat, m))
+			}
+		}
 		if c.Status != result.Pass && c.Status != result.Warn {
 			continue // its line above already gives the reason
 		}

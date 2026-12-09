@@ -139,7 +139,7 @@ func TestNoCanarySurvives(t *testing.T) {
 // Every golden result, shared: no address or node name is left, the node reads the
 // same wherever it is named, and the copy still renders in full.
 func TestGoldenResultsShared(t *testing.T) {
-	for _, pkg := range []string{"capacity", "baseline", "load", "udpload", "gateway", "dns", "ports", "idle"} {
+	for _, pkg := range []string{"capacity", "baseline", "load", "udpload", "gateway", "dns", "ports", "idle", "stability"} {
 		data, err := os.ReadFile(filepath.Join("..", "probe", pkg, "testdata", "run.json"))
 		if err != nil {
 			t.Fatal(err)
@@ -237,4 +237,27 @@ func nodeOf(c result.Check) result.NodeReport {
 		return result.NodeReport{}
 	}
 	return *c.Node
+}
+
+func TestTimelineAddressesRemoved(t *testing.T) {
+	run := result.Run{Checks: []result.Check{{Events: []result.Event{
+		{Kind: "address", At: time.Unix(30, 0).UTC(), Params: map[string]any{"from": "198.51.100.7", "to": "198.51.100.9"}},
+		{Kind: "route", At: time.Unix(31, 0).UTC(), Params: map[string]any{"from": "eth0 192.0.2.5", "to": "eth1 192.0.2.9"}},
+		{Kind: "drop", At: time.Unix(32, 0).UTC(), Params: map[string]any{"bucket": "node_closed", "reason": "replaced"}},
+		{Kind: "loss", At: time.Unix(33, 0).UTC(), Open: true, DurationMs: 8000, Params: map[string]any{"peak_pct": 12.5}},
+	}}}}
+	shared, err := Redact(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	es := shared.Checks[0].Events
+	for i, e := range es {
+		if !e.At.Equal(run.Checks[0].Events[i].At) || e.Kind != run.Checks[0].Events[i].Kind {
+			t.Fatal(e)
+		}
+	}
+	if len(es[0].Params) != 0 || len(es[1].Params) != 0 || es[2].Params["bucket"] != "node_closed" || es[2].Params["reason"] != "replaced" ||
+		!es[3].Open || es[3].DurationMs != 8000 || es[3].Params["peak_pct"] != 12.5 || run.Checks[0].Events[0].Params["from"] == nil {
+		t.Fatalf("shared timeline %+v", es)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"sort"
 	"sync"
 	"time"
 
@@ -31,7 +32,7 @@ type Stream struct {
 func (s *Stream) add(i uint64, r Reply) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if i >= uint64(len(s.Probes)) || s.Probes[i].Sent.IsZero() {
+	if i >= uint64(len(s.Probes)) {
 		return
 	}
 	if len(s.Probes[i].Replies) == 0 {
@@ -47,11 +48,35 @@ func (s *Stream) RTTs(since time.Time) []time.Duration {
 	defer s.mu.Unlock()
 	var d []time.Duration
 	for _, p := range s.Probes {
-		if !p.Sent.IsZero() && !p.Sent.Before(since) && len(p.Replies) > 0 {
+		if !p.Planned.IsZero() && !p.Sent.Before(since) && len(p.Replies) > 0 {
 			d = append(d, p.Replies[0].At.Sub(p.Sent))
 		}
 	}
 	return d
+}
+
+// Window returns the resolved send count and on-time first-reply RTTs for
+// sends in [start, end), as observed through observed. It can be read live.
+func (s *Stream) Window(start, end, observed time.Time, wait time.Duration) (sent uint64, rtts []time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := sort.Search(len(s.Probes), func(i int) bool { return !s.Probes[i].Sent.Before(start) })
+	for _, p := range s.Probes[first:] {
+		if !p.Sent.Before(end) {
+			break
+		}
+		if p.Planned.IsZero() {
+			continue
+		}
+		deadline := p.Sent.Add(wait)
+		if len(p.Replies) > 0 && !p.Replies[0].At.After(deadline) && !p.Replies[0].At.After(observed) {
+			rtts = append(rtts, p.Replies[0].At.Sub(p.Sent))
+		} else if deadline.After(observed) {
+			continue
+		}
+		sent++
+	}
+	return sent, rtts
 }
 
 // run sends one probe per offset until stop is closed, waits tmax after the last,
@@ -60,7 +85,7 @@ func (s *Stream) RTTs(since time.Time) []time.Duration {
 // drops probes that never left and returns when it stopped.
 func (s *Stream) run(ctx context.Context, conn net.Conn, offsets []time.Duration, stop <-chan struct{}, tmax time.Duration, send func(i int, now time.Time) error, read func()) time.Time {
 	s.mu.Lock()
-	s.Probes = make([]Probe, len(offsets))
+	s.Probes = make([]Probe, 0, len(offsets))
 	s.mu.Unlock()
 	readerDone := make(chan struct{})
 	go func() { defer close(readerDone); read() }()
@@ -70,6 +95,7 @@ func (s *Stream) run(ctx context.Context, conn net.Conn, offsets []time.Duration
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	<-timer.C
+	skipped := false
 sending:
 	for i, off := range offsets {
 		planned := start.Add(off)
@@ -83,17 +109,18 @@ sending:
 		}
 		now := clock.Now()
 		s.mu.Lock()
-		s.Probes[i].Planned, s.Probes[i].Sent = planned, now
+		s.Probes = append(s.Probes, Probe{Sent: now})
 		s.mu.Unlock()
 		if err := send(i, now); err != nil {
-			s.mu.Lock()
-			s.Probes[i].Sent = time.Time{} // never left: not counted at all
-			s.mu.Unlock()
+			skipped = true
 			if !errors.Is(err, errSkip) {
 				break
 			}
 			continue
 		}
+		s.mu.Lock()
+		s.Probes[i].Planned = planned // publish the send to live windows only once it succeeded
+		s.mu.Unlock()
 		last = now
 	}
 	timer.Reset(time.Until(last.Add(tmax)))
@@ -111,13 +138,16 @@ sending:
 	conn.SetReadDeadline(end)
 	<-readerDone
 
+	if !skipped {
+		return end
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var kept []Probe
 	keep := make([]int, len(s.Probes))
 	for i, p := range s.Probes {
 		keep[i] = -1
-		if !p.Sent.IsZero() {
+		if !p.Planned.IsZero() {
 			keep[i] = len(kept)
 			kept = append(kept, p)
 		}

@@ -47,7 +47,6 @@ func TestStatusRules(t *testing.T) {
 		states             []outcome
 		unsupported        string
 		record             *protocol.IdleResponse
-		sleep              bool
 		status             result.Status
 		warning, infer     string
 		longest, firstLost float64
@@ -76,7 +75,7 @@ func TestStatusRules(t *testing.T) {
 		{name: "node saw the reset", id: TCPID, states: []outcome{survived, silent},
 			record: &protocol.IdleResponse{TCP: []protocol.TCPIdle{{Seq: 2, ProbeSentMs: 1, Outcome: protocol.IdleReset}}},
 			status: result.Pass, longest: 15, firstLost: 30, losses: 1, infer: "tcp_idle.inference.reset"},
-		{name: "sleep overlapped the apparent loss", id: TCPID, states: []outcome{survived, silent}, sleep: true,
+		{name: "sleep overlapped the apparent loss", id: TCPID, states: []outcome{survived, hostSlept},
 			status: result.Pass, longest: 15, invalid: 1, reason: hostSlept},
 	}
 	for _, tt := range tests {
@@ -87,15 +86,6 @@ func TestStatusRules(t *testing.T) {
 					reconcile(rs, nil, *tt.record)
 				} else {
 					reconcile(nil, rs, *tt.record)
-				}
-			}
-			if tt.sleep {
-				start := time.Now()
-				watch := sleepWatch{last: start.Add(20 * time.Second), wall: start.Round(0).Add(14 * time.Second)}
-				watch.sample(start.Add(21 * time.Second))
-				for i := range rs {
-					rs[i].start, rs[i].end = start, start.Add(rs[i].idle)
-					watch.exclude(&rs[i])
 				}
 			}
 			c := result.Check{ID: tt.id}
@@ -165,28 +155,5 @@ func TestRefinedIntervalPrecision(t *testing.T) {
 	wantMetric(t, c, "rung.19", 0)
 	if findMetric(c, "rung.21").ID != "" {
 		t.Fatal("invalid interval has a value")
-	}
-}
-
-func TestSleepWindow(t *testing.T) {
-	start := time.Now()
-	for _, tc := range []struct {
-		extra   time.Duration
-		overlap outcome
-	}{{5 * time.Second, survived}, {5*time.Second + time.Nanosecond, hostSlept}} {
-		watch := sleepWatch{last: start, wall: start.Round(0).Add(-tc.extra)}
-		wake := start.Add(time.Second)
-		watch.sample(wake)
-		for _, tt := range []struct {
-			start, end time.Time
-			want       outcome
-		}{{start.Add(-time.Second), start, survived}, {start.Add(-time.Second), wake, tc.overlap},
-			{start, wake.Add(time.Second), tc.overlap}, {wake, wake.Add(time.Second), survived}} {
-			r := rung{start: tt.start, end: tt.end, outcome: survived}
-			watch.exclude(&r)
-			if r.outcome != tt.want {
-				t.Errorf("wall advanced an extra %s: got %s, want %s", tc.extra, r.outcome, tt.want)
-			}
-		}
 	}
 }

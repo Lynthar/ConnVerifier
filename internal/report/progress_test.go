@@ -196,3 +196,70 @@ func TestDisplayWidth(t *testing.T) {
 		t.Errorf("display width %d, want 14", got)
 	}
 }
+
+func TestStabilityProgress(t *testing.T) {
+	p50, loss := 8.5, 2.0
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, tc := range []struct{ lang, elapsed, echo, count, event string }{
+		{"en", "12 s / 2 min 0 s", "round trip 8.5 ms · loss 2%", "events 1", "The public address changed."},
+		{"zh-CN", "已跑 12 秒 / 共 2 分 0 秒", "时延 8.5 ms · 丢包 2%", "事件 1", "公网地址变了。"},
+	} {
+		cat, _ := i18n.Load(tc.lang)
+		tick := progress.Event{Kind: progress.Tick, Check: "stability", Family: "ipv4", Elapsed: 12 * time.Second, Duration: 2 * time.Minute,
+			P50Ms: &p50, LossPct: &loss, EventCount: 1}
+		event := progress.Event{Kind: progress.TimelineEvent, Check: "stability", Family: "ipv4", Timeline: result.Event{At: at, Kind: "address"}}
+		for _, live := range []bool{false, true} {
+			var out bytes.Buffer
+			p := NewProgress(&out, cat, live)
+			p.Send(tick)
+			p.Send(event)
+			p.Close()
+			got := out.String()
+			if strings.Count(got, tc.event) != 1 || !strings.Contains(got, at.Format(time.RFC3339)) || !strings.Contains(got, "IPv4") ||
+				strings.Contains(got, tc.elapsed) != live || strings.Contains(got, tc.echo) != live || strings.Contains(got, tc.count) != live {
+				t.Errorf("%s live %v: %q", tc.lang, live, got)
+			}
+		}
+		tick.P50Ms, tick.LossPct = nil, nil
+		if got := ProgressText(cat, tick); strings.Contains(got, "%") || strings.Contains(got, " ms") || !strings.Contains(got, tc.count) {
+			t.Error(got)
+		}
+		run := result.Run{Checks: []result.Check{{ID: "stability", Status: result.Pass}}}
+		var summary bytes.Buffer
+		if err := Summary(&summary, run, cat); err != nil || !strings.Contains(summary.String(), cat.Text("summary.stability.quiet", nil)) {
+			t.Errorf("quiet summary %q, %v", summary.String(), err)
+		}
+		run.Checks[0].Events = []result.Event{event.Timeline}
+		summary.Reset()
+		if err := Summary(&summary, run, cat); err != nil || strings.Count(summary.String(), tc.event) != 1 {
+			t.Errorf("event summary %q, %v", summary.String(), err)
+		}
+	}
+}
+
+func TestFullProgressQueueDropsTicksAndKeepsEvents(t *testing.T) {
+	cat, _ := i18n.Load("en")
+	r, w := io.Pipe()
+	p := NewProgress(w, cat, true)
+	ticksDone := make(chan struct{})
+	go func() {
+		for range 1000 {
+			p.Send(progress.Event{Kind: progress.Tick, Check: "stability", EventCount: 7})
+		}
+		close(ticksDone)
+		p.Send(progress.Event{Kind: progress.TimelineEvent, Check: "stability", Timeline: result.Event{Kind: "route", At: time.Unix(0, 0)}})
+		p.Close()
+		w.Close()
+	}()
+	select {
+	case <-ticksDone:
+	case <-time.After(2 * time.Second):
+		r.Close()
+		t.Fatal("ticks blocked on the full queue")
+	}
+	got, err := io.ReadAll(r)
+	r.Close()
+	if n := bytes.Count(got, []byte("events 7")); err != nil || n == 0 || n >= 1000 || bytes.Count(got, []byte("The outbound route changed.")) != 1 {
+		t.Fatalf("rendered %d ticks, timeline event missing or repeated, read error %v", n, err)
+	}
+}

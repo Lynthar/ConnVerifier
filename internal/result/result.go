@@ -150,11 +150,22 @@ type Check struct {
 	Params        map[string]any `json:"params" share:"params"`
 	ElapsedMs     int64          `json:"elapsed_ms" share:"keep"`
 	Metrics       []Metric       `json:"metrics"`
+	Events        []Event        `json:"events,omitempty"`
 	Inferences    []Message      `json:"inferences,omitempty"`
 	NotProven     []Message      `json:"not_proven,omitempty"`
 	Warnings      []Message      `json:"warnings,omitempty"`
 	Error         *Message       `json:"error,omitempty"`
 	Node          *NodeReport    `json:"node,omitempty"`
+}
+
+// Event is a point or interval on a check's timeline. An open interval lasted
+// through the end of observation. At is its UTC start.
+type Event struct {
+	At         time.Time      `json:"at" share:"keep"`
+	Kind       string         `json:"kind" share:"keep"`
+	DurationMs int64          `json:"duration_ms" share:"keep"`
+	Open       bool           `json:"open" share:"keep"`
+	Params     map[string]any `json:"params,omitempty" share:"params"`
 }
 
 // NodeReport holds what the node said about itself, kept apart from the client's
