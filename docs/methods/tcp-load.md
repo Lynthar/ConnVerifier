@@ -198,7 +198,7 @@ check sends mostly acknowledgements, and other traffic is soon a large share of
 them. The limit is about what goodput varies between runs. The check's own traffic
 is counted high (section 4), so other traffic reads low and the limit is in effect
 higher: in verification (H5) other traffic at 15.5% of the check's own read up to
-1.4 points low in a phase loading one direction, and up to 4.2 points low in the
+2.6 points low in a phase loading one direction, and up to 7.3 points low in the
 download of both at once, where all the node sent again in the phase falls within
 the goodput's intervals. A path losing more reads lower still. Windows counts a
 large send before the adapter splits it and what it receives after merging, so
@@ -276,9 +276,9 @@ probes. Run with the default parameters and a 10 s idle stage.
 | H2 | As L2 | In each of 3 runs: other traffic judged in every direction of every phase and reported in none; neither baseline notes it | 3/3: 0.0% everywhere |
 | H3 | As L2 with 1% loss each way | As H2 | 3/3: 0.0% everywhere |
 | H4 | As L3 | As H2 | 3/3: 0.0% everywhere |
-| H5 | As L2, the upload shaped where it reaches the node (an `ifb` device), so this host's own queue drops nothing; UDP at 13 Mbit/s each way served ahead of the load, none of it lost, counted by `nftables` where it crossed | Recorded, not judged: the share read against the true share | 3/3, read (true): download 14.1–14.2% (15.4–15.5%), upload 15.2% (15.3%); both at once, download 11.3–11.5% (15.4–15.5%), upload 13.9–14.3% (14.8–15.2%) |
+| H5 | As L2, the upload shaped where it reaches the node (an `ifb` device), so this host's own queue drops nothing; UDP at 13 Mbit/s each way served ahead of the load, none of it lost, counted by `nftables` where it crossed | Recorded, not judged: the share read against the true share | 3/3, read (true): download 12.9–14.4% (15.5%), upload 15.2–15.3% (15.3–15.4%); both at once, download 8.0–10.7% (15.3–15.5%), upload 14.1–14.4% (15.0–15.2%) |
 
-Last run: 2026-11-18, H5 2026-11-24, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
+Last run: 2026-11-18, H5 2026-12-09, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 In-memory tests check the same plumbing: goodput behind a shared 32 Mbit/s token
 bucket settles within 3% of it.
 

@@ -96,9 +96,10 @@ func newVethLab(t *testing.T) *lab {
 	for _, x := range []struct{ ns, ifc, ip string }{{nodeNS, nodeIf, nodeIP}, {clientNS, clientIf, clientIP}} {
 		sh(t, "ip", "-n", x.ns, "addr", "add", x.ip+"/24", "dev", x.ifc)
 		sh(t, "ip", "-n", x.ns, "link", "set", x.ifc, "up")
-		// Segmentation offload hands the qdisc 64 KB super-packets; shaping and
-		// the payload ceiling below assume packets of one MTU.
-		sh(t, "ip", "netns", "exec", x.ns, "ethtool", "-K", x.ifc, "tso", "off", "gso", "off")
+		// Segmentation offload hands the qdisc 64 KB super-packets, QUIC's included,
+		// and the counters one header per batch; shaping, the payload ceiling below
+		// and the other-traffic share assume packets of one MTU.
+		sh(t, "ip", "netns", "exec", x.ns, "ethtool", "-K", x.ifc, "tso", "off", "gso", "off", "tx-udp-segmentation", "off")
 	}
 	return &lab{t: t, client: clientNS}
 }
