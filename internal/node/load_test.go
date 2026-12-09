@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,39 @@ func TestLoadGrantsOneSessionAtATime(t *testing.T) {
 	third, _ := st.create("inv", DefaultInviteLimits, loadWant(1<<20, 4), clientIP, "", now)
 	if third.load == nil {
 		t.Fatalf("after the first ended: %+v, want a grant", third.loadAns)
+	}
+}
+
+// What an invite was granted today outlives the node: after a restart only what
+// is left of the day is granted, what a session returned counts as returned, and
+// the next UTC day starts afresh.
+func TestDailyLoadSurvivesRestart(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), usageFile)
+	lim := DefaultInviteLimits
+	lim.MaxLoadBytesPerDay = 3 << 30
+	grant := func(at time.Time) (*store, *session) {
+		t.Helper()
+		st := newStore(100, 8, 1, at)
+		if err := st.keepUsage(path, at); err != nil {
+			t.Fatal(err)
+		}
+		sess, _ := st.create("inv", lim, loadWant(2<<30, 4), clientIP, "", at)
+		return st, sess
+	}
+	if _, sess := grant(now); sess.loadAns.Bytes != 2<<30 {
+		t.Fatalf("first grant %+v, want 2 GiB", sess.loadAns)
+	}
+	st, sess := grant(now)
+	if sess.loadAns.Bytes != 1<<30 {
+		t.Fatalf("after a restart %+v, want the 1 GiB left of the day", sess.loadAns)
+	}
+	st.end(func(s *session) bool { return s == sess }) // moved nothing: all returned
+	if _, sess := grant(now); sess.loadAns.Bytes != 1<<30 {
+		t.Fatalf("after a returned grant and a restart %+v, want 1 GiB", sess.loadAns)
+	}
+	if _, sess := grant(now.Add(24 * time.Hour)); sess.loadAns.Bytes != 2<<30 {
+		t.Fatalf("next day %+v, want 2 GiB", sess.loadAns)
 	}
 }
 

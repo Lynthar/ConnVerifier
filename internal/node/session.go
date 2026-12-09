@@ -2,6 +2,7 @@ package node
 
 import (
 	"crypto/rand"
+	"log"
 	"net"
 	"net/netip"
 	"sync"
@@ -69,7 +70,8 @@ type store struct {
 	bySSID          map[uint16]*session
 	byKeyID         map[uint8]*session // sessions granted UDP speed tests
 	perInvite       map[string]int
-	daily           map[string]*dayUse // load granted per invite today; lost on restart
+	daily           map[string]*dayUse // load granted per invite today
+	usage           string             // the file daily is kept in; "" keeps it in memory only
 	liveConns       int
 	maxConns        int
 	maxSessions     int
@@ -165,6 +167,47 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 	return sess, ""
 }
 
+// keepUsage takes up what the file at path says was granted today and keeps
+// every later grant and return there.
+func (s *store) keepUsage(path string, now time.Time) error {
+	day := now.UTC().Truncate(24 * time.Hour)
+	used, err := loadUsage(path, day)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for inv, n := range used {
+		s.daily[inv] = &dayUse{day: day, used: n}
+	}
+	s.usage = path
+	return nil
+}
+
+// saveUsage writes the latest day's grants to the usage file, if there is one. A
+// failure is logged: the count in memory still holds until the node restarts.
+// Callers hold s.mu.
+func (s *store) saveUsage() {
+	if s.usage == "" {
+		return
+	}
+	var day time.Time
+	for _, d := range s.daily {
+		if d.day.After(day) {
+			day = d.day
+		}
+	}
+	used := make(map[string]int64)
+	for inv, d := range s.daily {
+		if d.day.Equal(day) && d.used > 0 {
+			used[inv] = d.used
+		}
+	}
+	if err := saveUsage(s.usage, day, used); err != nil {
+		log.Printf("save load usage: %v", err)
+	}
+}
+
 // grantLoad charges the grant to the invite's day at once, so sessions in
 // parallel cannot overrun it; end returns what was not used. Callers hold s.mu.
 func (s *store) grantLoad(sess *session, lim InviteLimits, want protocol.Limits, ip netip.Addr, quic bool, now time.Time) {
@@ -187,6 +230,7 @@ func (s *store) grantLoad(sess *session, lim InviteLimits, want protocol.Limits,
 		s.loadSessions++
 		sess.load = newLoadState(ip, quic, bytes, conns, day, now)
 		sess.loadAns = &protocol.LoadGrant{Bytes: bytes, Connections: conns}
+		s.saveUsage()
 	}
 }
 
@@ -277,6 +321,7 @@ func (s *store) end(pick func(*session) bool) []*dataConn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var conns []*dataConn
+	returned := false
 	for id, sess := range s.sessions {
 		if !pick(sess) {
 			continue
@@ -296,6 +341,7 @@ func (s *store) end(pick func(*session) bool) []*dataConn {
 			s.loadSessions--
 			if d := s.daily[sess.invite]; d != nil && d.day.Equal(sess.load.day) {
 				d.used -= sess.load.unused()
+				returned = true
 			}
 		}
 		s.perInvite[sess.invite]--
@@ -303,6 +349,9 @@ func (s *store) end(pick func(*session) bool) []*dataConn {
 			delete(s.perInvite, sess.invite)
 		}
 		delete(s.sessions, id)
+	}
+	if returned {
+		s.saveUsage()
 	}
 	return conns
 }

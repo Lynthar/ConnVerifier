@@ -346,7 +346,7 @@ probe socket; only new flows addressed to the host match.
 | STAMP packets per second per session | 100 | `invite create -max-stamp-rate` |
 | Sessions with load at once on the node | 1 (0: no load offered) | `serve -max-load-sessions` |
 | Load traffic per session | 10 000 MB (0: no load) | `invite create -max-load-mb` |
-| Load traffic per invite per UTC day, counted in memory and reset when the node restarts | 100 000 MB | `invite create -max-load-mb-per-day` |
+| Load traffic per invite per UTC day, kept across restarts of the node | 100 000 MB | `invite create -max-load-mb-per-day` |
 | Load connections per session, TCP or QUIC | 48 | `invite create -max-load-connections` |
 | Port probes per second per session, TCP and UDP together | 500 (0: no port checks) | `invite create -max-port-rate` |
 | Port probe socket, TCP and UDP | off | `serve -listen-ports`; `serve -ports-exclude` (`22`) names the host's other services |

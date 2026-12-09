@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync"
@@ -308,6 +309,10 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 		}
 	}
 	s := newServer(cfg, version, cert, sk.STAMP != nil)
+	if err := s.store.keepUsage(filepath.Join(cfg.stateDir, usageFile), time.Now()); err != nil {
+		sk.close()
+		return err
+	}
 	s.quicPort = quicPort
 	if sk.Speed != nil {
 		speedAt, s.speedPort = sk.Speed.LocalAddr().String(), cfg.speedPort

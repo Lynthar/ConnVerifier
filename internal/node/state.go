@@ -26,6 +26,9 @@ const (
 	keyFile     = "key.pem"
 	certFile    = "cert.pem"
 	invitesFile = "invites.json"
+	// usageFile holds the load granted per invite on the current UTC day, so a
+	// restart does not grant the day's allowance again.
+	usageFile = "usage.json"
 )
 
 // DefaultStateDir is where a node keeps its key and invites unless told otherwise.
@@ -167,6 +170,42 @@ func loadInvites(dir string) ([]InviteRecord, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return doc.Invites, nil
+}
+
+type usageDoc struct {
+	Day  time.Time        `json:"day"`  // a UTC midnight
+	Used map[string]int64 `json:"used"` // load bytes granted, by invite token hash
+}
+
+// loadUsage reads what each invite was granted on day; a missing file, or one
+// from another day, is nothing granted.
+func loadUsage(path string, day time.Time) (map[string]int64, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := privfile.Check(path); err != nil {
+		return nil, err
+	}
+	var doc usageDoc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if !doc.Day.Equal(day) {
+		return nil, nil
+	}
+	return doc.Used, nil
+}
+
+func saveUsage(path string, day time.Time, used map[string]int64) error {
+	data, err := json.Marshal(usageDoc{Day: day, Used: used})
+	if err != nil {
+		return err
+	}
+	return privfile.Write(path, append(data, '\n'))
 }
 
 // inviteList is the invite list as last read and the file it was read from.
