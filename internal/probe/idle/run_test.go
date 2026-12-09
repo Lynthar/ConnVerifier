@@ -220,6 +220,50 @@ func TestRefinementNeedsTimeForTheUpperRung(t *testing.T) {
 	})
 }
 
+func TestMaxIdleLimitsBothRounds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := startNode(t, 10)
+		n.cfg.ladder = []time.Duration{time.Second, 8 * time.Second, 15 * time.Second}
+		n.cfg.MaxIdle = 8 * time.Second
+		n.dropIdle(5*time.Second, 5*time.Second)
+		tcp, udp := n.measure(t.Context())
+		for _, c := range []result.Check{tcp, udp} {
+			wantMetric(t, c, "rungs", 8) // two first-round rungs and six subdivisions
+			if c.Params["max_idle_ms"] != n.cfg.MaxIdle.Milliseconds() {
+				t.Errorf("%s longest rung: %v", c.ID, c.Params["max_idle_ms"])
+			}
+		}
+	})
+}
+
+func TestRungsInclude25Minutes(t *testing.T) {
+	if !slices.Contains(Rungs[:], 25*time.Minute) {
+		t.Fatal("missing 25-minute rung")
+	}
+}
+
+func TestOnlyOpensSelectedRungs(t *testing.T) {
+	for _, id := range []string{TCPID, UDPID} {
+		t.Run(id, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n := startNode(t, 10)
+				n.cfg.Only = id
+				tcp, udp := n.measure(t.Context())
+				r := n.record(t)
+				selected, other := tcp, udp
+				probed, skipped := len(r.TCP), len(r.UDP)
+				if id == UDPID {
+					selected, other = udp, tcp
+					probed, skipped = len(r.UDP), len(r.TCP)
+				}
+				if selected.Status != result.Pass || other.ID != "" || probed != 2 || skipped != 0 {
+					t.Fatalf("%s: checks %s/%s, node saw %d selected and %d unselected rungs", id, tcp.Status, udp.Status, probed, skipped)
+				}
+			})
+		})
+	}
+}
+
 func TestNodeCloseIsInvalid(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n := startNode(t, 10)

@@ -167,6 +167,27 @@ func main() {
 			log.Fatal(i18n.Text(out.cat, err))
 		}
 		out.deliver(ctx, stop, started, plan.Families(), checks...)
+	case "stability":
+		var cfg runner.StabilityConfig
+		var out output
+		parse(cmd, args, func(fs *flag.FlagSet) {
+			cfg.RegisterFlags(fs)
+			out.register(fs)
+			out.registerSave(fs)
+		})
+		invalidIf(nil, out.resolve())
+		invalidIf(out.cat, cfg.Validate())
+		plan, err := cfg.Plan(ctx)
+		invalidIf(out.cat, err)
+		fmt.Fprintln(os.Stderr, report.Message(out.cat, plan.Notice()))
+		ctx, pw := out.startProgress(ctx)
+		started := time.Now()
+		checks, err := runner.Stability(ctx, plan, buildVersion())
+		pw.Close()
+		if err != nil {
+			log.Fatal(i18n.Text(out.cat, err))
+		}
+		out.deliver(ctx, stop, started, plan.Families(), checks...)
 	case "report":
 		var out output
 		var list bool

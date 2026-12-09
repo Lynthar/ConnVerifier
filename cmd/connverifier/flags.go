@@ -36,7 +36,7 @@ func detectedCatalog() *i18n.Catalog {
 func localizeFlags(fs *flag.FlagSet, name string, cat *i18n.Catalog) {
 	cmd, _, _ := strings.Cut(name, " ")
 	params := map[string]any{
-		"checks": runner.CheckNames(), "port_checks": runner.PortCheckNames(),
+		"checks": runner.CheckNames(), "port_checks": runner.PortCheckNames(), "stability_checks": runner.StabilityCheckNames(),
 		"node_env": nodeclient.InviteEnv, "token_env": webload.CloudflareTokenEnv,
 		"langs": strings.Join(i18n.Supported, ", "), "default_lang": i18n.Default,
 	}

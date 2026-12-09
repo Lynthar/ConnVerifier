@@ -44,7 +44,7 @@ func TestFlagHelp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"check", "capacity", "ports", "report", "share", "forget", "serve", "invite create", "invite list", "invite revoke", "version"} {
+		for _, name := range []string{"check", "capacity", "ports", "stability", "report", "share", "forget", "serve", "invite create", "invite list", "invite revoke", "version"} {
 			t.Run(lang+"/"+name, func(t *testing.T) {
 				args := strings.Fields(name)
 				if name == "check" {
@@ -80,7 +80,8 @@ func TestFlagHelp(t *testing.T) {
 func TestRegisteredFlagsHaveEmptyUsage(t *testing.T) {
 	for name, register := range map[string]func(*flag.FlagSet){
 		"check": (&runner.Config{}).RegisterFlags, "capacity": (&capacity.Config{}).RegisterFlags,
-		"ports": (&runner.PortsConfig{}).RegisterFlags, "serve": (&node.Config{}).RegisterFlags,
+		"ports": (&runner.PortsConfig{}).RegisterFlags, "stability": (&runner.StabilityConfig{}).RegisterFlags,
+		"serve": (&node.Config{}).RegisterFlags,
 	} {
 		fs := flag.NewFlagSet(name, flag.ContinueOnError)
 		register(fs)
@@ -126,6 +127,7 @@ func TestCLIUsageAndErrors(t *testing.T) {
 		args                     []string
 	}{
 		{"zh-CN", "config.load.interval", "en", []string{"check", "-lang=en", "-load-interval=1ms"}},
+		{"en", "config.stability.duration", "zh-CN", []string{"stability", "-lang=zh-CN", "-duration=1m"}},
 		{"zh-CN", "config.extern.iperf_host", "en", []string{"check", "-iperf3=--help"}}, // the flag package reports a value it cannot set, in English
 		{"en", "config.cmd.label", "zh-CN", []string{"invite", "create", "-lang=zh-CN"}},
 	} {

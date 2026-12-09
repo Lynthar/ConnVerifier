@@ -25,13 +25,18 @@ var Rungs = [...]time.Duration{
 	15 * time.Second, 30 * time.Second, 45 * time.Second, time.Minute,
 	90 * time.Second, 2 * time.Minute, 3 * time.Minute, 4 * time.Minute,
 	5 * time.Minute, 7 * time.Minute, 10 * time.Minute, 15 * time.Minute,
-	20 * time.Minute, 30 * time.Minute, 45 * time.Minute, time.Hour,
+	20 * time.Minute, 25 * time.Minute, 30 * time.Minute, 45 * time.Minute, time.Hour,
 }
 
 // Config is one family's idle measurement.
 type Config struct {
 	Until       time.Time // no rung may still be waiting then
 	DialTimeout time.Duration
+	Only        string // TCPID, UDPID, or empty for both
+	// MaxIdle caps both rounds according to the node's idle grant. Zero adds no cap.
+	// The node closes a TCP connection if its rung plus 30 s exceeds the grant
+	// and drops a UDP request if its rung plus 10 s exceeds the grant.
+	MaxIdle time.Duration
 
 	// Tests replace the intervals, reply waits and sockets.
 	ladder  []time.Duration
@@ -77,12 +82,10 @@ type series struct {
 	refined bool
 }
 
-// Measure runs both measurements on sess, a stability session on one family,
-// and returns the two checks.
+// Measure runs the selected idle measurements on one family's stability session.
+// An unselected protocol returns a zero Check.
 func Measure(ctx context.Context, cfg Config, sess *nodeclient.Session, inv protocol.Invite, family string) (tcp, udp result.Check) {
 	start := time.Now()
-	tcp = newCheck(TCPID, "tcp", family, sess, inv.Label)
-	udp = newCheck(UDPID, "udp", family, sess, inv.Label)
 	if cfg.ladder == nil {
 		cfg.ladder = Rungs[:]
 	}
@@ -94,21 +97,26 @@ func Measure(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 	}
 	cfg.tcpWait = cmp.Or(cfg.tcpWait, 35*time.Second)
 	cfg.udpWait = cmp.Or(cfg.udpWait, 13*time.Second)
-	t := series{wait: cfg.tcpWait, probe: func(ctx context.Context, seq uint32, d time.Duration) outcome {
-		return cfg.tcpRung(ctx, sess, uint64(seq), d)
-	}}
+	t := series{wait: cfg.tcpWait}
+	if cfg.Only != UDPID {
+		t.probe = func(ctx context.Context, seq uint32, d time.Duration) outcome {
+			return cfg.tcpRung(ctx, sess, uint64(seq), d)
+		}
+	}
 	u := series{wait: cfg.udpWait}
-	addr, ok := inv.UDPAddr(sess.Addr)
 	var unsupported string
-	switch {
-	case !ok:
-		unsupported = "udp_idle.unsupported.invite_without_udp"
-	case sess.Resp.Stamp == nil:
-		unsupported = "udp_idle.unsupported.node_without_stamp"
-	default:
-		key := protocol.HoldKey(sess.Secret)
-		u.probe = func(ctx context.Context, seq uint32, d time.Duration) outcome {
-			return cfg.udpRung(ctx, addr, key, sess.Resp.Stamp.SSID, seq, d)
+	if cfg.Only != TCPID {
+		addr, ok := inv.UDPAddr(sess.Addr)
+		switch {
+		case !ok:
+			unsupported = "udp_idle.unsupported.invite_without_udp"
+		case sess.Resp.Stamp == nil:
+			unsupported = "udp_idle.unsupported.node_without_stamp"
+		default:
+			key := protocol.HoldKey(sess.Secret)
+			u.probe = func(ctx context.Context, seq uint32, d time.Duration) outcome {
+				return cfg.udpRung(ctx, addr, key, sess.Resp.Stamp.SSID, seq, d)
+			}
 		}
 	}
 
@@ -116,16 +124,21 @@ func Measure(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 	record, err := sess.Idle(ctx)
 	if err == nil {
 		reconcile(t.rungs, u.rungs, record)
-	} else {
-		note := result.Message{Key: "idle.not_proven.no_record"}
-		tcp.NotProven = append(tcp.NotProven, note)
-		udp.NotProven = append(udp.NotProven, note)
 	}
-	finishCheck(&tcp, t.rungs, "")
-	finishCheck(&udp, u.rungs, unsupported)
-	tcp.ElapsedMs = time.Since(start).Milliseconds()
-	udp.ElapsedMs = tcp.ElapsedMs
-	return tcp, udp
+	elapsed := time.Since(start).Milliseconds()
+	finish := func(id, transport string, rungs []rung, reason string) result.Check {
+		if cfg.Only != "" && cfg.Only != id {
+			return result.Check{}
+		}
+		c := newCheck(id, transport, family, sess, inv.Label)
+		if err != nil {
+			c.NotProven = append(c.NotProven, result.Message{Key: "idle.not_proven.no_record"})
+		}
+		finishCheck(&c, rungs, reason)
+		c.ElapsedMs = elapsed
+		return c
+	}
+	return finish(TCPID, "tcp", t.rungs, ""), finish(UDPID, "udp", u.rungs, unsupported)
 }
 
 func measureRungs(parent context.Context, start time.Time, cfg Config, tcp, udp *series) {
@@ -139,6 +152,9 @@ func measureRungs(parent context.Context, start time.Time, cfg Config, tcp, udp 
 	var seq uint32
 	pending := 0
 	launch := func(s *series, d time.Duration) {
+		if cfg.MaxIdle != 0 && d > cfg.MaxIdle {
+			return
+		}
 		seq++
 		pending++
 		r := rung{seq: seq, idle: d}
