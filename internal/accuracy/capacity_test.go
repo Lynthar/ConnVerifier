@@ -19,22 +19,40 @@ import (
 // natIdle is how long the router of newNATLab keeps an idle TCP connection.
 const natIdle = 8 * time.Second
 
-// newNATLab is the routed path with a node on IPv4 behind a router that
-// masquerades and forgets an established TCP connection after natIdle without a
-// packet. It takes no connection up mid-stream and drops what it cannot track, as
-// a NAT does: otherwise a late packet passes untranslated and the node resets it.
-func newNATLab(t *testing.T) *portsLab {
+// newNATLab is natLab forgetting an idle TCP connection after natIdle.
+func newNATLab(t *testing.T) *portsLab { return natLab(t, natIdle, 0, false) }
+
+// natLab is the routed path with a node on IPv4 behind a router that masquerades
+// and forgets a TCP connection idle for tcp, a UDP mapping idle for udp (0: the
+// kernel's default). It takes no connection up mid-stream and drops what it cannot
+// track, or with reset answers TCP with a reset, on the way through and addressed to
+// itself: otherwise a late packet passes untranslated, or the router's own stack
+// resets it, and a silent NAT reads as one that resets.
+func natLab(t *testing.T, tcp, udp time.Duration, reset bool) *portsLab {
 	t.Helper()
 	l := &portsLab{newRoutedLab(t)}
-	sh(t, "ip", "netns", "exec", pRouterNS, "sysctl", "-q", "-w",
-		fmt.Sprintf("net.netfilter.nf_conntrack_tcp_timeout_established=%d", int(natIdle.Seconds())),
-		"net.netfilter.nf_conntrack_tcp_loose=0")
+	sysctl := []string{"ip", "netns", "exec", pRouterNS, "sysctl", "-q", "-w",
+		fmt.Sprintf("net.netfilter.nf_conntrack_tcp_timeout_established=%d", int(tcp.Seconds())),
+		"net.netfilter.nf_conntrack_tcp_loose=0"}
+	if udp > 0 {
+		sysctl = append(sysctl, fmt.Sprintf("net.netfilter.nf_conntrack_udp_timeout=%d", int(udp.Seconds())),
+			fmt.Sprintf("net.netfilter.nf_conntrack_udp_timeout_stream=%d", int(udp.Seconds())))
+	}
+	sh(t, sysctl...)
+	untracked := func(chain string) string { // what the NAT does with a packet it does not track
+		rule := "add rule ip path " + chain + " ct state invalid "
+		if reset {
+			return rule + "meta l4proto tcp reject with tcp reset\n" + rule + "drop\n"
+		}
+		return rule + "drop\n"
+	}
 	l.nft(pRouterNS, `add table ip nat
 add chain ip nat post { type nat hook postrouting priority srcnat; }
 add rule ip nat post oifname "cvp-rn" masquerade
 add table ip path
 add chain ip path transit { type filter hook forward priority 0; }
-add rule ip path transit ct state invalid drop`)
+add chain ip path in { type filter hook input priority 0; }
+`+untracked("transit")+untracked(`in iifname "cvp-rn"`))
 	state := filepath.Join(t.TempDir(), "node")
 	out, err := exec.Command(bin, "invite", "create", "-state-dir", state, "-label", "acc", "-addr", pNode4+":7443").Output()
 	if err != nil {
