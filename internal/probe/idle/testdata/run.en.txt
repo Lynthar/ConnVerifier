@@ -1,0 +1,51 @@
+TCP connection idle timeout: pass (PASS)
+Node: 192.0.2.10:7443 · IPv4 · TCP
+Method version: 1
+Elapsed: 1.32 min
+Parameters
+  Longest idle interval tested: 45 s
+  Number of idle intervals tested: 3
+Reported by the node
+  Name: tokyo-test
+  Version: v0.0.0-test
+Observed
+  Idle intervals tested: 3
+  Intervals survived: 2
+  Intervals lost: 1
+  Invalid intervals: 0
+  Longest idle interval survived: 30 s
+  Shortest idle interval lost: 45 s
+  Suggested heartbeat interval: 24 s
+  Lost with no reply before the deadline: 0
+  Lost with a closed connection: 0
+  Lost with a TCP reset: 1
+  Probe received after 15 s idle (1 = yes, 0 = no): 1
+  Probe received after 30 s idle (1 = yes, 0 = no): 1
+  Probe received after 45 s idle (1 = yes, 0 = no): 0
+Inferred
+  - The node's probe reached this host after 30 s idle. After 45 s idle it did not arrive.
+  - A device sent a TCP reset when it cleared an idle connection.
+
+UDP mapping idle timeout: pass (PASS)
+Node: 192.0.2.10:7443 · IPv4 · UDP
+Method version: 1
+Elapsed: 1.32 min
+Parameters
+  Longest idle interval tested: 1 min
+  Number of idle intervals tested: 4
+Reported by the node
+  Name: tokyo-test
+  Version: v0.0.0-test
+Observed
+  Idle intervals tested: 4
+  Intervals survived: 3
+  Intervals lost: 0
+  Invalid intervals: 1
+  Longest idle interval survived: ≥ 1 min
+  Suggested heartbeat interval: 48 s
+  Invalid because the node sent no probe: 1
+  Probe received after 15 s idle (1 = yes, 0 = no): 1
+  Probe received after 30 s idle (1 = yes, 0 = no): 1
+  Probe received after 60 s idle (1 = yes, 0 = no): 1
+Inferred
+  - The path stayed open for at least 60 s idle. It may stay open longer.

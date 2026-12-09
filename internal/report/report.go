@@ -204,6 +204,9 @@ func metricLabel(cat *i18n.Catalog, check, id string) string {
 	if key := "metric." + check + "." + id; cat.Has(key) {
 		return cat.Text(key, nil)
 	}
+	if seconds, ok := strings.CutPrefix(id, "rung."); ok {
+		return cat.Text("metric.rung", map[string]any{"seconds": seconds})
+	}
 	if scope, rest, ok := strings.Cut(id, "."); ok && !cat.Has("metric."+id) && cat.Has("scope."+scope) {
 		return cat.Text("line.scoped", map[string]any{"scope": cat.Text("scope."+scope, nil), "label": cat.Text("metric."+rest, nil)})
 	}

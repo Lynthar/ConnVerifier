@@ -139,7 +139,7 @@ func TestNoCanarySurvives(t *testing.T) {
 // Every golden result, shared: no address or node name is left, the node reads the
 // same wherever it is named, and the copy still renders in full.
 func TestGoldenResultsShared(t *testing.T) {
-	for _, pkg := range []string{"capacity", "baseline", "load", "udpload", "gateway", "dns", "ports"} {
+	for _, pkg := range []string{"capacity", "baseline", "load", "udpload", "gateway", "dns", "ports", "idle"} {
 		data, err := os.ReadFile(filepath.Join("..", "probe", pkg, "testdata", "run.json"))
 		if err != nil {
 			t.Fatal(err)

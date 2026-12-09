@@ -234,6 +234,23 @@ func (s *Session) PortsSeen(ctx context.Context) ([]byte, error) {
 	return b, nil
 }
 
+// Idle reads the node's idle-probe records and the source of this request.
+// Release the connection so the next query observes its own route to the node.
+func (s *Session) Idle(ctx context.Context) (protocol.IdleResponse, error) {
+	defer s.ctl.close()
+	var record protocol.IdleResponse
+	resp, err := s.ctl.do(ctx, http.MethodGet, protocol.PathSessions+"/"+s.Resp.SessionID+protocol.IdlePath, nil)
+	if err != nil {
+		return record, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return record, fmt.Errorf("idle record: %s", refusal(resp).Reason)
+	}
+	err = protocol.DecodeJSONUpTo(resp.Body, &record, protocol.MaxIdleBody)
+	return record, err
+}
+
 // Failed records a check that never got a session: there is no measurement, so
 // the status is ERROR, and the message names the cause.
 func Failed(c *result.Check, e *Error) {

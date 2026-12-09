@@ -2,13 +2,57 @@ package nodeclient
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
+
+func TestIdleRecord(t *testing.T) {
+	ln := memnet.NewListener()
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("idle method = %s", r.Method)
+		}
+		switch r.URL.Path {
+		case protocol.PathSessions + "/large" + protocol.IdlePath:
+			fmt.Fprintf(w, `{"client":%q}%s`, r.RemoteAddr, strings.Repeat(" ", protocol.MaxBody))
+		case protocol.PathSessions + "/oversize" + protocol.IdlePath:
+			fmt.Fprint(w, "{}"+strings.Repeat(" ", protocol.MaxIdleBody))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"reason":"bad_request"}`)
+		}
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	tr := &http.Transport{DialContext: ln.Dial}
+	s := Session{ctl: &controlClient{http: &http.Client{Transport: tr}, tr: tr, base: "http://node.example"}}
+	s.Resp.SessionID = "large"
+	first, err := s.Idle(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.Idle(t.Context())
+	if err != nil || first.Client == "" || next.Client == first.Client {
+		t.Fatalf("consecutive GETs from %q and %q: %v", first.Client, next.Client, err)
+	}
+	s.Resp.SessionID = "oversize"
+	if _, err := s.Idle(t.Context()); !errors.Is(err, protocol.ErrMalformed) {
+		t.Errorf("oversized record: %v", err)
+	}
+	s.Resp.SessionID = "refused"
+	if _, err := s.Idle(t.Context()); err == nil || !strings.Contains(err.Error(), protocol.ErrReasonBadRequest) {
+		t.Errorf("refused GET: %v", err)
+	}
+}
 
 // An invite splits by family, IPv4 first, its host names resolved into each family
 // they have; a family no address has is left out.

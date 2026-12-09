@@ -1,0 +1,204 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-test",
+    "go": "go1.x",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "TESTRUNID",
+  "started": "2026-01-02T03:04:05Z",
+  "ended": "2026-01-02T03:05:24.012Z",
+  "elapsed_ms": 79012,
+  "checks": [
+    {
+      "id": "tcp-idle",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "max_idle_ms": 45000,
+        "rungs": 3
+      },
+      "elapsed_ms": 79012,
+      "metrics": [
+        {
+          "id": "rungs",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "rungs.survived",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "rungs.lost",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rungs.invalid",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "idle.survived",
+          "unit": "ms",
+          "value": 30000
+        },
+        {
+          "id": "idle.lost",
+          "unit": "ms",
+          "value": 45000
+        },
+        {
+          "id": "heartbeat.suggested",
+          "unit": "ms",
+          "value": 24000
+        },
+        {
+          "id": "rungs.lost.silent",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rungs.lost.closed",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rungs.lost.reset",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rung.15",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rung.30",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rung.45",
+          "unit": "count",
+          "value": 0
+        }
+      ],
+      "inferences": [
+        {
+          "key": "idle.inference.interval",
+          "params": {
+            "lost": 45,
+            "survived": 30
+          },
+          "basis": [
+            "idle.survived",
+            "idle.lost"
+          ]
+        },
+        {
+          "key": "tcp_idle.inference.reset",
+          "basis": [
+            "rungs.lost.reset"
+          ]
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-test"
+      }
+    },
+    {
+      "id": "udp-idle",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "udp"
+      },
+      "params": {
+        "max_idle_ms": 60000,
+        "rungs": 4
+      },
+      "elapsed_ms": 79012,
+      "metrics": [
+        {
+          "id": "rungs",
+          "unit": "count",
+          "value": 4
+        },
+        {
+          "id": "rungs.survived",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "rungs.lost",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rungs.invalid",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "idle.survived",
+          "unit": "ms",
+          "value": 60000,
+          "at_least": true
+        },
+        {
+          "id": "heartbeat.suggested",
+          "unit": "ms",
+          "value": 48000
+        },
+        {
+          "id": "rungs.invalid.node_not_sent",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rung.15",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rung.30",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "rung.60",
+          "unit": "count",
+          "value": 1
+        }
+      ],
+      "inferences": [
+        {
+          "key": "idle.inference.at_least",
+          "params": {
+            "survived": 60
+          },
+          "basis": [
+            "idle.survived"
+          ]
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-test"
+      }
+    }
+  ]
+}

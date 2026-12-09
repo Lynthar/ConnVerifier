@@ -43,6 +43,24 @@ func TestTextHost(t *testing.T) {
 	}
 }
 
+func TestIdleRungLabel(t *testing.T) {
+	for _, lang := range i18n.Supported {
+		cat, err := i18n.Load(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"tcp-idle", "udp-idle"} {
+			for _, seconds := range []string{"17", "3600"} {
+				got := metricLabel(cat, id, "rung."+seconds)
+				want := cat.Text("metric.rung", map[string]any{"seconds": seconds})
+				if got != want || !strings.Contains(got, seconds) {
+					t.Errorf("%s %s rung.%s: label %q, want %q", lang, id, seconds, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestFormatMs(t *testing.T) {
 	tests := []struct {
 		ms   float64
