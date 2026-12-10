@@ -9,6 +9,7 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
+	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
@@ -48,7 +49,7 @@ func good(family string) map[string]map[string]float64 {
 
 func build(family string, ms map[string]map[string]float64) []result.Check {
 	var cs []result.Check
-	for _, id := range []string{baseline.UDPID, load.TCPID, load.QUICID} {
+	for _, id := range []string{baseline.UDPID, load.TCPID, load.QUICID, idle.TCPID, idle.UDPID} {
 		if m, ok := ms[id]; ok {
 			cs = append(cs, check(id, result.Pass, family, m))
 		}
@@ -101,6 +102,8 @@ var lineRows = []struct {
 	{Gaming, RoundTrip, result.UnitMs, 55, 140, false, baseline.UDPID, "rtt.p95", "udp.rtt.p95"},
 	{Gaming, ExcessDelay, result.UnitMs, 30, 100, false, baseline.UDPID, "pdv.p99", "udp.rtt.p99"},
 	{BulkDownload, Download, result.UnitMbps, 100, 10, true, load.TCPID, "download.goodput", ""},
+	{LongLived, TCPIdle, result.UnitMs, 1_800_000, 300_000, true, idle.TCPID, "idle.survived", ""},
+	{LongLived, UDPIdle, result.UnitMs, 120_000, 30_000, true, idle.UDPID, "idle.survived", ""},
 }
 
 func TestLines(t *testing.T) {
@@ -119,6 +122,9 @@ func TestLines(t *testing.T) {
 			{r.good, result.Pass}, {worse(r.good), result.Warn}, {r.bad, result.Warn}, {worse(r.bad), result.Fail},
 		} {
 			ms := good("ipv4")
+			if r.use == LongLived {
+				ms[r.idleCheck] = map[string]float64{"idle.lost": tc.v + step}
+			}
 			ms[r.idleCheck][r.idle] = tc.v
 			c := component(t, cond(t, Uses(build("ipv4", ms)), r.use, "ipv4", Idle), r.component)
 			if c.Status != tc.want || c.Good != r.good || c.Bad != r.bad || c.Unit != r.unit || c.Value == nil || *c.Value != tc.v {
@@ -227,6 +233,102 @@ func TestLowerBoundPastTheGoodLine(t *testing.T) {
 	c := component(t, cond(t, Uses(cs), BulkDownload, "ipv4", Idle), Download)
 	if c.Status != result.Pass || !c.AtLeast {
 		t.Errorf("%+v, want PASS and the lower-bound mark kept", c)
+	}
+}
+
+func TestIdleTimeoutRules(t *testing.T) {
+	ms := func(v float64) *float64 { return &v }
+	for _, tc := range []struct {
+		name           string
+		checkStatus    result.Status
+		survived, lost *float64
+		want           result.Status
+	}{
+		{"lower bound at good", result.Pass, ms(1_800_000), nil, result.Pass},
+		{"upper bound at bad", result.Warn, ms(240_000), ms(300_000), result.Fail},
+		{"interval from bad up to good", result.Pass, ms(300_000), ms(1_800_000), result.Warn},
+		{"lower bound short of good", result.Pass, ms(1_799_999), nil, result.Invalid},
+		{"interval crosses bad", result.Pass, ms(299_999), ms(300_001), result.Invalid},
+		{"interval crosses good", result.Pass, ms(1_799_999), ms(1_800_001), result.Invalid},
+		{"skipped", result.Skip, nil, nil, result.Skip},
+		{"unsupported", result.Unsupported, nil, nil, result.Skip},
+		{"missing measurement", result.Pass, nil, nil, result.Invalid},
+		{"check error", result.Error, nil, nil, result.Invalid},
+		{"invalid check", result.Invalid, nil, nil, result.Invalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tcp := check(idle.TCPID, tc.checkStatus, "ipv4", nil)
+			basis := []result.Ref{{Check: idle.TCPID, Metric: "idle.survived"}}
+			atLeast := tc.survived != nil && tc.lost == nil
+			if tc.survived != nil {
+				tcp.Metrics = append(tcp.Metrics, result.Metric{ID: "idle.survived", Unit: result.UnitMs, Value: tc.survived, AtLeast: atLeast})
+			}
+			if tc.lost != nil {
+				tcp.Metrics = append(tcp.Metrics, result.Metric{ID: "idle.lost", Unit: result.UnitMs, Value: tc.lost})
+				basis = append(basis, result.Ref{Check: idle.TCPID, Metric: "idle.lost"})
+			}
+			uses := Uses([]result.Check{tcp})
+			if len(uses) != 1 || uses[0].ID != LongLived || len(uses[0].Conditions) != 1 {
+				t.Fatalf("one idle check gave uses %+v", uses)
+			}
+			c := cond(t, uses, LongLived, "ipv4", Idle)
+			got := component(t, c, TCPIdle)
+			if got.Status != tc.want || !reflect.DeepEqual(got.Value, tc.survived) || !reflect.DeepEqual(got.Upper, tc.lost) ||
+				got.AtLeast != atLeast || !slices.Equal(got.Basis, basis) {
+				t.Errorf("got %+v, want %s with the measured bounds and sources", got, tc.want)
+			}
+			if len(c.Components) != 2 || component(t, c, UDPIdle).Status != result.Skip {
+				t.Errorf("unmeasured UDP in %+v", c)
+			}
+		})
+	}
+}
+
+func TestLongLivedPaths(t *testing.T) {
+	tcp := check(idle.TCPID, result.Pass, "ipv4", map[string]float64{"idle.survived": 1_800_000})
+	tcp.Metrics[0].AtLeast = true
+	udp := check(idle.UDPID, result.Pass, "ipv4", map[string]float64{"idle.survived": 30_000, "idle.lost": 120_000})
+	udp.Path.Node = "192.0.2.10:7444"
+	otherNode := udp
+	otherNode.Path.Node = "192.0.2.20:7443"
+	failed := check(idle.TCPID, result.Pass, "ipv4", map[string]float64{"idle.survived": 15_000, "idle.lost": 30_000})
+	skipped := check(idle.UDPID, result.Unsupported, "ipv4", nil)
+	base := build("ipv4", good("ipv4"))
+	for _, tc := range []struct {
+		name   string
+		checks []result.Check
+		ids    []string
+		want   result.Status
+	}{
+		{"UDP decides on the same host", []result.Check{tcp, udp}, []string{LongLived}, result.Warn},
+		{"TCP failure decides over missing UDP", []result.Check{failed, skipped}, []string{LongLived}, result.Fail},
+		{"UDP alone", []result.Check{udp}, []string{LongLived}, result.Invalid},
+		{"neither ran", []result.Check{skipped}, []string{LongLived}, result.Skip},
+		{"baseline and load only", base, []string{VideoCall, Gaming, BulkDownload}, ""},
+		{"idle on another node", append(slices.Clone(base), otherNode), []string{VideoCall, Gaming, BulkDownload, LongLived}, result.Invalid},
+		{"all on one path", slices.Concat(base, []result.Check{tcp, udp}), []string{VideoCall, Gaming, BulkDownload, LongLived}, result.Warn},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uses := Uses(tc.checks)
+			var ids []string
+			for _, u := range uses {
+				ids = append(ids, u.ID)
+			}
+			if !slices.Equal(ids, tc.ids) {
+				t.Fatalf("got uses %v, want %v", ids, tc.ids)
+			}
+			if tc.want != "" && cond(t, uses, LongLived, "ipv4", Idle).Status != tc.want {
+				t.Errorf("got %+v, want %s for long-lived connections", uses, tc.want)
+			}
+		})
+	}
+	tcp.Path.Node = "node.example:7443"
+	for _, path := range []result.Path{otherNode.Path, {Node: tcp.Path.Node, Family: "ipv6"}} {
+		udp.Path = path
+		uses := Uses([]result.Check{tcp, udp})
+		if len(uses) != 2 || uses[0].Conditions[0].Status != result.Invalid || uses[1].Conditions[0].Status != result.Invalid {
+			t.Errorf("TCP and UDP on separate paths: %+v", uses)
+		}
 	}
 }
 
@@ -369,6 +471,7 @@ func TestBasisMetricsExist(t *testing.T) {
 		want int
 	}{
 		{[]string{"baseline/testdata", "load/testdata"}, 3},
+		{[]string{"idle/testdata"}, 1},
 		{[]string{"ndt7/testdata"}, 1},
 		{[]string{"webload/testdata/cloudflare"}, 1},
 		{[]string{"webload/testdata/librespeed"}, 1},

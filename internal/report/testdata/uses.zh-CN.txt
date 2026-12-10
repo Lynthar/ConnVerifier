@@ -1,23 +1,23 @@
 用途结论
-  视频会议，192.0.2.10:7443 · IPv4，线路空闲时：勉强（WARN，方法版本 2）
+  视频会议，192.0.2.10:7443 · IPv4，线路空闲时：勉强（WARN，方法版本 3）
     往返丢包：2.1%（好线 1%，坏线 3%；读自 udp-baseline loss）
     往返时延 p95：38 ms（好线 70 ms，坏线 200 ms；读自 udp-baseline rtt.p95）
     高出最小值的时延：8 ms（好线 60 ms，坏线 200 ms；读自 udp-baseline pdv.p95）
     下行带宽：≥ 93.5 Mbit/s（好线 4 Mbit/s，坏线 1 Mbit/s；读自 quic-load download.goodput）
     上行带宽：≥ 19.9 Mbit/s（好线 4 Mbit/s，坏线 1 Mbit/s；读自 quic-load upload.goodput）
-  视频会议，192.0.2.10:7443 · IPv4，线路被占满时，读自 TCP 跑满的下载阶段：勉强（WARN，方法版本 2）
+  视频会议，192.0.2.10:7443 · IPv4，线路被占满时，读自 TCP 跑满的下载阶段：勉强（WARN，方法版本 3）
     往返丢包：0.99%（好线 1%，坏线 3%；读自 tcp-load download.udp.loss）
     往返时延 p95：190 ms（好线 70 ms，坏线 200 ms；读自 tcp-load download.udp.rtt.p95）
     高出最小值的时延：160 ms（好线 60 ms，坏线 200 ms；读自 tcp-load download.udp.rtt.p95, udp-baseline rtt.min）
-  联机游戏，192.0.2.10:7443 · IPv4，线路空闲时：不行（FAIL，方法版本 2）
+  联机游戏，192.0.2.10:7443 · IPv4，线路空闲时：不行（FAIL，方法版本 3）
     往返丢包：2.1%（好线 0.5%，坏线 2%；读自 udp-baseline loss）
     往返时延 p95：38 ms（好线 55 ms，坏线 140 ms；读自 udp-baseline rtt.p95）
     高出最小值的时延：8 ms（好线 30 ms，坏线 100 ms；读自 udp-baseline pdv.p99）
-  联机游戏，192.0.2.10:7443 · IPv4，线路被占满时，读自 TCP 跑满的下载阶段：不行（FAIL，方法版本 2）
+  联机游戏，192.0.2.10:7443 · IPv4，线路被占满时，读自 TCP 跑满的下载阶段：不行（FAIL，方法版本 3）
     往返丢包：0.99%（好线 0.5%，坏线 2%；读自 tcp-load download.udp.loss）
     往返时延 p95：190 ms（好线 55 ms，坏线 140 ms；读自 tcp-load download.udp.rtt.p95）
     高出最小值的时延：160 ms（好线 30 ms，坏线 100 ms；读自 tcp-load download.udp.rtt.p99, udp-baseline rtt.min）
-  大文件下载，192.0.2.10:7443 · IPv4，线路空闲时：勉强（WARN，方法版本 2）
+  大文件下载，192.0.2.10:7443 · IPv4，线路空闲时：勉强（WARN，方法版本 3）
     下行带宽：93.5 Mbit/s（好线 100 Mbit/s，坏线 10 Mbit/s；读自 tcp-load download.goodput）
   - IPv4：到默认网关这一段自己就丢了 4%，上面的结论里含着它。
   - 带「≥」的带宽是下限：跑满检查在测出上限之前就停了，真实值不低于它。

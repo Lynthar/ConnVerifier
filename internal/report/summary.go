@@ -229,7 +229,8 @@ func verdictWhy(cat *i18n.Catalog, c result.Condition) string {
 		case result.Invalid:
 			decides = x.Status == result.Invalid || x.Status == result.Skip
 		case result.Pass:
-			decides = len(c.Components) == 1 || x.ID == "loss" || x.ID == "round_trip"
+			decides = len(c.Components) == 1 || x.ID == "loss" || x.ID == "round_trip" ||
+				x.ID == "tcp_idle" || x.ID == "udp_idle"
 		case result.Skip:
 			decides = false
 		}
@@ -252,7 +253,13 @@ func componentText(cat *i18n.Catalog, x result.Component) string {
 }
 
 func componentValue(cat *i18n.Catalog, x result.Component) string {
-	return shortValue(cat, result.Metric{Unit: x.Unit, Value: x.Value, AtLeast: x.AtLeast})
+	lower := shortValue(cat, result.Metric{Unit: x.Unit, Value: x.Value, AtLeast: x.AtLeast})
+	if x.Upper == nil {
+		return lower
+	}
+	upper := shortValue(cat, result.Metric{Unit: x.Unit, Value: x.Upper})
+	_, unit, _ := strings.Cut(upper, " ")
+	return strings.TrimSuffix(lower, " "+unit) + "–" + upper
 }
 
 // shortValue renders a metric without its interval and sample count.

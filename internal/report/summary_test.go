@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
+	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
@@ -245,24 +246,66 @@ func TestUseLine(t *testing.T) {
 	}
 }
 
+func TestLongLivedSummary(t *testing.T) {
+	path := result.Path{Node: "192.0.2.10:7443", Family: "ipv4"}
+	tcp := result.Millis("idle.survived", 30*time.Minute, 0)
+	tcp.AtLeast = true
+	run := envelope([]result.Check{
+		{ID: idle.TCPID, Path: path, Status: result.Pass, Metrics: []result.Metric{tcp}},
+		{ID: idle.UDPID, Path: path, Status: result.Pass, Metrics: []result.Metric{
+			result.Millis("idle.survived", 126*time.Second, 0), result.Millis("idle.lost", 138*time.Second, 0),
+		}},
+	})
+	run.Schema = result.Schema
+	var stored bytes.Buffer
+	if err := JSON(&stored, run); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := Parse(&stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ lang, want string }{
+		{"en", "  Long-lived connections: works (TCP idle ≥ 30 min, UDP idle 2.1–2.3 min)"},
+		{"zh-CN", "  挂长连接：行（TCP 空闲 ≥ 30 min，UDP 空闲 2.1–2.3 min）"},
+	} {
+		cat, err := i18n.Load(tc.lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var summary bytes.Buffer
+		if err := Summary(&summary, saved, cat); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(strings.Split(summary.String(), "\n"), tc.want) {
+			t.Errorf("%s: missing %q in saved summary:\n%s", tc.lang, tc.want, summary.String())
+		}
+	}
+}
+
 // The full text shows every use with its quantities, lines and sources.
 func TestUsesGolden(t *testing.T) {
-	run := summaryRuns(t)["check"]
+	runs := map[string]result.Run{
+		"uses":           summaryRuns(t)["check"],
+		"uses.stability": envelope(goldenChecks(t, "idle")),
+	}
 	for _, lang := range i18n.Supported {
 		cat, err := i18n.Load(lang)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var b strings.Builder
-		NewDetailView(run, cat).Uses.writeText(&b)
-		compare(t, "uses."+lang+".txt", []byte(b.String()))
-		noRawText(t, "uses "+lang, b.String())
-		var full bytes.Buffer
-		if err := Text(&full, run, cat); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(full.String(), b.String()) {
-			t.Errorf("%s: the full text does not hold the uses section", lang)
+		for name, run := range runs {
+			var b strings.Builder
+			NewDetailView(run, cat).Uses.writeText(&b)
+			compare(t, name+"."+lang+".txt", []byte(b.String()))
+			noRawText(t, name+" "+lang, b.String())
+			var full bytes.Buffer
+			if err := Text(&full, run, cat); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(full.String(), b.String()) {
+				t.Errorf("%s %s: the full text does not hold the uses section", name, lang)
+			}
 		}
 	}
 }

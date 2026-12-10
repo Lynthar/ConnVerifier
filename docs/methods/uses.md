@@ -1,14 +1,15 @@
-# Uses — what a video call, an online game and a large download can expect
+# Uses — video calls, online games, large downloads and long-lived connections
 
-Method version **2**.
+Method version **3**.
 
 ## 1. Question
 
 Over the path from this host to a node: would a video call, an online game and a
 large download each work, work poorly, or not work — and which measured quantity
-says so? One answer for each use, node and address family. A family without a
-node download measurement can still give a large-download answer for the path
-to an open speed-test server.
+says so? Can an idle connection for push notifications, chat, SSH or a game lobby
+still receive traffic from the node? One answer for each use, node and address
+family. A family without a node download measurement can still give a
+large-download answer for the path to an open speed-test server.
 
 ## 2. Out of scope
 
@@ -21,7 +22,6 @@ to an open speed-test server.
   25 Mbit/s down, which the online-game lines do not include.
 - **Any one product.** The lines are what a class of applications commonly asks for,
   not a vendor's acceptance test.
-- **Long-lived connections**, which depend on a NAT's idle timeout: not judged.
 - **An overall grade.** The uses stand side by side and are never combined.
 
 ## 3. Procedure
@@ -36,6 +36,8 @@ family in the same run. Judging a use sends no traffic.
 | Excess delay: round trip above the path's minimum | udp-baseline `pdv.p95`, `pdv.p99` | `<phase>.udp.rtt.p95`, `.p99` less udp-baseline `rtt.min` |
 | Bandwidth, each way | [quic-load](quic-load.md) `download.goodput`, `upload.goodput`; [tcp-load](tcp-load.md)'s when the QUIC load gave no measurement | — |
 | Download rate | `download.goodput` from the check selected below | — |
+| TCP idle timeout | [tcp-idle](tcp-idle.md) `idle.survived` and, when present, `idle.lost` | — |
+| UDP idle timeout | [udp-idle](udp-idle.md) `idle.survived` and, when present, `idle.lost` | — |
 
 A large download takes its rate from the first applicable row for its address
 family. A usable rate is a `download.goodput` with a value and sufficient samples
@@ -56,6 +58,10 @@ from a `PASS` or `WARN` check.
   family, the download is its only use. A custom ndt7 or LibreSpeed server has
   its check's usual priority. External tools, including Ookla and iperf3, supply
   no use verdicts.
+- **Long-lived connections** are judged only with the line idle, on any node path
+  with either idle check. The worse of TCP and UDP decides under the status rules
+  below. The call, game and node download verdicts use paths with a UDP baseline,
+  TCP load or QUIC load check.
 - The round trip counts the distance to the node; the excess delay does not. A line
   close to its node with a large variation passes the first and not the second.
 - A video call reads the excess delay at p95, a game at p99: a call suffers from
@@ -77,11 +83,12 @@ is good; worse than the bad line it is bad; between them, in between.
 | | Round trip, p95 | ≤ 55 ms | > 140 ms |
 | | Excess delay, p99 | ≤ 30 ms | > 100 ms |
 | Large download | Download rate | ≥ 100 Mbit/s | < 10 Mbit/s |
+| Long-lived connections | TCP idle timeout | ≥ 30 min | < 5 min |
+| | UDP idle timeout | ≥ 2 min | < 30 s |
 
-No standard gives these numbers. The structure — two sets of thresholds, the worst
-quantity decides — is RFC 10084's, which leaves the thresholds to application
-developers. The lines here are the stricter of the published figures that have a
-source:
+The structure — two sets of thresholds, the worst quantity decides — is
+RFC 10084's, which leaves the thresholds to application developers. The call,
+game and download lines use the stricter of the published figures below.
 
 - **Loss.** Microsoft's target for Teams from a client to its network edge is under
   1%; ITU-T G.1010 asks under 1% for videophone and under 3% for voice; Twilio's
@@ -98,6 +105,12 @@ source:
   Meet up to 4.0; a group call at standard quality takes about 1.
 - **Download rate.** 100 Mbit/s is the FCC's fixed-broadband benchmark (2026); 10
   is the United Kingdom's universal service minimum.
+- **Idle timeouts.** RFC 5382 asks a NAT to keep an idle TCP connection at least
+  2 h 4 min, yet about half the home gateways Hätönen et al. measured in 2010 kept
+  one for less, and Wang et al. (SIGCOMM 2011) found carriers that drop one in under
+  10 minutes and suggest 30 minutes as a conservative value. RFC 4787 asks a UDP
+  mapping to last at least 2 minutes and recommends 5. The bad lines, 5 minutes and
+  30 s, are this tool's own choice.
 
 These vendors measure latency to their own edge or data centre, not to a node of
 the user's choice, and their figures differ severalfold: a call's round trip from
@@ -114,6 +127,20 @@ A quantity has no usable value when one of these conditions holds.
 A goodput reported as a lower bound (`at_least`) keeps that value. At or above
 the good line it passes. Below the good line the bandwidth component is
 `INVALID` because the true value may be higher.
+
+For each idle timeout, `L` is the longest idle interval that survived
+(`idle.survived`). The shortest interval that was lost (`idle.lost`) gives the
+exclusive upper bound `U`. The timeout is in `[L, U)` when both were measured,
+and is at least `L` when no interval was lost.
+
+| Idle timeout measurement | Component status |
+|---|---|
+| The check did not run or was unsupported | `SKIP` |
+| The check ran without a usable `L` | `INVALID` |
+| `L ≥ good`, with or without an upper bound | `PASS` |
+| `U ≤ bad` | `FAIL` |
+| `L ≥ bad` and `U ≤ good` | `WARN` |
+| Only a lower bound below good, or an interval spanning a line | `INVALID` |
 
 ## 6. Influences
 
@@ -136,6 +163,8 @@ the good line it passes. Below the good line the bandwidth component is
 
 Nothing is collected beyond the checks' metrics. A result's `uses` hold, for each
 use and condition, every quantity with its value, both lines and the metrics read.
+An idle-timeout component stores `L` in `value` and, when measured, `U` in
+`upper`. A lower-bound-only measurement keeps its `at_least` flag.
 For an open-server download, `source_class` names the service and `node` holds
 the measured server. A shared copy keeps the source class, replaces the host
 name with a placeholder and omits the location from the summary.
@@ -169,7 +198,7 @@ For one use under one condition, in order:
 |---|---|---|
 | 1 | A quantity is worse than its bad line, whatever else cannot be told | `FAIL` |
 | 2 | Else none can be told, because none of the checks it reads ran | `SKIP` |
-| 3 | Else a quantity cannot be told (section 5) | `INVALID` |
+| 3 | Else a quantity cannot be told, including an idle timeout whose possible values span a line (section 5) | `INVALID` |
 | 4 | Else a quantity lies between its lines | `WARN` |
 | 5 | Every quantity is at its good line or better | `PASS` |
 | 6 | Loaded: rules 1 to 5 on each load phase that ran; the worst phase is the answer, `FAIL` before `INVALID` before `WARN` | |
@@ -185,3 +214,4 @@ or a status rule changes.
 |---|---|
 | 1 | First version. |
 | 2 | A family without a node TCP download rate can use an open server's download goodput. The verdict names the selected source. |
+| 3 | Long-lived connections use the measured idle-timeout intervals for TCP and UDP, with the worse of the two deciding the verdict. |

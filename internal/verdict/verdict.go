@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
+	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
@@ -17,13 +18,14 @@ import (
 )
 
 // MethodVersion goes up with any change to a line, a quantity or the rules.
-const MethodVersion = 2
+const MethodVersion = 3
 
 // The uses, conditions and components, as results name them.
 const (
 	VideoCall    = "video_call"
 	Gaming       = "gaming"
 	BulkDownload = "bulk_download"
+	LongLived    = "long_lived"
 
 	Idle   = "idle"   // nothing else uses the line
 	Loaded = "loaded" // something else fills it
@@ -33,6 +35,8 @@ const (
 	ExcessDelay = "excess_delay" // round trip above the path's own minimum
 	Download    = "bandwidth.download"
 	Upload      = "bandwidth.upload"
+	TCPIdle     = "tcp_idle"
+	UDPIdle     = "udp_idle"
 )
 
 // line is a quantity's two lines: good or better passes, worse than bad fails.
@@ -54,10 +58,14 @@ var (
 		{id: VideoCall, loss: line{1, 3}, roundTrip: line{70, 200}, excess: line{60, 200}, tail: "p95", bandwidth: &line{4, 1}},
 		{id: Gaming, loss: line{0.5, 2}, roundTrip: line{55, 140}, excess: line{30, 100}, tail: "p99"},
 	}
-	bulkGoodput = line{100, 10}
+	bulkGoodput    = line{100, 10}
+	tcpIdleTimeout = line{1_800_000, 300_000}
+	udpIdleTimeout = line{120_000, 30_000}
 )
 
 var loadChecks = []string{load.TCPID, load.QUICID}
+var baselineLoadChecks = append([]string{baseline.UDPID}, loadChecks...)
+var idleChecks = []string{idle.TCPID, idle.UDPID}
 var loadPhases = []string{"download", "upload", "bidirectional"}
 var openChecks = []string{ndt7.ID, webload.CloudflareID, webload.LibreSpeedID}
 
@@ -86,7 +94,7 @@ func Uses(checks []result.Check) []result.Use {
 	var paths []*path
 	for i := range checks {
 		c := &checks[i]
-		if c.Path.Node == "" || !judged(c.ID) {
+		if c.Path.Node == "" || (!slices.Contains(baselineLoadChecks, c.ID) && !slices.Contains(idleChecks, c.ID)) {
 			continue
 		}
 		if c.ID == load.TCPID {
@@ -108,14 +116,20 @@ func Uses(checks []result.Check) []result.Use {
 	}
 	var uses []result.Use
 	for _, p := range paths {
-		if onlyOpenRan(checks, p.family) {
-			continue
+		if p.hasAny(baselineLoadChecks) && !onlyOpenRan(checks, p.family) {
+			for _, u := range realtimeUses {
+				uses = append(uses, p.use(u.id, p.idle(u), p.loaded(u)))
+			}
+			if downloads[p.family] == nil {
+				uses = append(uses, p.use(BulkDownload, bulk(load.TCPID, p.checks[load.TCPID])))
+			}
 		}
-		for _, u := range realtimeUses {
-			uses = append(uses, p.use(u.id, p.idle(u), p.loaded(u)))
-		}
-		if downloads[p.family] == nil {
-			uses = append(uses, p.use(BulkDownload, bulk(load.TCPID, p.checks[load.TCPID])))
+		if p.hasAny(idleChecks) {
+			cs := []result.Component{
+				p.idleTimeout(TCPIdle, idle.TCPID, tcpIdleTimeout),
+				p.idleTimeout(UDPIdle, idle.UDPID, udpIdleTimeout),
+			}
+			uses = append(uses, p.use(LongLived, result.Condition{ID: Idle, Status: settle(cs), Components: cs}))
 		}
 	}
 	for _, family := range slices.Sorted(maps.Keys(downloads)) {
@@ -152,8 +166,8 @@ func openDownloads(checks []result.Check) map[string]*result.Check {
 	return best
 }
 
-func judged(id string) bool {
-	return id == baseline.UDPID || id == load.TCPID || id == load.QUICID
+func (p *path) hasAny(ids []string) bool {
+	return slices.ContainsFunc(ids, func(id string) bool { return p.checks[id] != nil })
 }
 
 // onlyOpenRan reports whether open or external checks ran on family and no node check did. A
@@ -283,6 +297,33 @@ func higher(id string, l line, checkID, metric string, check *result.Check) resu
 		c.Status = result.Fail
 	default:
 		c.Status = result.Warn
+	}
+	return c
+}
+
+func (p *path) idleTimeout(id, checkID string, l line) result.Component {
+	const survived, lost = "idle.survived", "idle.lost"
+	c := result.Component{ID: id, Unit: result.UnitMs, Good: l.good, Bad: l.bad, Basis: []result.Ref{{Check: checkID, Metric: survived}}}
+	check := p.checks[checkID]
+	lower, atLeast, st := value(check, survived)
+	if st != "" {
+		c.Status = st
+		return c
+	}
+	c.Value, c.AtLeast = &lower, atLeast
+	if upper, _, why := value(check, lost); why == "" {
+		c.Upper = &upper
+		c.Basis = append(c.Basis, result.Ref{Check: checkID, Metric: lost})
+	}
+	switch {
+	case lower >= l.good:
+		c.Status = result.Pass
+	case c.Upper != nil && *c.Upper <= l.bad:
+		c.Status = result.Fail
+	case c.Upper != nil && lower >= l.bad && *c.Upper <= l.good:
+		c.Status = result.Warn
+	default:
+		c.Status = result.Invalid
 	}
 	return c
 }

@@ -99,6 +99,7 @@ type Component struct {
 	Status  Status   `json:"status" share:"keep"`
 	Unit    string   `json:"unit" share:"keep"`
 	Value   *float64 `json:"value,omitempty" share:"keep"`
+	Upper   *float64 `json:"upper,omitempty" share:"keep"` // exclusive upper end of the measured interval
 	AtLeast bool     `json:"at_least,omitempty" share:"keep"`
 	Good    float64  `json:"good" share:"keep"`
 	Bad     float64  `json:"bad" share:"keep"`

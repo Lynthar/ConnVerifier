@@ -1,0 +1,5 @@
+用途结论
+  挂长连接，192.0.2.10:7443 · IPv4，线路空闲时：不行（FAIL，方法版本 3）
+    TCP 空闲超时：30–45 s（好线 30 min，坏线 5 min；读自 tcp-idle idle.survived, tcp-idle idle.lost）
+    UDP 空闲超时：≥ 1 min（好线 2 min，坏线 30 s；读自 udp-idle idle.survived）
+  - 用节点数据得出的结论只对到该节点的路径成立。对方在别处，往返时延会随距离而变。丢包与多出的时延出在家里、运营商还是去节点的路上，这次分不出。
