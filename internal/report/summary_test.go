@@ -21,7 +21,7 @@ var update = flag.Bool("update", false, "rewrite golden files")
 
 func TestListLine(t *testing.T) {
 	r := result.Run{
-		Started: time.Date(2026, 1, 2, 3, 4, 5, 0, zone),
+		Started: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 		Checks:  []result.Check{{Status: result.Skip}, {Status: result.Pass}, {Status: result.Pass}},
 	}
 	for _, tc := range []struct{ lang, counts, node string }{
@@ -118,7 +118,6 @@ func summaryRuns(t *testing.T) map[string]result.Run {
 }
 
 func TestSummaryGolden(t *testing.T) {
-	zone = time.UTC
 	for name, run := range summaryRuns(t) {
 		for _, lang := range i18n.Supported {
 			cat, err := i18n.Load(lang)

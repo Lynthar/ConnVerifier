@@ -215,7 +215,7 @@ func TestStabilityProgress(t *testing.T) {
 			p.Send(event)
 			p.Close()
 			got := out.String()
-			if strings.Count(got, tc.event) != 1 || !strings.Contains(got, at.Format(time.RFC3339)) || !strings.Contains(got, "IPv4") ||
+			if strings.Count(got, tc.event) != 1 || !strings.Contains(got, "03:04:05") || !strings.Contains(got, "IPv4") ||
 				strings.Contains(got, tc.elapsed) != live || strings.Contains(got, tc.echo) != live || strings.Contains(got, tc.count) != live {
 				t.Errorf("%s live %v: %q", tc.lang, live, got)
 			}

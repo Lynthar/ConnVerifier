@@ -34,12 +34,12 @@ Observed
   Failed public address queries: 1
   Timeline events: 6
 Event timeline
-  - 2026-01-02T03:06:05Z · 20 s · Packet loss reached 10% in a window.
-  - 2026-01-02T03:06:10Z · The public address changed from 198.51.100.4 to 198.51.100.9.
-  - 2026-01-02T03:06:44Z · The outbound route changed from eth0 192.0.2.20 to eth1 192.0.2.21.
-  - 2026-01-02T03:06:45Z · 30 s · No echo came back from the node around the time the outbound route changed.
-  - 2026-01-02T03:06:52Z · The node closed a long-lived connection (replaced by another connection).
-  - 2026-01-02T03:07:35Z · 20 s, through the end of the run · Round-trip p95 reached 80 ms against a baseline of 12 ms.
+  - 03:06:05 · 20 s · Packet loss reached 10% in a window.
+  - 03:06:10 · The public address changed from 198.51.100.4 to 198.51.100.9.
+  - 03:06:44 · The outbound route changed from eth0 192.0.2.20 to eth1 192.0.2.21.
+  - 03:06:45 · 30 s · No echo came back from the node around the time the outbound route changed.
+  - 03:06:52 · The node closed a long-lived connection (replaced by another connection).
+  - 03:07:35 · 20 s, through the end of the run · Round-trip p95 reached 80 ms against a baseline of 12 ms.
 Inferred
   - Outage count 1, longest outage 30 s.
   - Long-lived connection drops: 1.

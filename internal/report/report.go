@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -233,7 +232,7 @@ func eventText(cat *i18n.Catalog, e result.Event, live bool) string {
 			timing = "event.interval"
 		}
 	}
-	return cat.Text(timing, map[string]any{"at": e.At.UTC().Format(time.RFC3339),
+	return cat.Text(timing, map[string]any{"at": e.At.Local().Format("15:04:05"), // the header gives the date
 		"duration": formatMs(float64(e.DurationMs)), "what": cat.Text(key, params)})
 }
 

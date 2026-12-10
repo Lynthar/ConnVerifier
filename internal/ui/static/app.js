@@ -14,6 +14,7 @@ const S = {
     check: { family: '', mlab: false, cloudflare: false, librespeed: false, ookla: false, iperf3: '' },
     capacity: { clients: 1000, heartbeat_s: 30, duration_s: 0 },
     ports: { only: '', family: '', ports: '' },
+    stability: { duration_min: 32, family: '', idle: true, timeline: true },
   },
 };
 
@@ -44,6 +45,7 @@ function h(tag, attrs, ...children) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === 'class') el.className = v;
+    else if (k === 'style') Object.assign(el.style, v); // an object: the CSP refuses style attributes
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'checked' || k === 'disabled' || k === 'value') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
@@ -140,7 +142,7 @@ function route() {
   return { name: name || 'check', arg: rest.join('/') };
 }
 
-const views = { check: viewCheck, more: viewMore, run: viewRun, result: viewResult, history: viewHistory };
+const views = { check: viewCheck, more: viewMore, stability: viewStability, run: viewRun, result: viewResult, history: viewHistory };
 
 let renderSeq = 0;
 
@@ -284,10 +286,18 @@ function familyRadios(form) {
   ], (v) => { form.family = v; });
 }
 
+// planBody is what /api/plan takes for command, from its form.
+function planBody(command) {
+  const f = S.forms[command];
+  if (command !== 'stability') return { command, ...f };
+  const only = [f.idle ? 'tcp-idle,udp-idle' : '', f.timeline ? 'stability' : ''].filter(Boolean).join(',');
+  return { command, family: f.family, duration_s: Math.round(f.duration_min * 60), only };
+}
+
 async function makePlan(command, err) {
   err.hidden = true;
   try {
-    const body = { command, ...S.forms[command] };
+    const body = planBody(command);
     const p = await api('/api/plan', { method: 'POST', body });
     S.plan = { ...p, command };
     render();
@@ -308,6 +318,7 @@ function confirmPanel() {
       await api('/api/start', { method: 'POST', body: { plan_id: p.plan_id, mlab: consent.checked } });
       S.plan = null;
       S.run = newRun(p.command);
+      S.run.duration = p.duration_ms || 0;
       await refreshState();
       location.hash = '#/run';
       follow(0);
@@ -403,10 +414,40 @@ async function viewMore() {
   return page('more', head, nodePanel(true), h('div', { class: 'cols' }, capacity, ports));
 }
 
+// ---- stability ------------------------------------------------------------
+
+async function viewStability() {
+  await refreshState();
+  document.title = t('ui.stability.title') + ' · ConnVerifier';
+  const head = hero(t('ui.stability.kicker'), t('ui.stability.title'), t('ui.stability.lede'));
+  if (S.plan && S.plan.command === 'stability') return page('stability', head, h('div', { class: 'cols' }, nodePanel(true), confirmPanel()));
+  const f = S.forms.stability;
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  const blocked = () => busy() || !S.state.node || !(f.idle || f.timeline);
+  const go = button(t('ui.check.prepare'), 'go', () => makePlan('stability', err), { disabled: blocked() });
+  const form = h('section', { class: 'panel plan' },
+    h('div', { class: 'label' }, t('ui.stability.what')),
+    h('ol', { class: 'seq' }, ['ui.stability.seq.idle', 'ui.stability.seq.timeline', 'ui.stability.seq.disk'].map((k) => h('li', {}, t(k)))),
+    h('div', { class: 'opts' },
+      field(t('ui.stability.duration'), h('input', { type: 'number', min: '2', max: '1440', step: '1', inputmode: 'numeric', value: String(f.duration_min), oninput: (e) => { f.duration_min = Number(e.target.value) || 0; } }), t('ui.stability.duration.note')),
+      field(t('ui.family.label'), familyRadios(f)),
+      h('div', { class: 'label' }, t('ui.stability.checks')),
+      tick(t('ui.stability.idle'), f.idle, (v) => { f.idle = v; go.disabled = blocked(); }, t('ui.stability.idle.note')),
+      tick(t('ui.stability.timeline'), f.timeline, (v) => { f.timeline = v; go.disabled = blocked(); }, t('ui.stability.timeline.note'))),
+    h('div', { class: 'row' }, go),
+    S.state.node ? null : h('p', { class: 'hint' }, t('ui.more.needs_node')),
+    busy() ? h('p', { class: 'hint' }, t('ui.busy')) : null,
+    err);
+  return page('stability', head, h('div', { class: 'cols' }, nodePanel(true), form));
+}
+
 // ---- run ------------------------------------------------------------------
 
 function newRun(command) {
-  return { command, seq: 0, steps: [], current: null, live: new Map(), hold: null, held: [], scan: null, done: null, began: Date.now(), stopping: false };
+  return {
+    command, seq: 0, steps: [], current: null, live: new Map(), hold: null, held: [], scan: null, done: null, began: Date.now(), stopping: false,
+    duration: 0, ticks: new Map(), counts: new Map(), events: [], t0: 0, // stability: window readings by family, timeline events
+  };
 }
 
 let stream = null;
@@ -481,6 +522,24 @@ function onEvent(e) {
       while (r.held[0].at < Date.now() - TRACE_SPAN) r.held.shift();
       break;
     case 'scan': r.scan = e; break;
+    case 'tick': {
+      r.duration = e.duration_ms || r.duration;
+      const series = r.ticks.get(e.family) || [];
+      series.push({ at: e.elapsed_ms, p50: e.p50_ms, loss: e.loss_pct });
+      r.ticks.set(e.family, series);
+      r.counts.set(e.family, e.events);
+      r.last = e;
+      r.t0 = Date.now() - e.elapsed_ms; // the run's start on this clock, for placing events
+      break;
+    }
+    case 'timeline': {
+      // an interval comes again when it ends: the later sending replaces the earlier
+      const key = e.family + '|' + e.event.kind + '|' + e.event.at;
+      const item = { key, family: e.family, text: e.text, ...e.event };
+      const i = r.events.findIndex((x) => x.key === key);
+      if (i >= 0) r.events[i] = item; else r.events.push(item);
+      break;
+    }
     case 'done':
       r.done = e;
       if (stream) stream.abort();
@@ -532,7 +591,10 @@ async function viewRun() {
         h('p', { class: 'sub', 'data-sub': '' })),
       h('section', { class: 'panel steps' },
         h('div', { class: 'label' }, t('ui.run.sequence')),
-        h('ol', { class: 'timeline', 'data-steps': '', 'aria-live': 'polite' }))));
+        h('ol', { class: 'timeline', 'data-steps': '', 'aria-live': 'polite' }),
+        r.command === 'stability' ? [
+          h('div', { class: 'label events-label' }, t('ui.stability.events')),
+          h('ol', { class: 'events', 'data-events': '', 'aria-live': 'polite' })] : null)));
   stopTicker();
   ticker = setInterval(() => drawElapsed(), 1000);
   return el;
@@ -587,6 +649,19 @@ function drawRun() {
     }
   }
 
+  // the stability timeline, newest first, rebuilt when an event starts or ends
+  const evList = root.querySelector('[data-events]');
+  if (evList) {
+    const evShape = r.events.map((e) => e.key + ':' + e.duration_ms + ':' + e.open).join();
+    if (evList.dataset.shape !== evShape) {
+      evList.dataset.shape = evShape;
+      evList.replaceChildren(...(r.events.length
+        ? runs([...r.events].reverse(), (e) => e.text).map(({ item: e, n }) =>
+          h('li', { class: 'ev k-' + e.kind }, h('time', {}, clockTime(e.at)), h('span', {}, e.text, times(n))))
+        : [h('li', { class: 'none' }, t('ui.stability.no_events'))]));
+    }
+  }
+
   // the instrument
   const what = root.querySelector('[data-what]');
   const readout = root.querySelector('[data-readout]');
@@ -602,6 +677,21 @@ function drawRun() {
   if (r.done) {
     what.textContent = t('ui.run.saving');
     readout.replaceChildren(h('span', { class: 'idle' }, '✓'));
+  } else if (r.command === 'stability' && r.ticks.size) {
+    const last = r.last;
+    const elapsed = Math.max(...[...r.ticks.values()].map((s) => s[s.length - 1].at));
+    const total = r.duration || elapsed;
+    what.textContent = t('ui.stability.watching');
+    readout.replaceChildren(
+      h('span', { class: 'figure' }, h('b', {}, last.p50_ms != null ? msText(last.p50_ms) : '—'), h('small', {}, 'ms'), h('em', {}, t('ui.stability.p50'))),
+      h('span', { class: 'figure second' }, h('b', {}, last.loss_pct != null ? pctText(last.loss_pct) : '—'), h('small', {}, '%'), h('em', {}, t('ui.stability.loss'))),
+      h('span', { class: 'figure second' }, h('b', {}, String(r.events.length)), h('em', {}, t('ui.stability.event_count'))));
+    wrap.hidden = false;
+    drawWatch(canvas, maxEl, r.ticks, total, r.events.map((e) => ({ ...e, start: Date.parse(e.at) - r.t0 })));
+    meter.hidden = false;
+    meter.firstChild.style.width = Math.min(100, (elapsed / total) * 100) + '%';
+    const left = Math.max(0, Math.round((total - elapsed) / 1000));
+    sub.textContent = t('ui.stability.remaining', { time: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') });
   } else if (fresh.length) {
     fresh.sort((a, b) => (a.direction === 'download' ? -1 : 1) - (b.direction === 'download' ? -1 : 1));
     what.textContent = r.current ? r.current.text : '';
@@ -645,6 +735,116 @@ function niceCeil(x) {
 function rateText(bps) {
   const m = bps / 1e6;
   return (m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)) + ' Mbit/s';
+}
+
+// runs folds consecutive items with the same key into one, with how many: four
+// connections that drop together read as one line.
+function runs(items, key) {
+  const out = [];
+  for (const item of items) {
+    const last = out[out.length - 1];
+    if (last && key(last.item) === key(item)) last.n++;
+    else out.push({ item, n: 1 });
+  }
+  return out;
+}
+
+function times(n) { return n > 1 ? h('b', { class: 'times' }, '×' + n) : null; }
+
+function msText(v) { return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
+
+function pctText(v) { return v >= 10 ? v.toFixed(0) : v.toFixed(1); }
+
+function clockTime(iso) {
+  return new Date(iso).toLocaleTimeString(S.lang, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+}
+
+// durationText writes ms as the catalogs do: seconds under a minute, else minutes, else hours.
+function durationText(ms) {
+  const s = ms / 1000;
+  if (s < 60) return Math.round(s) + ' s';
+  if (s < 3600) return +(s / 60).toFixed(1) + ' min';
+  return +(s / 3600).toFixed(1) + ' h';
+}
+
+const EVENT_COLOR = { unreachable: '--fail', loss: '--warn', latency: '--invalid', drop: '--fail', address: '--ink-2', route: '--ink-2' };
+
+// drawWatch plots window round trips (a line per family) over a whole run of span
+// ms, with loss as bars along the floor and events as bands or ticks; series maps a
+// family to points {at, p50, loss} with at in ms from the start, events carry start
+// in the same ms.
+function drawWatch(canvas, maxEl, series, span, events) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const hgt = canvas.clientHeight;
+  if (!w || !hgt || !span) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(hgt * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, hgt);
+  const css = getComputedStyle(document.documentElement);
+  const color = (v) => css.getPropertyValue(v).trim();
+  const floor = Math.round(hgt * 0.22); // the loss strip
+  const plot = hgt - floor - 6;
+  const x = (at) => (Math.max(0, Math.min(span, at)) / span) * w;
+  ctx.strokeStyle = color('--trace-grid');
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = Math.round((plot * i) / 4) + 0.5;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(0, plot + 3.5); ctx.lineTo(w, plot + 3.5); ctx.stroke();
+  for (const e of events) { // bands behind the lines, ticks on top of them
+    if (e.duration_ms > 0 || e.open) {
+      const end = e.open && !e.duration_ms ? span : e.start + e.duration_ms;
+      ctx.globalAlpha = 0.14;
+      ctx.fillStyle = color(EVENT_COLOR[e.kind] || '--ink-3');
+      ctx.fillRect(x(e.start), 0, Math.max(2, x(end) - x(e.start)), hgt);
+      ctx.globalAlpha = 1;
+    }
+  }
+  const all = [...series.values()].flat();
+  const top = niceCeil(Math.max(1, ...all.map((p) => p.p50 || 0)) * 1.15);
+  maxEl.textContent = msText(top) + ' ms';
+  const y = (v) => plot - (v / top) * (plot - 4) - 2;
+  const lossTop = 20; // % at the strip's top; more is clipped
+  let k = 0;
+  for (const [, pts] of [...series.entries()].sort()) {
+    ctx.fillStyle = color(k ? '--ink-2' : '--accent');
+    for (const p of pts) {
+      if (!p.loss) continue;
+      const bh = Math.max(1.5, (Math.min(p.loss, lossTop) / lossTop) * (floor - 2));
+      ctx.globalAlpha = k ? 0.55 : 0.8;
+      ctx.fillRect(x(p.at) - 2, hgt - bh, 3, bh);
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = color(k ? '--ink-2' : '--accent');
+    ctx.lineWidth = k ? 1.5 : 2;
+    ctx.setLineDash(k ? [4, 3] : []);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let pen = false;
+    pts.forEach((p) => {
+      if (p.p50 == null) { pen = false; return; }
+      if (pen) ctx.lineTo(x(p.at), y(p.p50)); else ctx.moveTo(x(p.at), y(p.p50));
+      pen = true;
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    k++;
+  }
+  for (const e of events) {
+    if (e.duration_ms > 0 || e.open) continue;
+    const px = Math.round(x(e.start)) + 0.5;
+    ctx.strokeStyle = color(EVENT_COLOR[e.kind] || '--ink-3');
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, plot); ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.moveTo(px - 4, 0); ctx.lineTo(px + 4, 0); ctx.lineTo(px, 6); ctx.fill();
+  }
 }
 
 // drawTrace plots the readings of the last TRACE_SPAN on one time axis, now at
@@ -720,6 +920,13 @@ async function viewResult(id) {
   }
 
   const rows = h('div', { class: 'checks' }, (v.checks || []).map((c) => checkRow(c, data.detail)));
+  if ((v.checks || []).some((c) => c.id === 'stability' || c.id.endsWith('-idle'))) {
+    const [full, win] = await Promise.all([
+      api('/api/runs/' + encodeURIComponent(id) + '/json'),
+      api('/api/runs/' + encodeURIComponent(id) + '/windows').catch(() => null),
+    ]);
+    add(el, watchSection(full, win, v), idleSection(full, v));
+  }
   add(el, h('section', { class: 'panel' }, h('div', { class: 'label' }, v.checks_title), rows));
 
   const notes = [...(v.notes || [])];
@@ -734,9 +941,99 @@ async function viewResult(id) {
     button(t('ui.result.copy_share'), 'solid', () => copyShare(id)),
     button(t('ui.result.save_share'), 'ghost', () => download('/api/runs/' + encodeURIComponent(id) + '/share.json', 'connverifier-share-' + id + '.json')),
     button(t('ui.result.save_full'), 'ghost', () => download('/api/runs/' + encodeURIComponent(id) + '/json', 'connverifier-' + id + '.json')),
-    h('a', { class: 'btn ghost', href: (v.checks || []).some((c) => c.id === 'tcp-capacity' || c.id.endsWith('-ports')) ? '#/more' : '#/' }, t('ui.result.again')),
+    h('a', { class: 'btn ghost', href: againRoute(v.checks || []) }, t('ui.result.again')),
     h('p', { class: 'hint' }, t('ui.result.share_note'))));
   return el;
+}
+
+function againRoute(checks) {
+  if (checks.some((c) => c.id === 'stability' || c.id.endsWith('-idle'))) return '#/stability';
+  if (checks.some((c) => c.id === 'tcp-capacity' || c.id.endsWith('-ports'))) return '#/more';
+  return '#/';
+}
+
+// watchSection draws each family's stability check over the whole run, from the
+// windows its run wrote to disk, with its events listed as the summary words them.
+function watchSection(full, win, v) {
+  const shown = full.checks.map((c, i) => ({ c, i })).filter(({ c }) => c.id === 'stability' && c.status !== 'SKIP');
+  if (!shown.length) return null;
+  const started = Date.parse(full.started);
+  const span = Date.parse(full.ended) - started;
+  const sec = h('section', { class: 'panel watch' }, h('div', { class: 'label' }, t('ui.result.timeline')));
+  for (const { c, i } of shown) {
+    const line = (v.checks || []).find((x) => x.index === i);
+    const rows = ((win && win.windows) || []).filter((w) => w.family === c.path.family);
+    const series = new Map([[c.path.family, rows.filter((w) => !w.invalid).map((w) => ({
+      at: Date.parse(w.end) - started, p50: w.p50_ms, loss: w.sent ? (100 * (w.sent - w.received)) / w.sent : 0,
+    }))]]);
+    const events = (c.events || []).map((e) => ({ ...e, start: Date.parse(e.at) - started }));
+    const canvas = h('canvas', { class: 'trace watch-chart' });
+    const max = h('span', { class: 'trace-max' });
+    add(sec, h('figure', { class: 'watch-fig' },
+      h('figcaption', {}, statusChip(c.status, t('status.' + c.status)), h('span', {}, line ? line.name : c.path.family)),
+      rows.length
+        ? [h('div', { class: 'trace-wrap' }, canvas, max),
+          h('div', { class: 'watch-axis' }, h('span', {}, clockTime(full.started)), h('span', {}, durationText(span)), h('span', {}, clockTime(full.ended)))]
+        : h('p', { class: 'hint' }, t('ui.result.timeline.no_windows')),
+      win && win.truncated ? h('p', { class: 'hint' }, t('ui.result.timeline.truncated')) : null,
+      h('ol', { class: 'events' }, line && line.events && line.events.length
+        ? runs(line.events.map((text, k) => ({ text, kind: ((c.events || [])[k] || {}).kind })), (x) => x.text)
+          .map(({ item, n }) => h('li', { class: 'ev k-' + item.kind }, h('span', {}, item.text, times(n))))
+        : h('li', { class: 'none' }, t('ui.stability.no_events')))));
+    if (rows.length) requestAnimationFrame(() => drawWatch(canvas, max, series, span, events));
+  }
+  add(sec, h('p', { class: 'legend' },
+    h('span', { class: 'key line' }, t('ui.result.timeline.p50')),
+    h('span', { class: 'key bars' }, t('ui.result.timeline.loss')),
+    h('span', { class: 'key band' }, t('ui.result.timeline.events'))));
+  return sec;
+}
+
+// IDLE_AXIS is the idle ruler's span, 10 s to 75 min, on a log scale.
+const IDLE_AXIS = [10e3, 75 * 60e3];
+
+function idlePos(ms) {
+  const [a, b] = IDLE_AXIS.map(Math.log);
+  return Math.max(0, Math.min(100, ((Math.log(ms) - a) / (b - a)) * 100)) + '%';
+}
+
+// idleSection lays each idle check on a ruler: its rungs, the interval the
+// timeout lies in, and the long-lived use's good and bad lines.
+function idleSection(full, v) {
+  const shown = full.checks.map((c, i) => ({ c, i })).filter(({ c }) => c.id.endsWith('-idle') && (c.status === 'PASS' || c.status === 'WARN'));
+  if (!shown.length) return null;
+  const sec = h('section', { class: 'panel idle' }, h('div', { class: 'label' }, t('ui.result.idle')));
+  for (const { c, i } of shown) {
+    const line = (v.checks || []).find((x) => x.index === i);
+    const metric = (id) => c.metrics.find((m) => m.id === id);
+    const survived = metric('idle.survived');
+    const lost = metric('idle.lost');
+    const use = (full.uses || []).find((u) => u.id === 'long_lived' && u.family === c.path.family);
+    const comp = use ? use.conditions[0].components.find((x) => x.id === c.id.replace('-', '_')) : null;
+    const ruler = h('div', { class: 'ruler', role: 'img', 'aria-label': line ? line.text : c.id });
+    if (survived && survived.value) {
+      const right = lost && lost.value ? idlePos(lost.value) : '100%';
+      add(ruler, h('div', { class: 'span' + (lost ? '' : ' open'), style: { left: idlePos(survived.value), width: 'calc(' + right + ' - ' + idlePos(survived.value) + ')' } }));
+    }
+    for (const m of c.metrics.filter((x) => x.id.startsWith('rung.') && x.value != null)) {
+      add(ruler, h('i', { class: 'rung ' + (m.value ? 'up' : 'down'), style: { left: idlePos(Number(m.id.slice(5)) * 1000) }, title: durationText(Number(m.id.slice(5)) * 1000) }));
+    }
+    if (comp) {
+      add(ruler,
+        h('b', { class: 'mark bad', style: { left: idlePos(comp.bad) } }, h('span', {}, t('ui.idle.bad', { value: durationText(comp.bad) }))),
+        h('b', { class: 'mark good', style: { left: idlePos(comp.good) } }, h('span', {}, t('ui.idle.good', { value: durationText(comp.good) }))));
+    }
+    const ticks = [15e3, 60e3, 5 * 60e3, 15 * 60e3, 30 * 60e3, 60 * 60e3];
+    add(sec, h('figure', { class: 'idle-fig' },
+      h('figcaption', {}, statusChip(c.status, t('status.' + c.status)), h('span', { class: 'check-name' }, line ? line.name : c.id), line && line.detail ? h('span', { class: 'check-detail' }, line.detail) : null),
+      ruler,
+      h('div', { class: 'ruler-axis' }, ticks.map((ms) => h('span', { style: { left: idlePos(ms) } }, durationText(ms))))));
+  }
+  add(sec, h('p', { class: 'legend' },
+    h('span', { class: 'key up' }, t('ui.idle.rung_up')),
+    h('span', { class: 'key down' }, t('ui.idle.rung_down')),
+    h('span', { class: 'key span' }, t('ui.idle.between'))));
+  return sec;
 }
 
 function useCard(u) {

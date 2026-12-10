@@ -88,8 +88,19 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 		default: // the pending update will also collect these points
 		}
 	}
-	for range 4 {
-		workers.Go(func() { cfg.watchConnection(run, sess, point) })
+	// A quarter heartbeat apart, so their heartbeats spread over the interval: an
+	// outage meets one within a quarter of it rather than all four at once.
+	for i := range 4 {
+		workers.Go(func() {
+			delay := time.NewTimer(time.Duration(i) * cfg.heartbeat / 4)
+			defer delay.Stop()
+			select {
+			case <-run.Done():
+				return
+			case <-delay.C:
+			}
+			cfg.watchConnection(run, sess, point)
+		})
 	}
 	var failed uint64
 	workers.Go(func() { failed = cfg.watchAddress(run, sess, point) })

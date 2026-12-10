@@ -917,6 +917,133 @@ ol.ledger .tally { display: flex; flex-wrap: wrap; gap: 12px; }
   animation: rise 0.2s ease both;
 }
 
+/* ---- stability ---- */
+
+.events-label { margin-top: 22px; }
+
+ol.events { list-style: none; margin: 0; padding: 0; }
+
+ol.events > li {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 4px 10px;
+  padding: 7px 0 7px 10px;
+  border-bottom: 1px solid var(--rule);
+  border-left: 3px solid var(--ev, var(--rule));
+  font-size: 13.5px;
+  color: var(--ink-2);
+  animation: rise 0.3s ease both;
+}
+
+ol.events > li > span:only-child { grid-column: 1 / -1; }
+ol.events time { font: 12px/1.65 var(--mono); color: var(--ink-3); }
+ol.events li.none { border-left-color: transparent; color: var(--ink-3); animation: none; }
+ol.events .times { margin-left: 8px; font: 600 12px/1 var(--mono); color: var(--ink); }
+.k-unreachable, .k-drop { --ev: var(--fail); }
+.k-loss { --ev: var(--warn); }
+.k-latency { --ev: var(--invalid); }
+.k-address, .k-route { --ev: var(--ink-3); }
+
+.watch-fig, .idle-fig { margin: 0 0 calc(var(--gap) * 1.1); }
+.watch-fig:last-of-type, .idle-fig:last-of-type { margin-bottom: 8px; }
+
+.watch-fig figcaption, .idle-fig figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  font-size: 14.5px;
+}
+
+.watch-fig .trace-wrap, .watch-chart { min-height: 160px; height: 160px; }
+.watch-fig ol.events { margin-top: 10px; }
+.watch-fig ol.events > li { grid-template-columns: 1fr; animation: none; }
+
+.watch-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font: 11px/1.4 var(--mono);
+  color: var(--ink-3);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.legend .key { display: inline-flex; align-items: center; gap: 8px; }
+.legend .key::before { content: ""; display: inline-block; width: 16px; height: 10px; }
+.legend .line::before { height: 0; border-top: 2px solid var(--accent); }
+.legend .bars::before { width: 10px; background: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 5px); }
+.legend .band::before { background: color-mix(in srgb, var(--fail) 18%, transparent); border-left: 2px solid var(--fail); }
+.legend .up::before { width: 9px; height: 9px; border-radius: 50%; background: var(--pass); }
+.legend .down::before { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--fail); background: var(--card); }
+.legend .span::before { background: var(--accent-soft); border: 1px solid var(--accent); }
+
+.ruler {
+  position: relative;
+  height: 46px;
+  margin: 26px 0 0;
+  border-bottom: 1px solid var(--rule-strong);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 24 - 1px), var(--trace-grid) calc(100% / 24 - 1px) calc(100% / 24));
+}
+
+.ruler .span {
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-bottom: 0;
+}
+
+.ruler .span.open {
+  border-right: 0;
+  background: linear-gradient(90deg, var(--accent-soft), transparent);
+}
+
+.ruler .rung {
+  position: absolute;
+  bottom: 14px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+
+.ruler .rung.up { background: var(--pass); }
+.ruler .rung.down { background: var(--card); border: 1.5px solid var(--fail); }
+
+.ruler .mark {
+  position: absolute;
+  top: -22px;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px dashed var(--m);
+}
+
+.ruler .mark span {
+  position: absolute;
+  top: 0;
+  left: 5px;
+  white-space: nowrap;
+  font: 600 11px/1.2 var(--mono);
+  text-transform: none;
+  color: var(--m);
+}
+
+.ruler .mark.good { --m: var(--pass); }
+.ruler .mark.bad { --m: var(--fail); }
+
+.ruler-axis { position: relative; height: 22px; font: 11px/1 var(--mono); color: var(--ink-3); }
+.ruler-axis span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
+
 /* ---- motion ---- */
 
 @keyframes rise {

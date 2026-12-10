@@ -13,9 +13,6 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
-// zone is the time zone a summary shows a run's start in.
-var zone = time.Local
-
 // Summary writes r's SummaryView in plain words: what each use can expect, a line for each check
 // and what to keep in mind. Open and external checks skipped for lack of a flag share one note.
 // It computes nothing: every number is one of r's.
@@ -63,7 +60,7 @@ func Summary(w io.Writer, r result.Run, cat *i18n.Catalog) error {
 func NewSummaryView(r result.Run, cat *i18n.Catalog) SummaryView {
 	v := SummaryView{
 		Header: cat.Text("summary.header", map[string]any{
-			"time": r.Started.In(zone).Format("2006-01-02 15:04"), "elapsed": took(cat, r.ElapsedMs),
+			"time": r.Started.Local().Format("2006-01-02 15:04"), "elapsed": took(cat, r.ElapsedMs),
 		}),
 		Paths:       []PathView{},
 		ChecksTitle: cat.Text("summary.checks", nil),
@@ -449,13 +446,13 @@ func ListLine(cat *i18n.Catalog, file string, r result.Run) string {
 
 // InterruptedLine describes the events and sealed segments available to replay.
 func InterruptedLine(cat *i18n.Catalog, dir string, started time.Time, events, segments int) string {
-	return cat.Text("report.list.interrupted", map[string]any{"file": dir, "time": started.In(zone).Format("2006-01-02 15:04"),
+	return cat.Text("report.list.interrupted", map[string]any{"file": dir, "time": started.Local().Format("2006-01-02 15:04"),
 		"events": events, "segments": segments})
 }
 
 // NewListView gives the start time, node label and nonzero check counts in display order.
 func NewListView(r result.Run, cat *i18n.Catalog) ListView {
-	v := ListView{Time: r.Started.In(zone).Format("2006-01-02 15:04"), Node: nodeLabel(r.Checks, ""), Counts: []StatusCount{}}
+	v := ListView{Time: r.Started.Local().Format("2006-01-02 15:04"), Node: nodeLabel(r.Checks, ""), Counts: []StatusCount{}}
 	counts := make(map[result.Status]int)
 	for _, c := range r.Checks {
 		counts[c.Status]++

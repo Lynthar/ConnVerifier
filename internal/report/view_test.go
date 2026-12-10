@@ -4,14 +4,12 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
 func TestViewGolden(t *testing.T) {
-	zone = time.UTC
 	run := summaryRuns(t)["check"]
 	golden := func(name string, view any) {
 		t.Helper()

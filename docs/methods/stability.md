@@ -25,8 +25,8 @@ The wire format is in [../protocol.md](../protocol.md); the check runs in a
 
 - **Echo.** STAMP packets, five a second at uniform-random intervals, as
   [`udp-baseline`](udp-baseline.md) sends them, each waited for 2 s.
-- **Long-lived connections.** Four data-plane connections, each with a heartbeat
-  every 30 s and a 5 s reply timeout, redialed after a drop with the backoff of
+- **Long-lived connections.** Four data-plane connections, opened a quarter of a
+  heartbeat apart, each with a heartbeat every 30 s and a 5 s reply timeout, redialed after a drop with the backoff of
   [`tcp-capacity`](tcp-capacity.md). Each drop is an event, with its bucket as
   there.
 - **Address.** Every 60 s the client asks the node, over a new HTTPS connection,

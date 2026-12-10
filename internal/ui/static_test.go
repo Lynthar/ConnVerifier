@@ -23,7 +23,7 @@ func TestPageTextKeysExist(t *testing.T) {
 			keys[string(m[1])] = true
 		}
 	}
-	for _, command := range []string{"check", "capacity", "ports"} {
+	for _, command := range []string{"check", "capacity", "ports", "stability"} {
 		keys["ui.command."+command] = true
 		keys["ui.confirm.title."+command] = true
 	}
