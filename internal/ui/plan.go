@@ -26,9 +26,10 @@ type plan struct {
 	id      string
 	expires time.Time
 
-	check    runner.Plan
-	capacity capacity.Config
-	ports    runner.PortsPlan
+	check     runner.Plan
+	capacity  capacity.Config
+	ports     runner.PortsPlan
+	stability runner.StabilityPlan
 }
 
 type planView struct {
@@ -38,8 +39,9 @@ type planView struct {
 		Offered bool     `json:"offered"`
 		Notice  []string `json:"notice"`
 	} `json:"mlab"`
-	Stress int `json:"stress"`
-	Steps  int `json:"steps"`
+	Stress     int   `json:"stress"`
+	Steps      int   `json:"steps"`
+	DurationMs int64 `json:"duration_ms,omitempty"`
 }
 
 type checkOptions struct {
@@ -64,6 +66,13 @@ type portsOptions struct {
 	Only    string `json:"only"`
 	Family  string `json:"family"`
 	Ports   string `json:"ports"`
+}
+
+type stabilityOptions struct {
+	Command  string `json:"command"`
+	Only     string `json:"only"`
+	Family   string `json:"family"`
+	Duration int    `json:"duration_s"`
 }
 
 type flagConfig interface {
@@ -208,6 +217,26 @@ func (p *plan) prepare(ctx context.Context, raw json.RawMessage, invite string, 
 		p.ports = pp
 		v.Stress, v.Steps = pp.Runs(), pp.Runs()
 		return []result.Message{pp.Notice()}, nil
+	case "stability":
+		var in stabilityOptions
+		if !decodeObject(raw, &in) {
+			return nil, i18n.Errorf("ui.error.body", nil)
+		}
+		args := []option{{"only", in.Only}, {"family", in.Family}}
+		if in.Duration != 0 {
+			args = append(args, option{"duration", strconv.Itoa(in.Duration) + "s"})
+		}
+		var cfg runner.StabilityConfig
+		if err := parseOptions(&cfg, invite, args...); err != nil {
+			return nil, planError(err, "config.stability.duration")
+		}
+		sp, err := cfg.Plan(ctx)
+		if err != nil {
+			return nil, planError(err, "ui.error.stability_options")
+		}
+		p.stability = sp
+		v.Steps, v.DurationMs = sp.Runs(), sp.Duration().Milliseconds()
+		return []result.Message{sp.Notice()}, nil
 	default:
 		return nil, i18n.Errorf("ui.error.command", nil)
 	}

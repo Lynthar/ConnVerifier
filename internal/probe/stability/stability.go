@@ -131,15 +131,15 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 	})
 	go func() { workers.Wait(); close(updates) }()
 
-	t := timeline{baselineSpan: cfg.baselineSpan, onWindow: cfg.OnWindow, onEvent: cfg.OnEvent}
-	announce := func(first int) {
-		for _, e := range t.events[first:] {
-			progress.Send(ctx, progress.Event{Kind: progress.TimelineEvent, Check: ID, Family: family, Timeline: eventUTC(e)})
+	t := timeline{baselineSpan: cfg.baselineSpan, onWindow: cfg.OnWindow}
+	t.onEvent = func(e result.Event) {
+		if cfg.OnEvent != nil {
+			cfg.OnEvent(e)
 		}
+		progress.Send(ctx, progress.Event{Kind: progress.TimelineEvent, Check: ID, Family: family, Timeline: e})
 	}
 	end := start
 	for w := range updates {
-		first := len(t.events)
 		pointMu.Lock()
 		batch := points
 		points = nil
@@ -148,12 +148,10 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 			t.point(e)
 		}
 		if w.end.IsZero() {
-			announce(first)
 			continue
 		}
 		t.observe(w)
 		end = w.end
-		announce(first)
 		tick := progress.Event{Kind: progress.Tick, Check: ID, Family: family, Elapsed: end.Sub(start),
 			Duration: duration, EventCount: len(t.events)}
 		if !w.invalid && w.sent > 0 {
@@ -164,9 +162,7 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 		}
 		progress.Send(ctx, tick)
 	}
-	first := len(t.events)
 	t.finish(end)
-	announce(first)
 	c := result.Check{ID: ID, MethodVersion: MethodVersion, Path: result.Path{Node: sess.Addr, Family: family, Protocol: "tcp+udp"},
 		Node: &result.NodeReport{Label: inv.Label, Version: sess.Resp.Node.Version}, Params: map[string]any{
 			"duration_ms": duration.Milliseconds(), "rate_per_s": cfg.echoRate, "reply_wait_ms": cfg.echoWait.Milliseconds(),

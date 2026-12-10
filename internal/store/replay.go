@@ -41,7 +41,7 @@ func (r *recording) family(family string) *recordedFamily {
 	return f
 }
 
-func readRows[T any](path string, take func(T)) error {
+func readRows[T any](path string, take func(T) error) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -56,11 +56,13 @@ func readRows[T any](path string, take func(T)) error {
 			}
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		take(row)
+		if err := take(row); err != nil {
+			return err
+		}
 	}
 }
 
-func readRecording(dir string) (*recording, error) {
+func recordingFiles(dir string) (*recording, error) {
 	base := strings.TrimSuffix(filepath.Base(dir), ".d")
 	if !runBase.MatchString(base) {
 		return nil, fmt.Errorf("invalid recording directory name %q", filepath.Base(dir))
@@ -83,12 +85,20 @@ func readRecording(dir string) (*recording, error) {
 			r.truncated = true
 		}
 	}
+	return r, nil
+}
+
+func readRecording(dir string) (*recording, error) {
+	r, err := recordingFiles(dir)
+	if err != nil {
+		return nil, err
+	}
 	type eventKey struct {
 		family, kind string
 		at           time.Time
 	}
 	index := map[eventKey]int{}
-	err = readRows(filepath.Join(dir, "events.jsonl"), func(row eventRow) {
+	err = readRows(filepath.Join(dir, "events.jsonl"), func(row eventRow) error {
 		row.At = row.At.UTC()
 		key := eventKey{row.Family, row.Kind, row.At}
 		f := r.family(row.Family)
@@ -98,12 +108,32 @@ func readRecording(dir string) (*recording, error) {
 			index[key] = len(f.events)
 			f.events = append(f.events, row.Event)
 		}
+		return nil
 	})
 	// A crash can cut the last append short. Earlier events were each synced.
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	return r, nil
+}
+
+// ReadWindows visits only sealed segments and reports whether the recorder hit
+// its window budget. Returning an error from visit stops reading immediately.
+func ReadWindows(dir string, visit func(string, stability.Window) error) (bool, error) {
+	r, err := recordingFiles(dir)
+	if err != nil {
+		return false, err
+	}
+	return r.truncated, r.readWindows(visit)
+}
+
+func (r *recording) readWindows(visit func(string, stability.Window) error) error {
+	for _, segment := range r.segments {
+		if err := readRows(segment, func(row windowRow) error { return visit(row.Family, row.Window) }); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // InterruptedCounts reads the start time and counts distinct events and sealed
@@ -125,13 +155,12 @@ func replay(dir string) (result.Run, error) {
 	if err != nil {
 		return result.Run{}, err
 	}
-	for _, segment := range r.segments {
-		if err := readRows(segment, func(row windowRow) {
-			f := r.family(row.Family)
-			f.windows = append(f.windows, row.Window)
-		}); err != nil {
-			return result.Run{}, err
-		}
+	if err := r.readWindows(func(family string, w stability.Window) error {
+		f := r.family(family)
+		f.windows = append(f.windows, w)
+		return nil
+	}); err != nil {
+		return result.Run{}, err
 	}
 	run := result.Run{Schema: result.Schema, Tool: result.Tool{Name: "connverifier"}, RunID: r.id,
 		Started: r.started, Ended: r.started, Interrupted: true, Checks: []result.Check{}}

@@ -2,9 +2,12 @@ package ui
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
+	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
@@ -23,6 +26,15 @@ func (r *run) send(e progress.Event) {
 	switch e.Kind {
 	case progress.Begin:
 		e.Checks = slices.Clone(e.Checks)
+	case progress.Tick:
+		if e.P50Ms != nil {
+			e.P50Ms = new(*e.P50Ms)
+		}
+		if e.LossPct != nil {
+			e.LossPct = new(*e.LossPct)
+		}
+	case progress.TimelineEvent:
+		e.Timeline.Params = maps.Clone(e.Timeline.Params)
 	case progress.Rate, progress.Hold, progress.Scan:
 		i := slices.IndexFunc(r.log, func(prev entry) bool {
 			p := prev.e
@@ -42,8 +54,8 @@ func (r *run) send(e progress.Event) {
 func (r *run) after(seq uint64) ([]entry, <-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	first := slices.IndexFunc(r.log, func(v entry) bool { return v.seq > seq })
-	if first < 0 {
+	first := sort.Search(len(r.log), func(i int) bool { return r.log[i].seq > seq })
+	if first == len(r.log) {
 		return nil, r.changed
 	}
 	return slices.Clone(r.log[first:]), r.changed
@@ -51,11 +63,11 @@ func (r *run) after(seq uint64) ([]entry, <-chan struct{}) {
 
 func (v entry) view(cat *i18n.Catalog) map[string]any {
 	if d := v.end; d != nil {
-		var msg string
-		if d.errorKey != "" {
-			msg = cat.Text(d.errorKey, nil)
+		var messages []string
+		for _, key := range d.errorKeys {
+			messages = append(messages, cat.Text(key, nil))
 		}
-		return map[string]any{"seq": v.seq, "kind": "done", "run_id": d.id, "interrupted": d.interrupted, "error": msg}
+		return map[string]any{"seq": v.seq, "kind": "done", "run_id": d.id, "interrupted": d.interrupted, "error": strings.Join(messages, " ")}
 	}
 	e := v.e
 	row := map[string]any{"seq": v.seq, "family": e.Family}
@@ -76,6 +88,23 @@ func (v entry) view(cat *i18n.Catalog) map[string]any {
 	case progress.Scan:
 		row["kind"], row["pass"], row["done"], row["total"] = "scan", e.Pass, e.Done, e.Total
 		row["reached"], row["paused"] = e.Reached, e.Paused
+	case progress.Tick:
+		row["kind"], row["events"] = "tick", e.EventCount
+		row["elapsed_ms"], row["duration_ms"] = e.Elapsed.Milliseconds(), e.Duration.Milliseconds()
+		if e.P50Ms != nil {
+			row["p50_ms"] = *e.P50Ms
+		}
+		if e.LossPct != nil {
+			row["loss_pct"] = *e.LossPct
+		}
+		return row
+	case progress.TimelineEvent:
+		ev := e.Timeline
+		if ev.Params == nil {
+			ev.Params = map[string]any{}
+		}
+		row["kind"] = "timeline"
+		row["event"] = map[string]any{"at": ev.At, "kind": ev.Kind, "duration_ms": ev.DurationMs, "open": ev.Open, "params": ev.Params}
 	}
 	if e.Kind == progress.Begin || e.Kind == progress.End {
 		row["text"] = report.ProgressName(cat, e) // the page shows the step and the status itself

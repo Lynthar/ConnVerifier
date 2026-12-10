@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sync/atomic"
 	"testing"
@@ -158,7 +159,7 @@ func TestMonitorOutageAndChangedSource(t *testing.T) {
 		}
 	})
 	c := n.run(ctx, 3500*time.Millisecond)
-	if c.Status != result.Warn || len(announced) != len(c.Events) {
+	if c.Status != result.Warn || !reflect.DeepEqual(announced, recorded) {
 		t.Fatalf("status %s, announced %+v, final %+v", c.Status, announced, c.Events)
 	}
 	wantValue(t, c, "unreachable.count", 1)

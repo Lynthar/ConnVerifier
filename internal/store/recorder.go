@@ -45,6 +45,9 @@ type Recorder struct {
 	windowErr, eventErr  error
 }
 
+// Dir is the recording directory alongside the eventual result.
+func (r *Recorder) Dir() string { return r.dir }
+
 // Begin creates an owner-only recording directory alongside the eventual result.
 func Begin(dir string, started time.Time, runID string) (*Recorder, error) {
 	base, err := resultBase(started, runID)

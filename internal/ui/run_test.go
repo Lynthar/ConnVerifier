@@ -68,6 +68,14 @@ type eventRow struct {
 	RunID       string        `json:"run_id"`
 	Interrupted bool          `json:"interrupted"`
 	Error       string        `json:"error"`
+	Check       string        `json:"check"`
+	Family      string        `json:"family"`
+	ElapsedMs   int64         `json:"elapsed_ms"`
+	DurationMs  int64         `json:"duration_ms"`
+	P50Ms       *float64      `json:"p50_ms"`
+	LossPct     *float64      `json:"loss_pct"`
+	Events      int           `json:"events"`
+	Event       result.Event  `json:"event"`
 }
 
 func readEvents(t *testing.T, w *httptest.ResponseRecorder) []eventRow {
@@ -110,6 +118,10 @@ func (a testAPI) fakeRuns(measure func(context.Context, string) result.Check) {
 	}
 	a.runPorts = func(ctx context.Context, _ runner.PortsPlan, _ string) ([]result.Check, error) {
 		return []result.Check{measure(ctx, "tcp-ports")}, nil
+	}
+	a.runStability = func(ctx context.Context, _ runner.StabilityPlan, _ string, r *store.Recorder) ([]result.Check, error) {
+		checks := []result.Check{measure(ctx, "stability")}
+		return checks, r.Close()
 	}
 }
 
@@ -277,7 +289,7 @@ func TestInvitePrecedence(t *testing.T) {
 }
 
 func TestCommandsShareOneRunAndStopSaves(t *testing.T) {
-	commands := []string{"check", "capacity", "ports"}
+	commands := []string{"check", "capacity", "ports", "stability"}
 	for _, command := range commands {
 		t.Run(command, func(t *testing.T) {
 			a := newAPI(t)
@@ -302,6 +314,9 @@ func TestCommandsShareOneRunAndStopSaves(t *testing.T) {
 			items := decoded[[]listItem](t, a.call("GET", "/api/runs", "", 200))
 			if !record.Interrupted || len(items) != 1 || !items[0].Interrupted {
 				t.Fatal("interrupted result missing from saved results")
+			}
+			if command == "stability" {
+				a.call("GET", "/api/runs/"+done.RunID+"/windows", "", 200)
 			}
 			a.call("POST", "/api/stop", "", 409)
 		})
@@ -347,6 +362,7 @@ func TestPlanOptions(t *testing.T) {
 	a := newAPI(t)
 	a.call("POST", "/api/plan", `{"command":"capacity"}`, 400)
 	a.call("POST", "/api/plan", `{"command":"ports"}`, 400)
+	a.call("POST", "/api/plan", `{"command":"stability"}`, 400)
 	a.putInvite(inviteFor("Test node"), false)
 	for _, tc := range []struct {
 		body, key string
@@ -361,6 +377,12 @@ func TestPlanOptions(t *testing.T) {
 		{`{"command":"ports","family":"6"}`, "config.runner.missing_family", map[string]any{"family": "6"}},
 		{`{"command":"ports","only":"tcp-ports,udp-ports"}`, "ui.error.ports_options", nil},
 		{`{"command":"ports","ports":"` + inviteFor("Test node") + `"}`, "ui.error.ports_options", nil},
+		{`{"command":"stability","duration_s":119}`, "config.stability.duration", nil},
+		{`{"command":"stability","duration_s":86401}`, "config.stability.duration", nil},
+		{`{"command":"stability","only":"tcp-idle,tcp-ports"}`, "config.runner.only", map[string]any{"value": `"tcp-ports"`, "checks": runner.StabilityCheckNames()}},
+		{`{"command":"stability","family":"ipv4"}`, "config.runner.family", map[string]any{"value": `"ipv4"`}},
+		{`{"command":"stability","family":"6"}`, "config.runner.missing_family", map[string]any{"family": "6"}},
+		{`{"command":"stability","only":"` + inviteFor("Test node") + `"}`, "ui.error.stability_options", nil},
 	} {
 		for lang, cat := range a.catalogs {
 			w := a.call("POST", "/api/plan?lang="+lang, tc.body, 400)

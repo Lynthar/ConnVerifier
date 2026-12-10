@@ -4,6 +4,7 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -79,18 +80,18 @@ func Save(dir string, run result.Run) (string, error) {
 	if err := privfile.Write(path, b.Bytes()); err != nil {
 		return "", err
 	}
-	saved, err := inventory(dir)
+	saved, err := ListRuns(dir)
 	if err != nil {
 		return path, err
 	}
 	for _, old := range saved[min(Keep, len(saved)):] {
-		if old.recording != "" {
-			if err := os.RemoveAll(old.recording); err != nil {
+		if old.Recording != "" {
+			if err := os.RemoveAll(old.Recording); err != nil {
 				return path, err
 			}
 		}
-		if old.file != "" {
-			if err := os.Remove(old.file); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if old.Result != "" {
+			if err := os.Remove(old.Result); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return path, err
 			}
 		}
@@ -101,11 +102,11 @@ func Save(dir string, run result.Run) (string, error) {
 // List returns the saved results in dir, newest first. A directory that does not
 // exist holds none.
 func List(dir string) ([]string, error) {
-	runs, err := inventory(dir)
+	runs, err := ListRuns(dir)
 	var paths []string
 	for _, r := range runs {
-		if r.file != "" {
-			paths = append(paths, r.file)
+		if r.Result != "" {
+			paths = append(paths, r.Result)
 		}
 	}
 	return paths, err
@@ -113,19 +114,24 @@ func List(dir string) ([]string, error) {
 
 // Interrupted lists recording directories without a final result, newest first.
 func Interrupted(dir string) ([]string, error) {
-	runs, err := inventory(dir)
+	runs, err := ListRuns(dir)
 	var paths []string
 	for _, r := range runs {
-		if r.recording != "" && r.file == "" {
-			paths = append(paths, r.recording)
+		if r.Recording != "" && r.Result == "" {
+			paths = append(paths, r.Recording)
 		}
 	}
 	return paths, err
 }
 
-type diskRun struct{ file, recording string }
+// RunFiles pairs a final JSON result with its recording directory when present.
+type RunFiles struct{ Result, Recording string }
 
-func inventory(dir string) ([]diskRun, error) {
+// Path returns the file or recording directory that Load can open for this run.
+func (f RunFiles) Path() string { return cmp.Or(f.Result, f.Recording) }
+
+// ListRuns returns saved results and interrupted recordings together, newest first.
+func ListRuns(dir string) ([]RunFiles, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -133,7 +139,7 @@ func inventory(dir string) ([]diskRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	var runs []diskRun
+	var runs []RunFiles
 	var previous string
 	for _, e := range slices.Backward(entries) {
 		ext := filepath.Ext(e.Name())
@@ -144,14 +150,14 @@ func inventory(dir string) ([]diskRun, error) {
 			continue
 		}
 		if base != previous {
-			runs = append(runs, diskRun{})
+			runs = append(runs, RunFiles{})
 			previous = base
 		}
 		r := &runs[len(runs)-1]
 		if recording {
-			r.recording = filepath.Join(dir, e.Name())
+			r.Recording = filepath.Join(dir, e.Name())
 		} else {
-			r.file = filepath.Join(dir, e.Name())
+			r.Result = filepath.Join(dir, e.Name())
 		}
 	}
 	return runs, nil

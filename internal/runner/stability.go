@@ -132,6 +132,9 @@ func (cfg StabilityConfig) Plan(ctx context.Context) (StabilityPlan, error) {
 // Families are the address families selected for the run.
 func (p StabilityPlan) Families() []string { return p.families }
 
+// Duration is how long the selected families run concurrently.
+func (p StabilityPlan) Duration() time.Duration { return p.cfg.duration }
+
 // Runs counts the families that open a session, one progress step each.
 func (p StabilityPlan) Runs() int {
 	n := 0

@@ -129,6 +129,9 @@ func TestRequestGuards(t *testing.T) {
 		{"parent path", "GET", "/api/runs/../x", testHost, "", "", "valid", 404},
 		{"encoded parent path", "GET", "/api/runs/%2e%2e%2fx/json", testHost, "", "", "valid", 404},
 		{"unlisted", "GET", "/api/runs/20010101T010101Z-abcd", testHost, "", "", "valid", 404},
+		{"windows wrong host", "GET", "/api/runs/20010101T010101Z-abcd/windows", "elsewhere.example:9876", "", "", "valid", 403},
+		{"windows foreign origin", "GET", "/api/runs/20010101T010101Z-abcd/windows", testHost, "https://elsewhere.example", "", "valid", 403},
+		{"windows without token", "GET", "/api/runs/20010101T010101Z-abcd/windows", testHost, "", "", "", 401},
 		{"no unsaved result", "GET", "/api/runs/last", testHost, "", "", "valid", 404},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

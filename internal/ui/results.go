@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
+	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
+	"github.com/Lynthar/ConnVerifier/internal/probe/stability"
 	"github.com/Lynthar/ConnVerifier/internal/report"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 	"github.com/Lynthar/ConnVerifier/internal/share"
@@ -21,7 +24,7 @@ type listItem struct {
 	Command     string `json:"command"`
 }
 
-func resultID(path string) string { return strings.TrimSuffix(filepath.Base(path), ".json") }
+func resultID(path string) string { return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) }
 
 // The saved envelope identifies the command by the checks it produced.
 func commandOf(r result.Run) string {
@@ -31,61 +34,99 @@ func commandOf(r result.Run) string {
 			return "capacity"
 		case ports.TCPID, ports.UDPID:
 			return "ports"
+		case idle.TCPID, idle.UDPID, stability.ID:
+			return "stability"
 		}
 	}
 	return "check"
 }
 
+func (s *server) savedRuns() ([]store.RunFiles, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	files, err := store.ListRuns(s.resultDir)
+	if s.recording != "" && s.current.state().Running {
+		files = slices.DeleteFunc(files, func(f store.RunFiles) bool {
+			return f.Result == "" && f.Recording == s.recording
+		})
+	}
+	return files, err
+}
+
 func (s *server) list(q request) {
-	paths, err := store.List(s.resultDir)
+	runs, err := s.savedRuns()
 	if err != nil {
 		q.fail(http.StatusInternalServerError, "ui.error.read_result")
 		return
 	}
-	items := make([]listItem, 0, len(paths))
-	for _, path := range paths {
+	items := make([]listItem, 0, len(runs))
+	for _, files := range runs {
+		path := files.Path()
 		record, err := store.Load(path)
 		if err != nil {
 			continue // one unreadable file does not hide the others
 		}
+		command := "stability" // an interrupted recording may have no sealed rows
+		if files.Result != "" {
+			command = commandOf(record)
+		}
 		items = append(items, listItem{ListView: report.NewListView(record, q.cat), ID: resultID(path),
-			Interrupted: record.Interrupted, Command: commandOf(record)})
+			Interrupted: record.Interrupted, Command: command})
 	}
 	q.json(http.StatusOK, items)
 }
 
-// load opens only paths returned by List. "last" refers to the current run's unsaved result.
+func findRun(runs []store.RunFiles, id string) store.RunFiles {
+	for _, files := range runs {
+		if resultID(files.Path()) == id {
+			return files
+		}
+	}
+	return store.RunFiles{}
+}
+
+func (s *server) unsavedResult() (*result.Run, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r := s.current; r != nil {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.outcome != nil && r.outcome.unsaved != nil {
+			return r.outcome.unsaved, s.recording
+		}
+	}
+	return nil, ""
+}
+
+// load opens only paths in the store's inventory. "last" is the current run's unsaved result.
 func (s *server) load(id string) (*result.Run, error) {
 	if id == "last" {
-		if r := s.currentRun(); r != nil {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			if r.outcome != nil {
-				return r.outcome.unsaved, nil
-			}
-		}
-		return nil, nil
+		r, _ := s.unsavedResult()
+		return r, nil
 	}
-	paths, err := store.List(s.resultDir)
+	runs, err := s.savedRuns()
 	if err != nil {
 		return nil, err
 	}
-	for _, path := range paths {
-		if resultID(path) == id {
-			r, err := store.Load(path)
-			return &r, err
-		}
+	path := findRun(runs, id).Path()
+	if path == "" {
+		return nil, nil
 	}
-	return nil, nil
+	r, err := store.Load(path)
+	return &r, err
 }
 
 func (s *server) result(q request) {
 	id, format, suffix := strings.Cut(strings.TrimPrefix(q.URL.Path, "/api/runs/"), "/")
-	if id == "" || suffix && format != "json" && format != "share.json" && format != "share.txt" {
+	if id == "" || suffix && format != "json" && format != "share.json" && format != "share.txt" && format != "windows" {
 		q.fail(http.StatusNotFound, "ui.error.not_found")
 		return
 	}
 	if !q.allow(http.MethodGet) {
+		return
+	}
+	if format == "windows" {
+		s.windows(q, id)
 		return
 	}
 	record, err := s.load(id)

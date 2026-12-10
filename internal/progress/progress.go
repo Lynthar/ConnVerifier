@@ -19,7 +19,7 @@ const (
 	Hold                          // connections held during a capacity check
 	Scan                          // progress through a pass of a port scan
 	Tick                          // a stability window was measured
-	TimelineEvent                 // a stability interval began or a point event occurred
+	TimelineEvent                 // a point event or an updated stability interval
 )
 
 type Event struct {

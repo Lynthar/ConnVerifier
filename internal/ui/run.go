@@ -22,7 +22,7 @@ type runState struct {
 type completion struct {
 	id          string
 	interrupted bool
-	errorKey    string
+	errorKeys   []string
 	unsaved     *result.Run
 }
 
@@ -79,7 +79,7 @@ func (s *server) start(q request) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	r := &run{command: p.command, cancel: cancel, finished: make(chan struct{}), changed: make(chan struct{})}
-	s.current, s.plan = r, nil
+	s.current, s.plan, s.recording = r, nil, ""
 	state := r.state()
 	s.mu.Unlock()
 	go s.execute(progress.With(ctx, r.send), r, p)
@@ -110,24 +110,44 @@ func (r *run) interrupt() bool {
 
 func (s *server) execute(ctx context.Context, r *run, p *plan) {
 	started := time.Now()
-	checks, families, err := s.measure(ctx, p)
+	end := &completion{}
+	var id string
+	var recorder *store.Recorder
+	if p.command == "stability" {
+		id = runner.NewRunID()
+		s.mu.Lock()
+		var err error
+		recorder, err = store.Begin(s.resultDir, started, id)
+		if err != nil {
+			end.errorKeys = append(end.errorKeys, "ui.error.recording")
+		} else {
+			s.recording = recorder.Dir()
+		}
+		s.mu.Unlock()
+	}
+	checks, families, err := s.measure(ctx, p, recorder)
+	if err != nil && recorder != nil && checks != nil {
+		// Stability returns its checks alongside a recorder write or close error.
+		end.errorKeys = append(end.errorKeys, "ui.error.recording")
+		err = nil
+	}
 	var record result.Run
 	if err == nil {
-		record = runner.NewRun(started, time.Now(), families, s.opts.Version, checks...)
+		record = runner.NewRunWithID(id, started, time.Now(), families, s.opts.Version, checks...)
 	}
 	r.mu.Lock()
-	interrupted := ctx.Err() != nil
+	end.interrupted = ctx.Err() != nil
 	r.cancel()
 	r.cancel = nil
 	r.mu.Unlock()
-	end := &completion{interrupted: interrupted}
 	if err != nil {
-		end.errorKey = "ui.error.measure"
+		end.errorKeys = append(end.errorKeys, "ui.error.measure")
 	} else {
-		record.Interrupted = interrupted
+		record.Interrupted = end.interrupted
 		path, err := store.Save(s.resultDir, record)
 		if err != nil {
-			end.unsaved, end.errorKey = &record, "ui.error.save_result"
+			end.unsaved = &record
+			end.errorKeys = append(end.errorKeys, "ui.error.save_result")
 		} else {
 			end.id = resultID(path)
 		}
@@ -142,7 +162,7 @@ func (s *server) execute(ctx context.Context, r *run, p *plan) {
 	r.mu.Unlock()
 }
 
-func (s *server) measure(ctx context.Context, p *plan) ([]result.Check, []string, error) {
+func (s *server) measure(ctx context.Context, p *plan, recorder *store.Recorder) ([]result.Check, []string, error) {
 	switch p.command {
 	case "check":
 		f := s.runCheck
@@ -158,6 +178,13 @@ func (s *server) measure(ctx context.Context, p *plan) ([]result.Check, []string
 		}
 		checks, err := f(ctx, p.ports, s.opts.Version)
 		return checks, p.ports.Families(), err
+	case "stability":
+		f := s.runStability
+		if f == nil {
+			f = runner.Stability
+		}
+		checks, err := f(ctx, p.stability, s.opts.Version, recorder)
+		return checks, p.stability.Families(), err
 	default: // capacity
 		f := s.runCapacity
 		if f == nil {

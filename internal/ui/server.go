@@ -50,14 +50,16 @@ type server struct {
 	session  string
 	source   string
 
-	mu      sync.Mutex
-	plan    *plan
-	current *run
+	mu        sync.Mutex
+	plan      *plan
+	current   *run
+	recording string // the current run's recording directory, when available
 
 	// Tests replace these; nil runs the corresponding measurement.
-	runCheck    func(context.Context, runner.Plan, string) ([]result.Check, error)
-	runCapacity func(context.Context, capacity.Config, string) (result.Check, error)
-	runPorts    func(context.Context, runner.PortsPlan, string) ([]result.Check, error)
+	runCheck     func(context.Context, runner.Plan, string) ([]result.Check, error)
+	runCapacity  func(context.Context, capacity.Config, string) (result.Check, error)
+	runPorts     func(context.Context, runner.PortsPlan, string) ([]result.Check, error)
+	runStability func(context.Context, runner.StabilityPlan, string, *store.Recorder) ([]result.Check, error)
 }
 
 func newServer(ctx context.Context, opts Options, port, resultDir, invitePath string) (*server, error) {

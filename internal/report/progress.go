@@ -69,6 +69,9 @@ func NewProgress(w io.Writer, cat *i18n.Catalog, live bool) *Progress {
 // Send waits for room for step boundaries and timeline events. Live readings
 // may be dropped when the queue is full. After Close it has no effect.
 func (p *Progress) Send(e progress.Event) {
+	if e.Kind == progress.TimelineEvent && e.Timeline.DurationMs > 0 {
+		return // the terminal announces each event once, when it starts
+	}
 	keep := e.Kind == progress.Begin || e.Kind == progress.End || e.Kind == progress.TimelineEvent
 	if !p.live && !keep {
 		return
@@ -147,7 +150,8 @@ func ProgressText(cat *i18n.Catalog, e progress.Event) string {
 		return cat.Text("progress.tick", map[string]any{"check": ProgressName(cat, e), "elapsed": took(cat, e.Elapsed.Milliseconds()),
 			"duration": took(cat, e.Duration.Milliseconds()), "echo": echo, "count": e.EventCount})
 	case progress.TimelineEvent:
-		return cat.Text("progress.event", map[string]any{"check": ProgressName(cat, e), "event": eventText(cat, e.Timeline, true)})
+		started := e.Timeline.Open && e.Timeline.DurationMs == 0
+		return cat.Text("progress.event", map[string]any{"check": ProgressName(cat, e), "event": eventText(cat, e.Timeline, started)})
 	case progress.Scan:
 		paused := ""
 		if e.Paused {

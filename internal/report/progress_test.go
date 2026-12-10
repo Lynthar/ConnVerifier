@@ -263,3 +263,21 @@ func TestFullProgressQueueDropsTicksAndKeepsEvents(t *testing.T) {
 		t.Fatalf("rendered %d ticks, timeline event missing or repeated, read error %v", n, err)
 	}
 }
+
+func TestStabilityIntervalProgress(t *testing.T) {
+	cat, _ := i18n.Load("en")
+	e := progress.Event{Kind: progress.TimelineEvent, Check: "stability", Family: "ipv4",
+		Timeline: result.Event{At: time.Unix(0, 0).UTC(), Kind: "unreachable", Open: true}}
+	var out bytes.Buffer
+	p := NewProgress(&out, cat, false)
+	p.Send(e)
+	e.Timeline.Open, e.Timeline.DurationMs = false, 20000
+	p.Send(e)
+	p.Close()
+	if got := out.String(); !strings.Contains(got, "began") || strings.Count(got, "No echo came back") != 1 {
+		t.Fatalf("terminal announcements: %q", got)
+	}
+	if got := ProgressText(cat, e); !strings.Contains(got, "20 s") || strings.Contains(got, "began") {
+		t.Fatalf("closed interval: %q", got)
+	}
+}
