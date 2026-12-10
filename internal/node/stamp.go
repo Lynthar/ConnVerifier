@@ -13,9 +13,9 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
-// stampState is one session's STAMP reflector: stateful, so its own sequence
-// number lets the client tell forward from return loss (RFC 8762 §4). Only the
-// reflector goroutine touches from and rate; the counters are read at session end.
+// stampState holds one session's STAMP or echo key, rate and counters. STAMP uses
+// received as its reflector sequence to distinguish forward and return loss (RFC 8762 §4).
+// Only the reflector goroutine touches from and rate.
 type stampState struct {
 	ssid uint16
 	key  []byte
@@ -71,8 +71,13 @@ func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
 		}
 		received := time.Now()
 		if ssid, ok := protocol.HoldSSID(buf[:n]); ok {
-			if sess := s.store.stampSession(ssid, received); sess != nil && sess.idle != nil {
-				s.store.handleHold(ctx, sess, pc, from, buf[:n], received)
+			if sess := s.store.stampSession(ssid, received); sess != nil {
+				switch sess.check {
+				case protocol.CheckStability:
+					s.store.handleHold(ctx, sess, pc, from, buf[:n], received)
+				case protocol.CheckUDPCapacity:
+					sess.handleEcho(pc, from, buf[:n], received)
+				}
 			}
 			continue
 		}
@@ -81,7 +86,7 @@ func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
 			continue
 		}
 		sess := s.store.stampSession(ssid, received)
-		if sess == nil {
+		if sess == nil || sess.check == protocol.CheckUDPCapacity {
 			continue
 		}
 		st := sess.stamp
@@ -107,6 +112,28 @@ func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
 			SenderSeq: p.Seq, SenderTime: p.Timestamp, Timestamp: protocol.NTPTime(time.Now()),
 		}.Marshal(st.key)
 		pc.WriteTo(reply[:], from)
+	}
+}
+
+func (sess *session) handleEcho(pc net.PacketConn, from net.Addr, b []byte, received time.Time) {
+	st := sess.stamp
+	p, err := protocol.ParseHold(b, st.key)
+	if err != nil || p.Kind != protocol.HoldEchoRequest {
+		return
+	}
+	addr := udpAddrPort(from)
+	if addr.Addr() != sess.ip {
+		st.otherAddr.Add(1)
+		return
+	}
+	if !st.rate.allow(received) {
+		st.overRate.Add(1)
+		return
+	}
+	p.Kind, p.Addr = protocol.HoldEchoReply, addr
+	reply := p.Marshal(st.key)
+	if _, err := pc.WriteTo(reply[:], from); err == nil {
+		st.received.Add(1)
 	}
 }
 

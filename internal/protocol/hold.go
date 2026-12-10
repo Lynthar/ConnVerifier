@@ -12,9 +12,11 @@ import (
 const HoldLen = 64
 
 const (
-	HoldRequest = 1
-	HoldAck     = 2
-	HoldProbe   = 3
+	HoldRequest     = 1
+	HoldAck         = 2
+	HoldProbe       = 3
+	HoldEchoRequest = 4
+	HoldEchoReply   = 5
 )
 
 const holdMagic = "CVH1"
@@ -22,6 +24,12 @@ const holdMagic = "CVH1"
 // HoldKey derives the session's HOLD key, separate from its STAMP key.
 func HoldKey(secret []byte) []byte {
 	key, _ := hkdf.Key(sha256.New, secret, nil, "CVH1 hold", 32)
+	return key
+}
+
+// EchoKey derives the key for a udp-capacity session's echo requests and replies.
+func EchoKey(secret []byte) []byte {
+	key, _ := hkdf.Key(sha256.New, secret, nil, "CVH1 echo", 32)
 	return key
 }
 
@@ -50,7 +58,7 @@ func (p Hold) Marshal(key []byte) [HoldLen]byte {
 	binary.BigEndian.PutUint16(b[6:8], p.SSID)
 	binary.BigEndian.PutUint32(b[8:12], p.Seq)
 	binary.BigEndian.PutUint32(b[12:16], p.IdleMs)
-	if p.Kind != HoldRequest {
+	if p.Kind != HoldRequest && p.Kind != HoldEchoRequest {
 		addr := p.Addr.Addr().As16()
 		copy(b[16:32], addr[:])
 		binary.BigEndian.PutUint16(b[32:34], p.Addr.Port())
@@ -62,12 +70,15 @@ func (p Hold) Marshal(key []byte) [HoldLen]byte {
 // ParseHold verifies the datagram under key and decodes it.
 func ParseHold(b, key []byte) (Hold, error) {
 	ssid, ok := HoldSSID(b)
-	if !ok || b[4] < HoldRequest || b[4] > HoldProbe || b[5] != 0 ||
+	if !ok || b[4] < HoldRequest || b[4] > HoldEchoReply || b[5] != 0 ||
 		[14]byte(b[34:48]) != [14]byte{} || !hmac.Equal(b[48:], mac(b[:48], key)) {
 		return Hold{}, ErrMalformed
 	}
 	p := Hold{Kind: b[4], SSID: ssid, Seq: binary.BigEndian.Uint32(b[8:12]), IdleMs: binary.BigEndian.Uint32(b[12:16])}
-	if p.Kind == HoldRequest {
+	if (p.Kind == HoldEchoRequest || p.Kind == HoldEchoReply) && p.IdleMs != 0 {
+		return Hold{}, ErrMalformed
+	}
+	if p.Kind == HoldRequest || p.Kind == HoldEchoRequest {
 		if [18]byte(b[16:34]) != [18]byte{} {
 			return Hold{}, ErrMalformed
 		}

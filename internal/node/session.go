@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -59,19 +60,22 @@ func (c *dataConn) send(f protocol.Frame) error {
 }
 
 type session struct {
-	id      [16]byte
-	secret  []byte
-	invite  string // token hash of the invite that created it
-	granted protocol.Limits
-	expires time.Time
-	dials   bucket
-	conns   map[*dataConn]struct{} // live; guarded by store.mu
-	stamp   *stampState            // nil unless granted a STAMP rate
-	idle    *idleState             // stability sessions only
-	load    *loadState             // nil unless granted load
-	loadAns *protocol.LoadGrant    // what to answer about load; nil when not asked or not offered
-	ports   *portsState            // nil unless granted port probes
-	speed   *speedState            // nil unless its load is UDP speed tests
+	id          [16]byte
+	secret      []byte
+	invite      string     // token hash of the invite that created it
+	ip          netip.Addr // source of the session's control connection
+	check       string
+	granted     protocol.Limits
+	expires     time.Time
+	dials       bucket
+	conns       map[*dataConn]struct{} // live; guarded by store.mu
+	stamp       *stampState            // nil unless granted STAMP or udp-capacity echo
+	idle        *idleState             // stability sessions only
+	load        *loadState             // nil unless granted load
+	loadAns     *protocol.LoadGrant    // what to answer about load; nil when not asked or not offered
+	ports       *portsState            // nil unless granted port probes
+	speed       *speedState            // nil unless its load is UDP speed tests
+	listenDrops *uint64                // host counter at the start of tcp-capacity, when known
 }
 
 // store holds sessions and enforces every count: sessions per invite and in
@@ -131,14 +135,23 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 		DialRate:     min(want.DialRate, lim.MaxDialRate),
 		DurationS:    lim.MaxDurationS,
 		IdleTimeoutS: min(want.IdleTimeoutS, lim.MaxIdleTimeoutS),
-		StampRate:    min(want.StampRate, lim.MaxStampRate),
 		PortRate:     min(want.PortRate, lim.MaxPortRate),
+	}
+	deriveKey := protocol.StampKey
+	if check == protocol.CheckUDPCapacity {
+		// The invite bounds echo traffic through its mapping count and dial rate.
+		g.StampRate = min(want.StampRate, g.Connections/5+3*g.DialRate, protocol.MaxStampRate)
+		deriveKey = protocol.EchoKey
+	} else {
+		g.StampRate = min(want.StampRate, lim.MaxStampRate)
 	}
 	if want.DurationS > 0 {
 		g.DurationS = min(want.DurationS, lim.MaxDurationS)
 	}
 	sess := &session{
 		invite:  invite,
+		ip:      ip,
+		check:   check,
 		granted: g,
 		expires: now.Add(time.Duration(g.DurationS) * time.Second),
 		dials:   newBucket(float64(g.DialRate), float64(g.DialRate), now),
@@ -147,6 +160,11 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 	}
 	rand.Read(sess.id[:])
 	rand.Read(sess.secret)
+	if check == protocol.CheckTCPCapacity {
+		if drops, ok := netenv.ListenDrops(); ok {
+			sess.listenDrops = &drops
+		}
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -163,7 +181,7 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 		sess.idle = &idleState{key: protocol.HoldKey(sess.secret), udp: make(map[uint32]*holdMapping)}
 	}
 	if g.StampRate > 0 {
-		sess.stamp = newStampState(s.freeSSID(), protocol.StampKey(sess.secret), g.StampRate, now)
+		sess.stamp = newStampState(s.freeSSID(), deriveKey(sess.secret), g.StampRate, now)
 		s.bySSID[sess.stamp.ssid] = sess
 	}
 	if want.LoadBytes > 0 && lim.MaxLoadBytes > 0 && s.maxLoadSessions > 0 {
@@ -259,6 +277,20 @@ func (s *store) loadAllowance(ip netip.Addr) int {
 	for _, sess := range s.sessions {
 		if sess.load != nil && sess.load.ip == ip {
 			n += sess.load.conns
+		}
+	}
+	return n
+}
+
+// capacityAllowance gives a TCP capacity session's source three seconds of dials awaiting HELLO.
+func (s *store) capacityAllowance(ip netip.Addr) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	n := 0
+	for _, sess := range s.sessions {
+		if sess.ip == ip && sess.check == protocol.CheckTCPCapacity && now.Before(sess.expires) {
+			n += 3 * sess.granted.DialRate
 		}
 	}
 	return n

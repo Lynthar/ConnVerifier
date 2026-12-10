@@ -35,6 +35,36 @@ func TestHoldWire(t *testing.T) {
 	}
 }
 
+func TestHoldEchoWire(t *testing.T) {
+	key := EchoKey(testSecret)
+	if hex.EncodeToString(key) != "641978d36b081282477d92ad94d2e0fceafc073dc037008ab8fdb151929f27bc" {
+		t.Fatalf("echo key = %x", key)
+	}
+	for _, p := range []Hold{
+		{Kind: HoldEchoRequest, SSID: 2, Seq: 7},
+		{Kind: HoldEchoReply, SSID: 2, Seq: 7, Addr: netip.MustParseAddrPort("192.0.2.7:51234")},
+	} {
+		wire := p.Marshal(key)
+		if got, err := ParseHold(wire[:], key); err != nil || got != p {
+			t.Fatalf("echo round trip = %+v, %v; want %+v", got, err, p)
+		}
+		if _, err := ParseHold(wire[:], HoldKey(testSecret)); !errors.Is(err, ErrMalformed) {
+			t.Fatalf("echo verified with idle key: %v", err)
+		}
+		p.IdleMs = 1
+		wire = p.Marshal(key)
+		if _, err := ParseHold(wire[:], key); !errors.Is(err, ErrMalformed) {
+			t.Errorf("kind %d with an idle interval: %v", p.Kind, err)
+		}
+	}
+	bad := Hold{Kind: HoldEchoRequest}.Marshal(key)
+	bad[32] = 1
+	copy(bad[48:], mac(bad[:48], key))
+	if _, err := ParseHold(bad[:], key); !errors.Is(err, ErrMalformed) {
+		t.Errorf("echo request with a source port: %v", err)
+	}
+}
+
 func TestHoldRejectsMalformed(t *testing.T) {
 	key := HoldKey(testSecret)
 	request := Hold{Kind: HoldRequest, SSID: 1, Seq: 2, IdleMs: 30000}.Marshal(key)
@@ -66,6 +96,8 @@ func FuzzParseHold(f *testing.F) {
 	for _, p := range []Hold{
 		{Kind: HoldRequest, SSID: 3, Seq: 2, IdleMs: 15000},
 		{Kind: HoldProbe, SSID: 3, Addr: netip.MustParseAddrPort("192.0.2.3:6000")},
+		{Kind: HoldEchoRequest, SSID: 3, Seq: 2},
+		{Kind: HoldEchoReply, SSID: 3, Seq: 2, Addr: netip.MustParseAddrPort("[2001:db8::3]:6000")},
 	} {
 		wire := p.Marshal(key)
 		f.Add(wire[:])

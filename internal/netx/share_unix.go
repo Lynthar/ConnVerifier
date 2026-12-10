@@ -9,8 +9,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var portTaken error = syscall.EADDRINUSE
-
 // sharePort lets sockets of this process connect from one local port. Linux
 // needs SO_REUSEADDR only; the BSDs refuse a second bind before the first socket
 // connects unless SO_REUSEPORT is set too (measured on macOS).

@@ -65,6 +65,7 @@ const (
 // Checks a session can be opened for.
 const (
 	CheckTCPCapacity = "tcp-capacity"
+	CheckUDPCapacity = "udp-capacity"
 	CheckBaseline    = "baseline" // udp-baseline and tcp-baseline, side by side
 	CheckLoad        = "load"     // tcp-load or quic-load: load endpoints, with STAMP and an echo connection beside them
 	CheckPorts       = "ports"    // tcp-ports and udp-ports: a probe to every port
@@ -105,20 +106,18 @@ const (
 	maxMessage     = 256
 )
 
-// Limits are what a session asks for (want) or is allowed (granted). In a request
-// DurationS 0 means "as long as the node allows"; granted values are never 0.
-// StampRate is STAMP packets per second, 0 when the session sends none; PortRate
-// port probes per second, both protocols together. LoadBytes
-// and LoadConnections are asked for only: a grant comes back as SessionResponse.Load.
+// Limits are what a session asks for (want) or is allowed (granted); granted values
+// are never 0. A udp-capacity session counts UDP mappings in Connections and echo
+// packets per second in StampRate.
 type Limits struct {
 	Connections     int   `json:"connections"`
 	DialRate        int   `json:"dial_rate"`
-	DurationS       int   `json:"duration_s"`
+	DurationS       int   `json:"duration_s"` // 0 requests the node's maximum
 	IdleTimeoutS    int   `json:"idle_timeout_s"`
-	StampRate       int   `json:"stamp_rate,omitempty"`
-	LoadBytes       int64 `json:"load_bytes,omitempty"`
+	StampRate       int   `json:"stamp_rate,omitempty"` // STAMP or echo packets per second, 0 disables replies
+	LoadBytes       int64 `json:"load_bytes,omitempty"` // load limits are requested here and granted in SessionResponse.Load
 	LoadConnections int   `json:"load_connections,omitempty"`
-	PortRate        int   `json:"port_rate,omitempty"`
+	PortRate        int   `json:"port_rate,omitempty"` // port probes per second over both protocols
 }
 
 func (l Limits) validate(granted bool) error {
@@ -184,11 +183,15 @@ type Load struct {
 type NodeInfo struct {
 	Version string `json:"version"`
 	Load    Load   `json:"load"`
+	FDLimit int    `json:"fd_limit,omitempty"` // process open-file limit, 0 when unknown or unlimited
 }
 
 func (n NodeInfo) validate() error {
 	if err := shortStrings(n.Version); err != nil {
 		return err
+	}
+	if n.FDLimit < 0 {
+		return errors.New("fd_limit must be non-negative")
 	}
 	l := n.Load
 	if l.Sessions < 0 || l.Connections < 0 || l.MaxConnections < 0 || l.UptimeS < 0 ||
@@ -347,14 +350,14 @@ type SenderCounts struct {
 	Resent uint64 `json:"resent"`
 }
 
-// StampGrant identifies a session's STAMP packets (RFC 8972 SSID); never 0.
+// StampGrant gives the nonzero SSID for STAMP (RFC 8972) or for udp-capacity echo packets.
 type StampGrant struct {
 	SSID uint16 `json:"ssid"`
 }
 
-// StampCounts are what the node's reflector saw of one session. Received counts
-// authenticated packets it answered; OverRate and OtherAddr are packets it dropped
-// for exceeding the granted rate or for coming from another source address.
+// StampCounts covers STAMP and udp-capacity echo. Received counts authenticated requests
+// answered, OverRate counts rate-limited drops and OtherAddr counts wrong-source drops.
+// Echo accepts any source port on the IP that opened the session.
 type StampCounts struct {
 	Received  uint64 `json:"received"`
 	OverRate  uint64 `json:"over_rate"`
@@ -479,14 +482,14 @@ func DecodeID(s string) ([16]byte, error) {
 	return id, decodeFixed(s, id[:])
 }
 
-// SessionEnd answers DELETE on a session with the node's load at that moment, for
-// a session that sent STAMP packets what the reflector saw of them, for one
-// granted load what the load endpoints saw, and for a ports session its probes.
+// SessionEnd answers DELETE with the node's current load and the counts for the
+// session's grants. Stamp counts echo requests for udp-capacity.
 type SessionEnd struct {
-	Node  NodeInfo     `json:"node"`
-	Stamp *StampCounts `json:"stamp,omitempty"`
-	Load  *LoadCounts  `json:"load,omitempty"`
-	Ports *PortCounts  `json:"ports,omitempty"`
+	Node        NodeInfo     `json:"node"`
+	Stamp       *StampCounts `json:"stamp,omitempty"`
+	Load        *LoadCounts  `json:"load,omitempty"`
+	Ports       *PortCounts  `json:"ports,omitempty"`
+	ListenDrops *uint64      `json:"listen_drops,omitempty"` // host-wide TCP listen drops during tcp-capacity, when known
 }
 
 // PortCounts are what the node did with a ports session's probes: TCP and UDP

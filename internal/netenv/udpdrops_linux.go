@@ -17,34 +17,11 @@ func udpCounter(name string) (uint64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	n, ok := snmpUDP(string(v4), name)
+	n, ok := snmpCounter(string(v4), "Udp:", name)
 	if v6, err := os.ReadFile("/proc/net/snmp6"); err == nil {
 		n += snmp6UDP(string(v6), name)
 	}
 	return n, ok
-}
-
-// snmpUDP reads the counter named name from /proc/net/snmp: a line naming the Udp
-// counters, then a line with their values.
-func snmpUDP(text, name string) (uint64, bool) {
-	var names []string
-	for line := range strings.SplitSeq(text, "\n") {
-		f := strings.Fields(line)
-		if len(f) == 0 || f[0] != "Udp:" {
-			continue
-		}
-		if names == nil {
-			names = f
-			continue
-		}
-		for i, n := range names {
-			if n == name && i < len(f) {
-				v, err := strconv.ParseUint(f[i], 10, 64)
-				return v, err == nil
-			}
-		}
-	}
-	return 0, false
 }
 
 // snmp6UDP reads Udp6 followed by name from /proc/net/snmp6, a name and a value a

@@ -84,8 +84,8 @@ func readHostLimits() hostLimits {
 	if n, ok := netenv.FDLimit(); ok {
 		h.fdLimit = n
 	}
-	if n, ok := netenv.EphemeralPorts(); ok {
-		h.ephemeralPorts = n
+	if first, last, ok := netenv.EphemeralRange(); ok {
+		h.ephemeralPorts = last - first + 1
 	}
 	return h
 }

@@ -420,7 +420,7 @@ func (s *server) serve(ctx context.Context, sk Sockets) {
 			continue
 		}
 		addr := remoteIP(conn)
-		if !s.pending.acquire(addr, s.store.loadAllowance(addr)) {
+		if !s.pending.acquire(addr, s.store.loadAllowance(addr)+s.store.capacityAllowance(addr)) {
 			s.stats.refusedPending.Add(1)
 			conn.Close()
 			continue
@@ -473,7 +473,8 @@ func (s *server) statsLoop(ctx context.Context) {
 }
 
 func (s *server) nodeInfo() protocol.NodeInfo {
-	return protocol.NodeInfo{Version: s.version, Load: s.store.load()}
+	limit, _ := netenv.FDLimit()
+	return protocol.NodeInfo{Version: s.version, Load: s.store.load(), FDLimit: int(limit)}
 }
 
 // addrPort is a's port, or 0.

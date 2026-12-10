@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -69,7 +70,7 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Check {
-	case protocol.CheckBaseline, protocol.CheckLoad, protocol.CheckStability:
+	case protocol.CheckBaseline, protocol.CheckLoad, protocol.CheckStability, protocol.CheckUDPCapacity:
 		if !s.udp {
 			req.Want.StampRate = 0
 		}
@@ -191,8 +192,15 @@ func (s *server) endSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, protocol.ErrReasonBadRequest, 0, "no such session")
 		return
 	}
+	var resp protocol.SessionEnd
+	if ended.listenDrops != nil {
+		if drops, ok := netenv.ListenDrops(); ok && drops >= *ended.listenDrops {
+			delta := drops - *ended.listenDrops
+			resp.ListenDrops = &delta
+		}
+	}
 	closeAll(conns, protocol.ReasonSessionEnded)
-	resp := protocol.SessionEnd{Node: s.nodeInfo()}
+	resp.Node = s.nodeInfo()
 	if ended.stamp != nil {
 		resp.Stamp = ended.stamp.counts()
 	}

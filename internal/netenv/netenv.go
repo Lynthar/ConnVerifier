@@ -18,10 +18,9 @@ func FDLimit() (limit uint64, ok bool) {
 	return limit, ok
 }
 
-// EphemeralPorts returns how many local ports the host assigns to outgoing
-// connections, which caps connections from one address to one destination.
-func EphemeralPorts() (int, bool) {
-	return ephemeralPorts()
+// EphemeralRange returns the inclusive range of ports the host assigns to outgoing connections.
+func EphemeralRange() (first, last int, ok bool) {
+	return ephemeralRange()
 }
 
 // ProcessCPU returns the CPU time this process has used, user and system together.

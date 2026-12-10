@@ -10,13 +10,13 @@ Udp: 21689666 6032 162477 7465424 162475 14 0 0 0
 UdpLite: InDatagrams NoPorts InErrors OutDatagrams RcvbufErrors SndbufErrors InCsumErrors IgnoredMulti MemErrors
 UdpLite: 0 0 0 0 7 0 0 0 0
 `
-	if n, ok := snmpUDP(snmp, "RcvbufErrors"); !ok || n != 162475 {
+	if n, ok := snmpCounter(snmp, "Udp:", "RcvbufErrors"); !ok || n != 162475 {
 		t.Errorf("RcvbufErrors read as %d %v", n, ok)
 	}
-	if n, ok := snmpUDP(snmp, "SndbufErrors"); !ok || n != 14 {
+	if n, ok := snmpCounter(snmp, "Udp:", "SndbufErrors"); !ok || n != 14 {
 		t.Errorf("SndbufErrors read as %d %v", n, ok)
 	}
-	if _, ok := snmpUDP("Udp: InDatagrams NoPorts\nUdp: 1 2\n", "RcvbufErrors"); ok {
+	if _, ok := snmpCounter("Udp: InDatagrams NoPorts\nUdp: 1 2\n", "Udp:", "RcvbufErrors"); ok {
 		t.Error("a table without the counter gave one")
 	}
 	const snmp6 = "Udp6InDatagrams 5\nUdp6RcvbufErrors 9\nUdp6SndbufErrors 4\nUdpLite6RcvbufErrors 3\n"

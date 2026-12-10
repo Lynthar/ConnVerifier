@@ -6,8 +6,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var portTaken error = windows.WSAEADDRINUSE
-
 func sharePort(_, _ string, c syscall.RawConn) error {
 	var serr error
 	err := c.Control(func(fd uintptr) {

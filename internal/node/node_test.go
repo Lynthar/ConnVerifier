@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
+	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -461,6 +462,7 @@ func TestCreateAndEndSession(t *testing.T) {
 	s, inv := testServer(t, 10)
 	token := protocol.EncodeID(inv.Token[:])
 
+	before, beforeOK := netenv.ListenDrops()
 	w := apiRequest(t, s, "POST", protocol.PathSessions, token, sessionBody)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", w.Code, w.Body)
@@ -471,6 +473,9 @@ func TestCreateAndEndSession(t *testing.T) {
 	}
 	if resp.ObservedAddr != "192.0.2.1:1234" || resp.Granted.Connections != 10 {
 		t.Fatalf("response %+v", resp)
+	}
+	if limit, _ := netenv.FDLimit(); resp.Node.FDLimit != int(limit) {
+		t.Errorf("node fd_limit = %d, want %d", resp.Node.FDLimit, limit)
 	}
 
 	other, err := CreateInvite(s.cfg.stateDir, "other", []string{"192.0.2.10:7443"}, 0, DefaultInviteLimits)
@@ -487,6 +492,14 @@ func TestCreateAndEndSession(t *testing.T) {
 	}
 	if end.Node.Load.Sessions != 0 {
 		t.Fatalf("load after end %+v", end.Node.Load)
+	}
+	after, afterOK := netenv.ListenDrops()
+	if beforeOK && afterOK {
+		if end.ListenDrops == nil || *end.ListenDrops > after-before {
+			t.Errorf("listen_drops = %v, want a delta within %d", end.ListenDrops, after-before)
+		}
+	} else if end.ListenDrops != nil {
+		t.Errorf("reported %d listen drops without a host counter", *end.ListenDrops)
 	}
 }
 

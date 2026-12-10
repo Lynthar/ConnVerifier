@@ -68,15 +68,21 @@ Every session has a connection count, dial rate, duration and idle timeout.
 | `check` | Additional grants |
 |---|---|
 | `tcp-capacity` | None |
+| `udp-capacity` | UDP mappings in `connections`, echo requests per second in `stamp_rate`, and an SSID for echo |
 | `baseline` | STAMP |
 | `load` | STAMP and load traffic (`load_bytes` in both directions together, up to `load_connections` connections) |
 | `ports` | `port_rate` probes per second over TCP and UDP together |
 | `stability` | TCP IDLE measurements and STAMP. The STAMP grant also enables UDP HOLD measurements |
 
-Sessions that use STAMP can request `stamp_rate` packets per second. A node
-without a reflector grants zero. A `load` session can set `"transport": "quic"`
-for HTTP/3 or `"udp"` for UDP speed tests. With `"tcp"` or the field absent,
-load uses the TLS port.
+Sessions that use STAMP can request `stamp_rate` packets per second. For
+`udp-capacity`, the node grants the smallest of the requested echo rate,
+`floor(granted.connections / 5) + 3 × granted.dial_rate`, and 10 000 packets
+per second. The invite's connection and dial limits bound this rate independently
+of its STAMP limit. The node omits the SSID and grants zero when the client
+requests zero or the node has no UDP reflector.
+
+A `load` session can set `"transport": "quic"` for HTTP/3 or `"udp"` for UDP
+speed tests. With `"tcp"` or the field absent, load uses the TLS port.
 
 `duration_s` 0 asks for as long as the invite allows. The node grants each value
 up to the invite's limit: `connections`, `dial_rate` and `idle_timeout_s` are the
@@ -92,15 +98,16 @@ the allowed maximum when 0 was asked.
   "expires_at": "2026-01-01T00:00:00Z",
   "observed_addr": "198.51.100.7:51234",
   "granted": {"connections": 5000, "dial_rate": 500, "duration_s": 3600, "idle_timeout_s": 120},
-  "node": {"version": "…", "load": {"sessions": 1, "connections": 0, "max_connections": 20000, "uptime_s": 86400}}
+  "node": {"version": "…", "fd_limit": 65536, "load": {"sessions": 1, "connections": 0, "max_connections": 20000, "uptime_s": 86400}}
 }
 ```
 
 `observed_addr` is the client's address as the node saw it on this request, or
-empty when unknown. A session granted a STAMP rate also carries
-`"stamp": {"ssid": N}`, its non-zero STAMP session-sender identifier. Connection
-limits are on **live** connections, not on how many a session opens over its
-lifetime.
+empty when unknown. `node.fd_limit` is the node process's open-file limit. A
+missing or zero value means unknown or unlimited. A positive STAMP or echo rate
+comes with `"stamp": {"ssid": N}`. This nonzero identifier is used in echo
+datagrams for `udp-capacity` and in STAMP packets for sessions granted STAMP.
+Connection limits count **live** connections.
 
 A `load` session's response carries `"load": {"bytes": N, "connections": N}`, each
 the smaller of asked and allowed, `bytes` also no more than what is left of the
@@ -148,11 +155,19 @@ probes sent. The records last until the session ends.
 
 Ends a session created with the same token. Its data-plane connections receive
 `CLOSE(session_ended)`. `200 OK` returns `{"node": {…}}` with the load afterwards,
-and for a session that had a STAMP grant,
+and for a session that had a STAMP or echo grant,
 `"stamp": {"received": N, "over_rate": N, "other_addr": N}`: the authenticated
 packets the reflector answered, and those it dropped for exceeding the granted
-rate or for coming from another source address. A session that had a load grant
-also gets `"load": {"sent": N, "received": N, "lag_ticks": N, "lag_over": N}`: the
+rate or for coming from another source address. For echo, `other_addr` counts
+requests from an IP other than the one that opened the session. For
+`tcp-capacity`, `listen_drops` is the increase in the Linux TCP listen drop
+counter between session creation and DELETE. It counts drop events across all
+listeners in the node's network namespace.
+A value of zero means the counter held steady. The node omits the field if
+either reading is unavailable.
+
+A session that had a load grant also gets
+`"load": {"sent": N, "received": N, "lag_ticks": N, "lag_over": N}`: the
 body bytes the load endpoints sent and received, and how often the node's 10 ms
 timer woke during the session and woke more than 10 ms late; once a download
 named its phase, `"download": {"<phase>": {"sent": N, "resent": N}}` (below); and
@@ -213,6 +228,11 @@ at most 256 bytes and only explains.
 | 503 | `busy` | The node has its maximum number of sessions, or is shutting down |
 
 ## Data plane
+
+Each live `tcp-capacity` session adds three seconds of its granted dial rate
+to the allowance for unproven connections from the IP that opened it. These
+connections occupy that allowance until TLS or HELLO completes. HTTPS also has
+a separate cap checked at the first TLS byte.
 
 All integers are big-endian. The client opens with a fixed 56-byte HELLO:
 
@@ -304,25 +324,27 @@ request.
 ## HOLD (UDP)
 
 A `stability` session with a STAMP grant uses the same UDP port and SSID to
-measure idle mappings. Every HOLD datagram is 64 bytes, with big-endian integers.
+measure idle mappings. A `udp-capacity` session uses its SSID on that port for
+immediate echo replies. Every HOLD datagram is 64 bytes, with big-endian integers.
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 4 | Magic `CVH1` |
-| 4 | 1 | Kind 1 request, 2 acknowledgement, 3 probe |
+| 4 | 1 | Kind 1 idle request, 2 acknowledgement, 3 probe, 4 echo request, 5 echo reply |
 | 5 | 1 | Reserved, zero |
-| 6 | 2 | STAMP SSID |
+| 6 | 2 | Session's granted SSID |
 | 8 | 4 | Mapping sequence assigned by the client |
-| 12 | 4 | Idle interval in milliseconds |
+| 12 | 4 | Idle interval in milliseconds. Must be zero for both echo kinds |
 | 16 | 16 | Source IP seen by the node, IPv4 in IPv4-mapped IPv6 form. Zero in requests |
 | 32 | 2 | Source port seen by the node. Zero in requests |
 | 34 | 14 | Reserved, zero |
 | 48 | 16 | First 16 bytes of HMAC-SHA256 over bytes 0–47 |
 
-The key is HKDF-SHA256 of the session secret with info `CVH1 hold`, 32 bytes.
-The node accepts up to 32 distinct sequences per session and up to four
-authenticated requests per sequence, including the first. The interval must be
-at least 1000 ms and leave 10 s within the granted idle timeout. Invalid or
+Both keys are 32 bytes from HKDF-SHA256 of the session secret with an empty
+salt. Kinds 1–3 use info `CVH1 hold`. Kinds 4–5 use `CVH1 echo` (`EchoKey`).
+For idle measurements the node accepts up to 32 distinct sequences per session
+and up to four authenticated requests per sequence, including the first. The
+interval must be at least 1000 ms and leave 10 s within the granted idle timeout. Invalid or
 excess requests are dropped silently. HOLD has its own limits and counters.
 
 Each accepted request gets an acknowledgement of the same size at its observed
@@ -331,6 +353,14 @@ interval from receipt. When it elapses, the node sends three probes one second
 apart to the most recent authenticated request's source. The acknowledgement
 and probes echo the sequence and interval and report that source. A retry
 reschedules only the probes still due. Ending the session cancels them.
+
+For echo, the node authenticates kind 4 with the live session's echo key and
+checks the source IP against the control connection. Any source port on that IP
+is allowed. A token bucket holds one second of the granted echo rate. Each
+accepted request gets one immediate kind 5 reply with the same SSID and sequence
+and the observed source IP and port. The node sends the reply to that address
+and port. All mappings share the session's rate bucket and counters. Only echo
+requests are answered under this SSID.
 
 ## UDP speed tests
 
@@ -427,7 +457,7 @@ probe socket; only new flows addressed to the host match.
 | HTTP/3 port | the TCP port + 1 (`off`: none) | `serve -listen-quic`; `serve -quic-port` sets the port granted, behind a port mapping |
 | UDP speed test port | the TCP port + 2 (`off`: none) | `serve -listen-udpstp`; `serve -udpstp-port` sets the port granted, behind a port mapping |
 | UDP speed tests per session | 8, one at a time, each at most 10 s | fixed |
-| Connections not yet past TLS or HELLO | 32 per address, 1 024 in total, plus the load connections of the address's live load sessions | fixed |
-| Control-plane connections, counted from their first TLS byte; one beyond is closed before its handshake completes | 8 per address, 512 in total, plus the same | fixed |
+| Connections not yet past TLS or HELLO | 32 per address, 1 024 in total, plus the load connections of the address's live load sessions and three seconds of dial rate per live `tcp-capacity` session from that address | fixed |
+| Control-plane connections, counted from their first TLS byte; one beyond is closed before its handshake completes | 8 per address, 512 in total, plus the load connections of the address's live load sessions | fixed |
 | Control-plane requests | 10 per second per address; load requests of a live load session are not counted | fixed |
 | Port probe connections not yet past their probe | 32 per address, 1 024 in total, plus 3 seconds of the granted rate for an address a live session's probes came from; apart from the counts above | fixed |

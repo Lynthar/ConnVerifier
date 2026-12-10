@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
 	"time"
 )
 
@@ -56,7 +57,23 @@ func ListenDst(ctx context.Context, address string) (DstConn, error) {
 // An error for which IsPortTaken is true when the local port cannot be shared
 // now; errors.ErrUnsupported where the platform cannot share ports at all.
 func DialFrom(ctx context.Context, local netip.AddrPort, remote string, timeout time.Duration) (*net.TCPConn, error) {
-	d := net.Dialer{Timeout: timeout, KeepAlive: -1, LocalAddr: net.TCPAddrFromAddrPort(local), Control: sharePort}
+	return dialTCPFrom(ctx, local, remote, timeout, true)
+}
+
+// DialTCPFrom dials remote from local with TCP keepalive and port sharing disabled.
+// A zero local address and port leave the choice to the system.
+func DialTCPFrom(ctx context.Context, local netip.AddrPort, remote string, timeout time.Duration) (*net.TCPConn, error) {
+	return dialTCPFrom(ctx, local, remote, timeout, false)
+}
+
+func dialTCPFrom(ctx context.Context, local netip.AddrPort, remote string, timeout time.Duration, shared bool) (*net.TCPConn, error) {
+	d := Dialer(timeout, 0)
+	if shared || local.IsValid() {
+		d.LocalAddr = net.TCPAddrFromAddrPort(local)
+	}
+	if shared {
+		d.Control = sharePort
+	}
 	c, err := d.DialContext(ctx, "tcp", remote)
 	if err != nil {
 		return nil, err
@@ -64,6 +81,13 @@ func DialFrom(ctx context.Context, local netip.AddrPort, remote string, timeout 
 	return c.(*net.TCPConn), nil
 }
 
-// IsPortTaken reports whether a DialFrom failed because another socket holds its
-// local port in a way this one cannot share.
-func IsPortTaken(err error) bool { return errors.Is(err, portTaken) }
+// IsPortTaken reports that DialFrom, DialTCPFrom or DialUDPFrom cannot use its
+// local port: it is in use (also a shared port whose connection to remote exists)
+// or binding it is denied, as for Windows' reserved ranges.
+func IsPortTaken(err error) bool {
+	if errors.Is(err, portTaken) {
+		return true
+	}
+	e, ok := errors.AsType[*os.SyscallError](err)
+	return ok && e.Syscall == "bind" && errors.Is(e.Err, portDenied)
+}

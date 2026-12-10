@@ -14,11 +14,10 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
-const baselineBody = `{"client":{"name":"t","version":"v"},"check":"baseline",` +
+const reflectorBody = `{"client":{"name":"t","version":"v"},"check":"%s",` +
 	`"want":{"connections":1,"dial_rate":1,"duration_s":60,"idle_timeout_s":60,"stamp_rate":%d}}`
 
-// reflectorFixture is a node with a running reflector on an in-memory UDP socket
-// and one baseline session granted through the control plane.
+// reflectorFixture holds a control-plane grant for an in-memory UDP reflector.
 type reflectorFixture struct {
 	s     *server
 	pc    *memnet.PacketConn
@@ -33,7 +32,7 @@ func newReflectorFixture(t *testing.T, stampRate int) *reflectorFixture {
 	s, inv := testServer(t, 10)
 	s.udp = true
 	f := &reflectorFixture{s: s, pc: memnet.NewPacketConn("192.0.2.10:7443"), token: protocol.EncodeID(inv.Token[:])}
-	w := apiRequest(t, s, http.MethodPost, protocol.PathSessions, f.token, fmt.Sprintf(baselineBody, stampRate))
+	w := apiRequest(t, s, http.MethodPost, protocol.PathSessions, f.token, fmt.Sprintf(reflectorBody, protocol.CheckBaseline, stampRate))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", w.Code, w.Body)
 	}
@@ -172,28 +171,30 @@ func TestReflectorStopsAnsweringAnEndedSession(t *testing.T) {
 	}
 }
 
-// Only a baseline session on a node that runs a reflector gets a STAMP grant.
 func TestStampGrantOnlyWithAReflector(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		udp   bool
-		body  string
+		check string
+		rate  int
 		stamp bool
 	}{
-		{"baseline with reflector", true, fmt.Sprintf(baselineBody, 50), true},
-		{"baseline without reflector", false, fmt.Sprintf(baselineBody, 50), false},
-		{"capacity asking for STAMP", true, `{"client":{"name":"t","version":"v"},"check":"tcp-capacity",` +
-			`"want":{"connections":1,"dial_rate":1,"duration_s":60,"idle_timeout_s":60,"stamp_rate":50}}`, false},
+		{"baseline with reflector", true, protocol.CheckBaseline, 50, true},
+		{"baseline without reflector", false, protocol.CheckBaseline, 50, false},
+		{"TCP capacity asking for STAMP", true, protocol.CheckTCPCapacity, 50, false},
+		{"UDP capacity without reflector", false, protocol.CheckUDPCapacity, 50, false},
+		{"UDP capacity without echo", true, protocol.CheckUDPCapacity, 0, false},
+		{"UDP capacity requesting one echo per second", true, protocol.CheckUDPCapacity, 1, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s, inv := testServer(t, 10)
 			s.udp = tt.udp
-			w := apiRequest(t, s, http.MethodPost, protocol.PathSessions, protocol.EncodeID(inv.Token[:]), tt.body)
+			w := apiRequest(t, s, http.MethodPost, protocol.PathSessions, protocol.EncodeID(inv.Token[:]), fmt.Sprintf(reflectorBody, tt.check, tt.rate))
 			var r protocol.SessionResponse
 			if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &r) != nil {
 				t.Fatalf("create = %d %s", w.Code, w.Body)
 			}
-			if (r.Stamp != nil) != tt.stamp || (r.Granted.StampRate > 0) != tt.stamp {
+			if (r.Stamp != nil) != tt.stamp || (r.Granted.StampRate > 0) != tt.stamp || r.Granted.StampRate > tt.rate {
 				t.Fatalf("stamp %+v granted %+v", r.Stamp, r.Granted)
 			}
 		})
