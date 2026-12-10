@@ -8,6 +8,7 @@ document below with that id is the one that version follows.
 |---|---|---|
 | `tcp-hold` | 5 | [tcp-hold.md](tcp-hold.md) |
 | `tcp-capacity` | 6 | [tcp-capacity.md](tcp-capacity.md) |
+| `udp-capacity` | 1 | [udp-capacity.md](udp-capacity.md) |
 | `gateway` | 2 | [gateway.md](gateway.md) |
 | `dns` | 2 | [dns.md](dns.md) |
 | `udp-baseline` | 2 | [udp-baseline.md](udp-baseline.md) |

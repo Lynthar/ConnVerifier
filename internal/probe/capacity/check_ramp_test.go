@@ -28,13 +28,13 @@ func rampSession(cfg RampConfig) protocol.SessionResponse {
 }
 
 func rampResult(cfg RampConfig, s rampSnapshot, h *rttHistogram, resp protocol.SessionResponse, end *protocol.SessionEnd) result.Check {
-	c := newRampCheck(cfg, "192.0.2.10:7443", "tokyo-test")
-	finishRampCheck(&c, cfg, s, h, resp, end)
+	c := newRampCheck(tcpKind, cfg, "192.0.2.10:7443", "tokyo-test")
+	finishRampCheck(&c, tcpKind, cfg, s, h, resp, end)
 	return c
 }
 
 func TestRampSessionFailure(t *testing.T) {
-	c := newRampCheck(DefaultRamp(), "[2001:db8::10]:7443", "test")
+	c := newRampCheck(tcpKind, DefaultRamp(), "[2001:db8::10]:7443", "test")
 	nodeclient.Failed(&c, &nodeclient.Error{Kind: nodeclient.KindIdentity})
 	if c.Status != result.Error || c.Error == nil || c.Error.Key != "session.error.node_identity" ||
 		c.Path.Family != "ipv6" || c.Node.Granted != nil || len(c.Metrics) != 0 {

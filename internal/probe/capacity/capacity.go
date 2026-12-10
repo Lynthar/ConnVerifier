@@ -210,7 +210,7 @@ func setSession(n *result.NodeReport, resp protocol.SessionResponse) {
 	g := resp.Granted
 	n.Version = resp.Node.Version
 	n.ObservedAddr = resp.ObservedAddr
-	n.Granted = &result.Grant{Connections: g.Connections, DialRate: g.DialRate, DurationS: g.DurationS, IdleTimeoutS: g.IdleTimeoutS}
+	n.Granted = &result.Grant{Connections: g.Connections, DialRate: g.DialRate, DurationS: g.DurationS, IdleTimeoutS: g.IdleTimeoutS, StampRate: g.StampRate}
 	n.LoadStart = nodeclient.Load(&resp.Node)
 }
 

@@ -43,7 +43,7 @@ func RunTCP(ctx context.Context, cfg RampConfig, inv protocol.Invite, version st
 	}
 	heartbeat, reply := cfg.timing()
 	start := time.Now()
-	c = newRampCheck(cfg, inv.Addrs[0], inv.Label)
+	c = newRampCheck(tcpKind, cfg, inv.Addrs[0], inv.Label)
 	defer func() { c.ElapsedMs = time.Since(start).Milliseconds() }()
 
 	ctl := cfg.dial
@@ -67,7 +67,7 @@ func RunTCP(ctx context.Context, cfg RampConfig, inv protocol.Invite, version st
 		}
 		return result.Check{}, err
 	}
-	c.Path = newRampCheck(cfg, sess.Addr, inv.Label).Path
+	c.Path = newRampCheck(tcpKind, cfg, sess.Addr, inv.Label).Path
 	g := sess.Resp.Granted
 
 	stats := &Stats{rtt: newRttHistogram(), host: readHostLimits()}
@@ -87,7 +87,7 @@ func RunTCP(ctx context.Context, cfg RampConfig, inv protocol.Invite, version st
 	s := r.run(ctx)
 	s.host = stats.host
 	end := sess.End() // after every connection is closed: the other order turns its CLOSE into drops
-	finishRampCheck(&c, cfg, s, stats.rtt, sess.Resp, end)
+	finishRampCheck(&c, tcpKind, cfg, s, stats.rtt, sess.Resp, end)
 	return c, nil
 }
 

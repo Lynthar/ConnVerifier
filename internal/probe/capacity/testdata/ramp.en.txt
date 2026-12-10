@@ -5,8 +5,8 @@ Elapsed: 33 s
 Parameters
   Dial timeout: 5 s
   Source addresses specified: 2
-  Requested connection limit: 20000
-  Requested connections per second: 200
+  Aim (at once): 20000
+  New per second: 200
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-test

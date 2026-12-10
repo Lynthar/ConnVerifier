@@ -21,6 +21,7 @@ type memNode struct {
 	invite string
 	dial   nodeclient.DialFunc
 	stop   func()
+	pc     *memnet.PacketConn // the node's STAMP socket, when it has one
 }
 
 // startNode runs a real node in memory with one invite, limited by lim, and node
