@@ -126,7 +126,17 @@ sudo nft -f ports.nft        # 撤掉：sudo nft delete table inet connverifier_
 ./bin/connverifier ports -node @alice.invite
 ```
 
-`check`、`capacity` 和 `ports` 都在 stderr 显示进度，终端里一行原地刷新，重定向时每项开始和结束各写一行。
+`connverifier stability` 盯着到节点的这条路跑一段时间——默认 32 分钟，`-duration` 最长 24 小时，每族每小时每方向约 4 MB，
+所以不用确认。它回答两件事。一是空闲多久会断：几条连接和几个 UDP 映射建好后什么都不发，节点在静默 15 秒到一小时之后各发一个包过来，
+结果把超时夹在「活过的最长静默」和「没活过的最短静默」之间，并按前者的 0.8 倍建议心跳间隔。二是这段时间里出过什么事：每秒 5 个 STAMP 包、
+四条带心跳的长连接、每分钟问一次节点看到的地址，按 10 秒一段列出到不了节点、丢包或时延变差、连接掉线、公网地址或出口变了的时刻与长短。
+它还据空闲超时判「挂长连接」行不行，和 `check` 判视频会议、游戏一样。结果边跑边写盘，中途崩溃也读得回来：
+
+```bash
+./bin/connverifier stability -node @alice.invite -duration 2h
+```
+
+`check`、`capacity`、`ports` 和 `stability` 都在 stderr 显示进度，终端里一行原地刷新，重定向时每项开始和结束各写一行。
 各命令结束时结果写到 stdout：默认是一份白话摘要，
 加 `-detail` 是全部指标，`-format json` 则输出 JSON。`check` 的摘要：
 
@@ -187,13 +197,14 @@ TCP 长连接容量：注意（WARN）
 其余一律用中文；`-lang en` 或 `-lang zh-CN` 可以覆盖。每个状态和数字是什么意思、什么时候不该信，见
 [docs/methods](docs/methods/README.md)（英文）；节点协议见 [docs/protocol.md](docs/protocol.md)。
 
-`check`、`capacity`、`ports` 每跑一次，还把完整结果（同一份 JSON）存成一个只有本人能读的文件：Linux 在
+`check`、`capacity`、`ports`、`stability` 每跑一次，还把完整结果（同一份 JSON）存成一个只有本人能读的文件：Linux 在
 `~/.local/state/connverifier/results`（设了 `$XDG_STATE_HOME` 就在它下面），macOS 在
 `~/Library/Application Support/connverifier/results`，Windows 在 `%LocalAppData%\connverifier\results`。
 只留最近 200 份；加 `-no-save` 就不存——不在终端里跑、又要测 M-Lab 或 LibreSpeed 公共服务器时例外，这时 `-no-save`
 会被拒绝（退出码 2），因为这两家的每日次数要从这些文件里数。结果里有节点的地址和节点看到的本机公网地址。
 `connverifier report` 把最近一份重新打印出来，`report 文件` 打印另一份，可以是摘要、`-detail` 或
-`-format json`；`report -list` 列出存着的各份。
+`-format json`；`report -list` 列出存着的各份。`stability` 还另存一个同名目录，放边跑边写的窗口和事件；
+没跑完的那次在列表里标「中断」，`report` 能把写到盘上的部分重放出来。
 
 `connverifier share` 把一份存下的结果（最近一份，或指定的文件）打印成可以交给别人的样子：节点的地址和名字换成
 `node-1`，节点看到的本机地址去掉，报错文字里的地址、网卡硬件地址和主目录路径里的用户名都拿掉。
@@ -205,7 +216,8 @@ TCP 长连接容量：注意（WARN）
 `-ookla`、`-iperf3`、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
 `-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
 `-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
-`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
+`-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`stability`：`-node`、`-only`（三项）、
+`-family`（两族）、`-duration`（32m）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-listen-udpstp`（`-listen` 的端口 + 2；`off` 关闭）、`-udpstp-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、

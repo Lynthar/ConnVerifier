@@ -66,11 +66,12 @@ func TestJ1IdleTimeouts(t *testing.T) {
 	bracket(t, c["udp-idle"], 40*time.Second, 15*time.Second)
 }
 
-// J2: 10 min for TCP and 2 min for UDP: the long rungs and their second round.
+// J2: 11 min for TCP and 2 min 10 s for UDP, again between rungs: the long rungs
+// and their second round.
 func TestJ2LongIdleTimeouts(t *testing.T) {
-	l := natLab(t, 10*time.Minute, 2*time.Minute+10*time.Second, false)
+	l := natLab(t, 11*time.Minute, 2*time.Minute+10*time.Second, false)
 	c := l.stability("-only", "tcp-idle,udp-idle", "-duration", "32m")
-	bracket(t, c["tcp-idle"], 10*time.Minute, 5*time.Minute/7+time.Second)
+	bracket(t, c["tcp-idle"], 11*time.Minute, 5*time.Minute/7+time.Second)
 	bracket(t, c["udp-idle"], 2*time.Minute+10*time.Second, time.Minute/7+time.Second)
 }
 

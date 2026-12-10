@@ -168,7 +168,25 @@ sudo nft -f ports.nft        # remove: sudo nft delete table inet connverifier_p
 ./bin/connverifier ports -node @alice.invite
 ```
 
-`check`, `capacity` and `ports` show progress on stderr, updating one line in a
+`connverifier stability` watches the path to the node for a while — 32 minutes by
+default, `-duration` up to 24 hours — at about 4 MB an hour each way per family, so
+it starts without asking. It answers two questions. How long do an idle TCP
+connection and an idle UDP mapping last? Connections and mappings that send nothing
+wait for a packet from the node after 15 s up to an hour of silence; the result
+brackets the timeout between the longest silence that survived and the shortest
+that did not, and suggests a heartbeat of 0.8 of the first. And what happened along
+the way? Five STAMP packets a second, four connections kept alive with a heartbeat
+and a look every minute at the address the node sees give, for every 10 s, the
+times the node could not be reached, loss or latency rose, a connection dropped or
+the public address or route changed. From the idle timeouts it judges long-lived
+connections as `check` judges calls and games. It writes as it goes, so a run cut
+short by a crash can still be read back:
+
+```bash
+./bin/connverifier stability -node @alice.invite -duration 2h
+```
+
+`check`, `capacity`, `ports` and `stability` show progress on stderr, updating one line in a
 terminal or printing a line for each start and finish when redirected. When a command
 stops, the result goes to stdout: a summary in plain words, every metric with
 `-detail`, or JSON with `-format json`. The summary of a `check`:
@@ -242,7 +260,7 @@ What each status and number means, and when not to trust it, is in
 [docs/methods](docs/methods/README.md); the node protocol is in
 [docs/protocol.md](docs/protocol.md).
 
-Each `check`, `capacity` and `ports` run also keeps its full result — the same JSON —
+Each `check`, `capacity`, `ports` and `stability` run also keeps its full result — the same JSON —
 in a file only its owner can read: under `~/.local/state/connverifier/results` on
 Linux (`$XDG_STATE_HOME` when set), `~/Library/Application Support/connverifier/results`
 on macOS, `%LocalAppData%\connverifier\results` on Windows. The newest 200 stay;
@@ -251,7 +269,9 @@ public LibreSpeed list refuses it (exit status 2): their daily limit is counted
 from these files. A result holds the node's address and the public address the
 node saw this host at. `connverifier report` prints the latest again and
 `report FILE` any other, as the summary, with `-detail` or as `-format json`;
-`report -list` lists what is kept.
+`report -list` lists what is kept. A `stability` run also keeps a directory of the
+same name with its windows and events, written as it goes; one that never finished
+is listed as interrupted, and `report` replays what reached the disk.
 
 `connverifier share` prints a saved result — the latest, or the file named — in a
 form to hand to someone else: the node's address and name become `node-1`, the
@@ -269,7 +289,8 @@ Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50),
 (500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
 `-format` (text), `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
 `-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
-`-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`.
+`-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `stability`: `-node`, `-only` (all three), `-family` (both),
+`-duration` (32m), `-dial-timeout` (5s), `-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`.
 `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-listen-udpstp` (the `-listen` port + 2; `off`),
