@@ -948,7 +948,7 @@ async function viewResult(id) {
 
 function againRoute(checks) {
   if (checks.some((c) => c.id === 'stability' || c.id.endsWith('-idle'))) return '#/stability';
-  if (checks.some((c) => c.id === 'tcp-capacity' || c.id.endsWith('-ports'))) return '#/more';
+  if (checks.some((c) => c.id === 'tcp-hold' || c.id.endsWith('-capacity') || c.id.endsWith('-ports'))) return '#/more';
   return '#/';
 }
 

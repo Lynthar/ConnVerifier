@@ -23,7 +23,7 @@ type runInfo struct {
 func idleTooShort(c *result.Check, g protocol.Limits, need time.Duration) {
 	c.Status = result.Invalid
 	c.Warnings = append(c.Warnings, result.Message{
-		Key:    "tcp_capacity.warning.idle_too_short",
+		Key:    "tcp_hold.warning.idle_too_short",
 		Params: map[string]any{"idle_ms": g.IdleTimeoutS * 1000, "needed_ms": need.Milliseconds()},
 	})
 }
@@ -55,13 +55,17 @@ func finishCheck(c *result.Check, cfg Config, f finalStats, h *rttHistogram, ri 
 	if drops := s.drops(); drops > 0 {
 		c.Metrics = append(c.Metrics, result.Millis("dropped_session.mean", time.Duration(s.sessionNanos/drops), drops))
 	}
-	if s.host.fdLimit > 0 {
-		c.Metrics = append(c.Metrics, result.Count("host.fd_limit", s.host.fdLimit))
-	}
-	if s.host.ephemeralPorts > 0 {
-		c.Metrics = append(c.Metrics, result.Count("host.ephemeral_ports", uint64(s.host.ephemeralPorts)))
-	}
+	addHostMetrics(c, s.host)
 	evaluate(c, s, cfg, ri)
+}
+
+func addHostMetrics(c *result.Check, h hostLimits) {
+	if h.fdLimit > 0 {
+		c.Metrics = append(c.Metrics, result.Count("host.fd_limit", h.fdLimit))
+	}
+	if h.ephemeralPorts > 0 {
+		c.Metrics = append(c.Metrics, result.Count("host.ephemeral_ports", uint64(h.ephemeralPorts)))
+	}
 }
 
 // quantileMetric reports percentile p only when at least one sample lies above it,
@@ -94,7 +98,7 @@ func evaluate(c *result.Check, s snapshot, cfg Config, ri runInfo) {
 
 	c.Status = result.Pass
 	if s.handshakeErrors > 0 {
-		c.NotProven = append(c.NotProven, msg("tcp_capacity.not_proven.handshake_errors",
+		c.NotProven = append(c.NotProven, msg("tcp_hold.not_proven.handshake_errors",
 			map[string]any{"count": s.handshakeErrors}, "handshake_errors"))
 	}
 	if s.drops() > 0 {
@@ -103,37 +107,37 @@ func evaluate(c *result.Check, s snapshot, cfg Config, ri runInfo) {
 			metric, key string
 			n           uint64
 		}{
-			{"drops.timeout", "tcp_capacity.inference.silent_drops", s.dropTimeouts},
-			{"drops.closed", "tcp_capacity.inference.peer_closed", s.dropClosed},
-			{"drops.error", "tcp_capacity.inference.reset_or_error", s.dropErrors},
-			{"drops.bad_ack", "tcp_capacity.inference.bad_ack", s.dropBadAcks},
+			{"drops.timeout", "tcp_hold.inference.silent_drops", s.dropTimeouts},
+			{"drops.closed", "tcp_hold.inference.peer_closed", s.dropClosed},
+			{"drops.error", "tcp_hold.inference.reset_or_error", s.dropErrors},
+			{"drops.bad_ack", "tcp_hold.inference.bad_ack", s.dropBadAcks},
 		} {
 			if b.n > 0 {
 				c.Inferences = append(c.Inferences, msg(b.key, map[string]any{"count": b.n}, b.metric))
 			}
 		}
 		if s.dropNodeClosed > 0 {
-			c.Inferences = append(c.Inferences, msg("tcp_capacity.inference.node_closed",
+			c.Inferences = append(c.Inferences, msg("tcp_hold.inference.node_closed",
 				map[string]any{"count": s.dropNodeClosed, "reasons": nodeCloseReasons(s)}, "drops.node_closed"))
 		}
 		if s.dropTimeouts > 0 {
-			c.NotProven = append(c.NotProven, msg("tcp_capacity.not_proven.lifetime_upper_bound",
+			c.NotProven = append(c.NotProven, msg("tcp_hold.not_proven.lifetime_upper_bound",
 				map[string]any{"heartbeat_ms": cfg.heartbeat.Milliseconds()}, "dropped_session.mean"))
 		}
 	}
 	if ri.granted.DialRate < cfg.startRate {
 		c.Status = result.Warn
-		c.Warnings = append(c.Warnings, msg("tcp_capacity.warning.dial_rate_cut",
+		c.Warnings = append(c.Warnings, msg("tcp_hold.warning.dial_rate_cut",
 			map[string]any{"granted": ri.granted.DialRate, "asked": cfg.startRate}))
 	}
 	if ri.nodeCut {
 		c.Status = result.Warn
-		c.Warnings = append(c.Warnings, msg("tcp_capacity.warning.duration_cut",
+		c.Warnings = append(c.Warnings, msg("tcp_hold.warning.duration_cut",
 			map[string]any{"granted_ms": ri.granted.DurationS * 1000}))
 	}
 	if s.intervalAcks == 0 {
 		c.Status = result.Warn
-		c.NotProven = append(c.NotProven, msg("tcp_capacity.not_proven.no_full_interval",
+		c.NotProven = append(c.NotProven, msg("tcp_hold.not_proven.no_full_interval",
 			map[string]any{"heartbeat_ms": cfg.heartbeat.Milliseconds()}, "heartbeats.interval_acked"))
 	}
 }
@@ -142,30 +146,37 @@ func evaluate(c *result.Check, s snapshot, cfg Config, ri runInfo) {
 // ticket or failing dials mean no measurement (ERROR); a node at its limits, or a
 // run that ended first, leave data that must not be judged (INVALID).
 func noneAdmitted(c *result.Check, s snapshot, cfg Config, ri runInfo) {
-	errMsg := func(key string, params map[string]any, basis ...string) {
+	c.Error = admissionError(s, "tcp_hold.", []string{"connects", "dial_errors"}, []string{"dial_errors", "dial_errors.host_resource"})
+	if c.Error != nil {
 		c.Status = result.Error
-		m := msg(key, params, basis...)
-		c.Error = &m
+		return
 	}
+	c.Status = result.Invalid
+	if s.rejectedBusy+s.rejectedQuota > 0 {
+		c.Warnings = append(c.Warnings, limitWarnings(s, cfg, ri)...)
+	} else {
+		c.Warnings = append(c.Warnings, msg("tcp_hold.warning.ended_before_connect", nil, "connects", "dial_errors"))
+	}
+}
+
+func admissionError(s snapshot, prefix string, dialBasis, hostBasis []string) *result.Message {
+	var m result.Message
 	switch {
 	case s.rejectedAuth > 0:
-		errMsg("tcp_capacity.error.rejected_auth", map[string]any{"count": s.rejectedAuth}, "rejected.auth")
+		m = msg(prefix+"error.rejected_auth", map[string]any{"count": s.rejectedAuth}, "rejected.auth")
 	case s.dialErrors > 0 && s.dialErrorsHost == s.dialErrors:
-		errMsg("tcp_capacity.error.no_connection_host_resource",
-			map[string]any{"dial_errors": s.dialErrors, "last_error": s.lastError}, "dial_errors", "dial_errors.host_resource")
+		m = msg(prefix+"error.no_connection_host_resource",
+			map[string]any{"dial_errors": s.dialErrors, "last_error": s.lastError}, hostBasis...)
 	case s.dialErrors > 0:
-		errMsg("tcp_capacity.error.no_connection",
-			map[string]any{"dial_errors": s.dialErrors, "last_error": s.lastError}, "connects", "dial_errors")
+		m = msg(prefix+"error.no_connection",
+			map[string]any{"dial_errors": s.dialErrors, "last_error": s.lastError}, dialBasis...)
 	case s.handshakeErrors > 0:
-		errMsg("tcp_capacity.error.handshake_failed",
+		m = msg(prefix+"error.handshake_failed",
 			map[string]any{"count": s.handshakeErrors, "last_error": s.lastError}, "handshake_errors")
-	case s.rejectedBusy+s.rejectedQuota > 0:
-		c.Status = result.Invalid
-		c.Warnings = append(c.Warnings, limitWarnings(s, cfg, ri)...)
 	default:
-		c.Status = result.Invalid
-		c.Warnings = append(c.Warnings, msg("tcp_capacity.warning.ended_before_connect", nil, "connects", "dial_errors"))
+		return nil
 	}
+	return &m
 }
 
 // limitWarnings lists the ways something other than the network bounded the run:
@@ -174,23 +185,27 @@ func limitWarnings(s snapshot, cfg Config, ri runInfo) []result.Message {
 	target := min(cfg.targetConnections, ri.granted.Connections)
 	var w []result.Message
 	if s.dialErrorsHost > 0 {
-		w = append(w, msg("tcp_capacity.warning.host_resource", map[string]any{"count": s.dialErrorsHost}, "dial_errors.host_resource"))
+		w = append(w, msg("tcp_hold.warning.host_resource", map[string]any{"count": s.dialErrorsHost}, "dial_errors.host_resource"))
 	}
 	if s.host.fdLimit > 0 && s.host.fdLimit < uint64(target)+fdReserve {
-		w = append(w, msg("tcp_capacity.warning.fd_limit", map[string]any{"limit": s.host.fdLimit, "target": target}, "host.fd_limit"))
+		w = append(w, msg("tcp_hold.warning.fd_limit", map[string]any{"limit": s.host.fdLimit, "target": target}, "host.fd_limit"))
 	}
 	if s.host.ephemeralPorts > 0 && s.host.ephemeralPorts < target {
-		w = append(w, msg("tcp_capacity.warning.port_range", map[string]any{"ports": s.host.ephemeralPorts, "target": target}, "host.ephemeral_ports"))
+		w = append(w, msg("tcp_hold.warning.port_range", map[string]any{"ports": s.host.ephemeralPorts, "target": target}, "host.ephemeral_ports"))
 	}
+	return append(w, nodeLimitWarnings(s, cfg.targetConnections, ri.granted.Connections, "tcp_hold.")...)
+}
+
+func nodeLimitWarnings(s snapshot, asked, granted int, prefix string) []result.Message {
+	var w []result.Message
 	if s.rejectedBusy > 0 {
-		w = append(w, msg("tcp_capacity.warning.node_busy", map[string]any{"count": s.rejectedBusy}, "rejected.busy"))
+		w = append(w, msg(prefix+"warning.node_busy", map[string]any{"count": s.rejectedBusy}, "rejected.busy"))
 	}
 	if s.rejectedQuota > 0 {
-		w = append(w, msg("tcp_capacity.warning.node_quota", map[string]any{"count": s.rejectedQuota}, "rejected.quota"))
+		w = append(w, msg(prefix+"warning.node_quota", map[string]any{"count": s.rejectedQuota}, "rejected.quota"))
 	}
-	if ri.granted.Connections < cfg.targetConnections {
-		w = append(w, msg("tcp_capacity.warning.granted_less",
-			map[string]any{"granted": ri.granted.Connections, "asked": cfg.targetConnections}))
+	if granted < asked {
+		w = append(w, msg(prefix+"warning.granted_less", map[string]any{"granted": granted, "asked": asked}))
 	}
 	return w
 }

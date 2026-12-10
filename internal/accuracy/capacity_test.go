@@ -127,7 +127,7 @@ func TestK1NATForgetsIdleConnections(t *testing.T) {
 	if life < 22000 || life > 24000 {
 		t.Errorf("dropped_session.mean %v ms, want 23000 ± 1000", life)
 	}
-	if !slices.ContainsFunc(c.Inferences, func(m result.Message) bool { return m.Key == "tcp_capacity.inference.silent_drops" }) {
+	if !slices.ContainsFunc(c.Inferences, func(m result.Message) bool { return m.Key == "tcp_hold.inference.silent_drops" }) {
 		t.Errorf("inferences %v, want the silent drops", c.Inferences)
 	}
 }

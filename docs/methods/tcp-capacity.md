@@ -1,181 +1,175 @@
-# `tcp-capacity` — long-lived TCP connections
+# `tcp-capacity` — how many TCP connections a path holds
 
-Method version **5**.
+Method version **6**.
 
 ## 1. Question
 
-Can this client hold a given number of idle TCP connections to one node, and how
-do the connections that drop end — silently, closed by the far side, closed by the
-node with a stated reason, or with an error?
+How many TCP connections can this host hold open at once on the path to one node,
+and what stopped it from holding more: the path (a home router's or a carrier's
+connection table), this host, the node, or the number the run aimed for? Each
+result covers one address family at the time of the run; other devices behind the
+same router or carrier NAT share the table, so the answer is what the path has
+left for this host then.
 
 ## 2. Out of scope
 
-- **Where a silent drop happened.** It may be a home router, a carrier-grade NAT,
-  another middlebox or the node's host; the check cannot tell them apart.
-- **The exact NAT idle timeout.** The heartbeat interval is fixed for the run, so the
-  result says whether connections survive *that* interval, not the largest interval
-  they would survive.
-- **Throughput, packet loss or latency under load.** A heartbeat frame is 11 bytes.
-- **Mixed address families.** When the node address is a host name, the path's
-  family is taken from the first connection; a name that resolves to both IPv4 and
-  IPv6 may mix them, and the check does not separate them.
+- **Which device is full.** A home router, a carrier-grade NAT and a host firewall
+  all keep connection tables; the check finds the first one that refuses.
+- **Other destinations.** Some carrier NATs count sessions per destination; the
+  result holds for this node.
+- **The rate at which a path admits new connections.** A path that refuses a fast
+  pace is noticed and the pace is lowered (§3), but the rate is not measured.
+- **Holding the count for long.** The count is confirmed over one heartbeat round;
+  how long a given number of connections stays up is [`tcp-hold`](tcp-hold.md).
 
 ## 3. Procedure
 
 The wire format is in [../protocol.md](../protocol.md).
 
-- The client asks the node for a session with `target_connections` live
-  connections, `start_rate` new connections per second, an idle period of twice a
-  heartbeat plus its reply timeout (at least 60 s), and `duration_ms` plus a
-  margin. The node grants each up to the invite's limits.
-- The client keeps a pool of as many slots as the node granted connections. Each
-  slot dials, presents the session ticket, and once admitted holds the connection,
-  redialing after a drop. New connections are capped at the smaller of
-  `start_rate` and the granted rate.
-- Each connection sends a heartbeat immediately after admission, then
-  `heartbeat_ms` after each acknowledged one. A heartbeat succeeds when its
-  sequence number comes back within `io_timeout_ms`.
-- The client reads every connection continuously, so a close, a reset or a CLOSE
-  from the node is recorded when it arrives.
-- Each slot carries a backoff that starts at `min_backoff_ms`. A failed dial or
-  refusal, or a drop before any interval heartbeat was acknowledged, doubles it up
-  to `max_backoff_ms`; a drop after one resets it to `min_backoff_ms`. The slot then
-  waits a time drawn uniformly from half to all of the backoff, and at least as long
-  as the node's retry hint after a refusal.
-- TCP keepalive is off on both sides: keepalive probes would refresh NAT state and
-  hide the timeout under test.
-- The run lasts `duration_ms`, until interrupted, or until 5 s (at most a fifth of
-  the session) before the granted session ends — whichever comes first. The client
-  then closes its connections and ends the session.
+- **Session.** The client asks for a `tcp-capacity` session with the number of
+  connections it aims for (20,000 by default), a pace of new connections (200 a
+  second by default), an hour and an idle period of at least 60 s. The aim is the
+  smaller of what was asked and what the node granted; so is the pace.
+- **Source ports.** Each connection leaves from a source port the client picks and
+  never uses twice in a run: first the ports outside this host's ephemeral range,
+  in ascending order from 1024, then the ephemeral range, so other programs on the
+  host keep their ports. With several source addresses (`-local-addr`) they take
+  turns; by default the connections leave from the control connection's address.
+  A port another socket holds is skipped.
+- **Raising.** New connections open at the pace: TCP connect, then the session
+  ticket and the node's ACCEPT. Each admitted connection sends a heartbeat at once
+  and every 10 s after the last was answered; a heartbeat not answered within 5 s
+  breaks the connection.
+- **Stopping.** Raising stops when the first of these happens:
+  - of the last 100 opens, 20 failed on the path, or 10 in a row did (a connect
+    that timed out, was answered by ICMP unreachable, refused or reset, or a
+    connection that never got its ACCEPT);
+  - 10 admitted connections broke while raising (pushed out);
+  - the aim is held;
+  - this host ran out of descriptors, ports or buffers, or holds as many
+    connections as its open-file limit allows less 32;
+  - every source port has been used;
+  - the node refused a connection as full (`busy`) or over the invite's allowance
+    (`quota`).
+
+  The session nearing its end (5 s before) or an interruption ends the run at once,
+  without confirmation.
+- **Confirmation.** No new connection is started; the ones being opened finish.
+  Then the client waits one heartbeat and its reply (15 s). A connection still
+  open at the end has answered a heartbeat sent during the round, or got its
+  ACCEPT during it; the count is the connections open at the end.
+- **Probe.** After a stop on the path or for pushed-out connections, the client
+  opens 10 more at the pace:
+  - five or more admitted after a path stop: the path refused the pace, not the
+    count. The pace halves and raising goes on; a fourth time, the run ends as
+    rate-limited;
+  - five or more admitted after a push-out stop: the path makes room by dropping
+    old connections; the count is what stayed up through the round;
+  - fewer admitted, with a tenth or more of the connections open at the start of
+    the round lost during it: the path broke;
+  - otherwise the path refuses new connections and the count is its limit.
+
+  After any other stop, losing a tenth or more during the round also means the
+  path broke.
+- **Ending.** Every connection is closed with a reset (no TIME_WAIT on this host;
+  a home router drops the entry within seconds, a carrier NAT may keep it about
+  four minutes), then the session ends. TCP keepalive is off throughout.
 
 ## 4. Definitions
 
-- **Connect:** a connection the node admitted (TCP handshake, then ACCEPT).
-- **Dial error:** a dial that failed for a reason other than the run ending.
-  `dial_errors.host_resource` counts the ones where this host ran out of file
-  descriptors, ephemeral ports or socket buffers.
-- **Handshake error:** a connection that was dialed but got no valid answer to its
-  ticket within `io_timeout_ms`.
-- **Rejection:** a REJECT from the node, or a CLOSE before ACCEPT (the session
-  ended or the node is shutting down), by reason: `rejected.busy` (node at its
-  connection limit), `rejected.quota` (dial rate),
-  `rejected.auth` (ticket refused), `rejected.other` (any other reason, a CLOSE's
-  included). A rejection is not a drop.
-- **Drop:** an admitted connection that broke before the run ended. Each drop falls
-  in exactly one bucket, so `drops` is their sum:
-  - `drops.timeout` — a heartbeat reply did not arrive within `io_timeout_ms`;
-  - `drops.closed` — the far side closed the connection without a reason;
-  - `drops.error` — a reset or any other error;
-  - `drops.bad_ack` — the reply did not carry the sequence number sent;
-  - `drops.node_closed` — the node sent CLOSE with a reason (idle timeout, session
-    ended, shutting down, replaced by a new connection of the session).
-- **Interval heartbeat:** any heartbeat after the first on a connection. A
-  connection with one acknowledged interval heartbeat has survived at least one full
-  `heartbeat_ms` of idleness.
-- **Echo round-trip time (`echo_rtt`):** from writing a heartbeat to reading its
-  reply, measured in the client process. It includes scheduling on both hosts and is
-  not a network-layer round-trip time.
-- **Dropped session lifetime:** from admission to the moment the drop was noticed.
+- **`connections.max`**: the count from §3. `at_least` marks a lower bound: when
+  the aim, this host or the node stopped the run, the pace stayed refused, or the
+  run was cut short.
+- **`connections.peak`**: the most connections open at once.
+- **`dials`**: every attempt that ended, admitted or not, except a skipped port;
+  `dials.ok` were admitted. Failures on the path are `dial.timeout`,
+  `dial.unreachable`, `dial.reset`, `dial.other` and `handshake_errors` (connected
+  but no ACCEPT); `dial.host_resource` failed on this host; `rejected.*` the node
+  refused, by reason.
+- **`evicted`**: admitted connections that broke while raising, and after a
+  push-out stop also those lost during confirmation.
+- **`rate.halvings`**, **`rate.final`**: how often the pace halved, and the pace
+  at the end in new connections per second.
+- **`ports.used`**, **`ports.taken`**: source ports tried, and those skipped
+  because another socket held them.
+- **`ramp_ms`**: from the first open to the stop.
+- **`echo_rtt`**: heartbeat round trips, measured in the client process.
 
 ## 5. Validity
 
-- Closes, resets and node CLOSEs are noticed when they arrive. A silent drop is
-  noticed only when a heartbeat reply times out, so its lifetime is an upper bound by
-  up to one `heartbeat_ms` plus `io_timeout_ms`.
-- A result is `INVALID` when something other than the network bounded it: the client
-  host (any dial failing for lack of host resources, an open-file limit
-  `host.fd_limit` below the target + 32, or an ephemeral port range
-  `host.ephemeral_ports` below the target) or the node (any `busy` or `quota`
-  rejection, or fewer connections granted than asked for). Host values the platform
-  does not report are absent, not zero. The Go runtime raises the soft open-file
-  limit to the hard limit at startup, so only a lower hard limit (`ulimit -Hn`)
-  constrains a run.
-- If the node grants an idle period shorter than a heartbeat plus its reply
-  timeout, it would close every connection itself; the run does not start.
+- A path limit becomes a node limit when the node reports TCP listen drops on its
+  host during the session (Linux; every listener of its network namespace counts),
+  or when its connections at the start plus the count come within 64 of its
+  open-file limit.
+- A connection that breaks while raising counts as pushed out; when the probe then
+  shows that new connections fail too and many old ones went, the run is a broken
+  path, not a limit.
+- Losses are seen through heartbeats: a connection dropped in silence is noticed
+  up to 15 s later, which is why the count comes from the confirmation round.
 
 ## 6. Influences
 
-- **Client host:** each connection needs a file descriptor, and one source address
-  has a limited number of ephemeral ports per destination address and port (about
-  28,000 on Linux and 16,000 on macOS and Windows by default).
-- **Node:** its connection limit and the invite's limits; both are reported.
-- **Middleboxes:** NAT and firewall state timeouts are what the check exists to
-  expose; some middleboxes inject resets or closes instead of dropping silently,
-  which moves drops from `drops.timeout` to `drops.closed` or `drops.error`.
+- **Other devices** behind the same router or carrier NAT use the same table, and
+  more of it at busy times.
+- **This host**: its open-file limit and its firewall's own table.
+- **The node**: its connection limit, the invite's limits and other services on
+  its host (listen drops).
+- **A transparent proxy** on the path answers the connect itself; a failure
+  further on shows as connections that never get their ACCEPT.
 
 ## 7. Statistics
 
 - Counts are exact totals over the run.
-- `echo_rtt` quantiles come from a histogram with buckets about 10% apart from
-  10 µs to 600 s; a quantile is reported as the upper bound of its bucket, so it
-  can overstate the true value by up to about 10%. Quantiles use the nearest-rank
-  definition.
-- A quantile *q* is only reported when at least one sample lies above it:
-  `samples × (1 − q) ≥ 1`, so p50 needs 2 samples, p95 needs 20 and p99 needs 100.
-  Below that the metric is marked `insufficient` and carries no value.
-- `dropped_session.mean` is the arithmetic mean over all drops.
+- `echo_rtt` quantiles use the histogram and sufficiency rule of
+  [`tcp-hold`](tcp-hold.md#7-statistics): p50 needs 2 samples, p95 20, p99 100.
 
 ## 8. Data
 
-The client sends the node its token over TLS, its requested limits, and heartbeat
-frames. The result contains the node address and label (never the invite), the
-parameters, the counts and timings, and in a separate `node` object what the node
-reported: its version, the client address it saw, what it granted and its load at
-the start and end. The result is printed and not sent anywhere.
+The client sends the node its token over TLS, its requested limits, session
+tickets and heartbeat frames. The result holds the node address and label, the
+settings (the number of source addresses, not the addresses), the counts and, in
+the `node` object, what the node reported: its version, the address it saw, the
+grant, its load at the start and end, its open-file limit and the listen drops.
+Nothing is sent anywhere else.
 
 ## 9. Verification
 
-Three Linux network namespaces — client, router, node — with the router masquerading
-IPv4 as a NAT does. It forgets an established TCP connection after 8 s without a
-packet, takes no connection up mid-stream and drops packets it does not track, so a
-packet after the timeout is lost rather than reaching the node untranslated. Each run
-holds 4 connections for 70 s with a 3 s reply timeout. The status rules, metric
-construction and the node interaction are also covered by unit tests and by
-in-memory and loopback runs against a real node.
+Three Linux network namespaces — client, router, node — with the router as a NAT.
 
-| # | Heartbeat | Pass condition | Last result |
+| # | Setting | Pass condition | Last result |
 |---|---|---|---|
-| K1 | 20 s, longer than the NAT keeps state | `WARN` with the silent-drop inference; drops all `drops.timeout`, at least two per connection; no `rejected.quota`; no interval heartbeat acknowledged; `dropped_session.mean` within 1 s of 23 s | 3/3: 8 timeouts and nothing else, mean lifetime 23.00 s |
-| K2 | 5 s, shorter than the NAT keeps state | `PASS`; no drop; at least 10 interval heartbeats acknowledged per connection | 3/3: no drop, 52 interval heartbeats acknowledged |
+| M1 | The router drops new connections past 1,500 from the client (`ct count`) | limit from the path, `connections.max` 1,490–1,500 | not yet run |
+| M2 | As M1, answering with ICMP host unreachable | as M1, failures in `dial.unreachable` | not yet run |
+| M3 | The router's connection table holds 3,000 (`nf_conntrack_max`) | limit from the path, 2,980–3,000 | not yet run |
+| M5 | The client's hard open-file limit is 800, no NAT limit | `WARN`, at least 750–800, from this host | not yet run |
+| M6 | The node runs with `-max-conns 1200` | `WARN`, at least 1,200, from the node | not yet run |
+| M7 | The router admits 50 new connections a second, 1,500 at once | the pace halves; limit 1,490–1,500 | not yet run |
+| M8 | The client's usable source ports cut to 2,000 | `WARN`, at least the ports used, ports ran out | not yet run |
 
-Last run: 2026-12-09, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
+The control loop, the probe, the status rules and the node interaction are also
+covered by unit tests and by in-memory runs against a real node.
 
 ## Status rules
 
-Before any connection is made:
+Before any connection is made, a session that cannot be opened is `ERROR` naming
+the cause. After the run, rules 1 and 2 decide alone; otherwise the first of 3–6
+that holds decides.
 
-| # | Condition | Status |
-|---|---|---|
-| 0a | The node cannot be reached, presents a key other than the invite's, or refuses the session (`auth`, `version`, `bad_request`) | `ERROR`, naming the cause |
-| 0b | The node refuses the session because it or the invite is at its limit (`busy`, `quota`) | `ERROR`, with the node's message and retry hint |
-| 0c | The granted idle period is shorter than `heartbeat_ms` + `io_timeout_ms` | `INVALID`; the run does not start |
-
-After the run, rules 1 and 2 decide the status on their own, in order. Otherwise
-each of rules 3 to 5 that holds makes the status `WARN` and adds its messages; if
-none holds the status is `PASS`.
-
-| # | Condition | Status | Messages |
+| # | Condition | Status | `connections.max` |
 |---|---|---|---|
-| 1 | No connection admitted | `ERROR` if tickets were rejected, dials failed (naming the host as the cause when every failure was a host resource error) or no handshake finished; otherwise `INVALID` if the node refused for `busy` or `quota`, else `INVALID` because the run ended first | the cause |
-| 2 | A bound outside the network: a host resource dial error, `host.fd_limit` < target + 32, `host.ephemeral_ports` < target, any `rejected.busy` or `rejected.quota`, or fewer connections granted than asked | `INVALID` | a warning per condition that holds |
-| 3 | `drops` > 0 | `WARN` | an inference per non-empty drop bucket; not proven: exact lifetimes, when `drops.timeout` > 0 |
-| 4 | The node granted a lower dial rate, or its session length ended the run | `WARN` | a warning each |
-| 5 | `heartbeats.interval_acked` = 0 | `WARN` | not proven: no connection was seen idle for a full heartbeat interval |
-| 6 | otherwise | `PASS` | — |
+| 1 | No connection admitted | `ERROR` for a refused ticket, failing dials (this host named when all failed on it) or no ACCEPT, in that order; otherwise `INVALID` when the node refused for `busy` or `quota` or the run ended first | none |
+| 2 | The path broke (§3, Probe) | `INVALID` | none |
+| 3 | Stopped by this host, the node, the session's end or an interruption | `WARN`, naming which | at least |
+| 4 | Connections were pushed out | `WARN` | the count |
+| 5 | The pace stayed refused | `WARN` | at least |
+| 6 | The path's limit, or the aim reached | `PASS` | the count; at least at the aim |
 
-Handshake errors on some connections add a not-proven note without changing the
-status.
+The stop's reason is the first inference. A pace halved earlier, a lower pace
+granted by the node and connections that never got their ACCEPT add messages
+without changing the status.
 
 ## Method version changes
 
-The method version increases when the heartbeat payload or timing, the drop
-definitions or buckets, the quantile estimator or its sufficiency rule, or the
-status rules change.
-
 | Version | Change |
 |---|---|
-| 5 | A CLOSE from the node before ACCEPT is a rejection (`rejected.other`), no longer a handshake error: a run that ended that way before any connection was admitted is `INVALID`, not `ERROR`. A node at the session's connections admits a new one in place of the one it heard from longest ago, so a connection dropped in silence no longer holds its place until the node's idle timeout: the reconnects were refused for `quota`, which made the result `INVALID`. |
-| 4 | On Windows, heartbeat round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
-| 3 | Runs against a node session (protocol v2): rejections and node closes are counted apart from drops; closes are detected on arrival; node limits make the result `INVALID`. |
-| 2 | Host resource limits make the result `INVALID`. |
-| 1 | First version. |
+| 6 | The check now raises the number of connections until the path stops admitting new ones and reports that number; the former fixed-count check is `tcp-hold`. |

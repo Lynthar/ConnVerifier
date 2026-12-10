@@ -1,0 +1,46 @@
+TCP connection limit: pass (PASS)
+Node: 192.0.2.10:7443 · IPv4 · TCP
+Method version: 6
+Elapsed: 33 s
+Parameters
+  Dial timeout: 5 s
+  Source addresses specified: 2
+  Requested connection limit: 20000
+  Requested connections per second: 200
+Reported by the node
+  Name: tokyo-test
+  Version: v0.0.0-test
+  This host's address as the node saw it: 198.51.100.7:51234
+  Node open-file limit: 65536
+  Listen drops on the node host: 0
+  Granted: connections 20000 · new per second 200 · length 60 min · idle 1 min
+  Load at start: sessions 1 · connections 12/20000
+  Load at end: sessions 0 · connections 12/20000
+Observed
+  Most at once: 640
+  Peak: 640
+  Dials: 663
+  Admitted: 640
+  Connect timeouts: 16
+  Unreachable: 5
+  Reset or refused: 2
+  Other dial failures: 0
+  Host resource failures: 0
+  Connected but did not finish the ticket handshake: 0
+  Rejected by the node (full): 0
+  Rejected by the node (over quota): 0
+  Rejected by the node (invalid ticket): 0
+  Rejected by the node (other reason): 0
+  Pushed out: 0
+  Slowdowns: 0
+  Final pace (per second): 200
+  Source ports used: 665
+  Ports skipped as taken: 2
+  Ramp time: 12 s
+  Echo round trip p50: 27.3 ms (1920 samples)
+  Echo round trip p95: 36.3 ms (1920 samples)
+  Echo round trip p99: 36.3 ms (1920 samples)
+  Host open-file limit: 8192
+  Host ephemeral ports: 16384
+Inferred
+  - At 640 connections the path stopped admitting new ones while the established ones stayed up: that is what this path has left for this host now (a home router's or the carrier's connection table).

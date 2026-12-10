@@ -130,7 +130,7 @@ func TestFullNodeRejectionsAreNotDrops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Status != result.Invalid || !slices.Contains(messageKeys(c.Warnings), "tcp_capacity.warning.node_busy") {
+	if c.Status != result.Invalid || !slices.Contains(messageKeys(c.Warnings), "tcp_hold.warning.node_busy") {
 		t.Fatalf("status %s warnings %v, want INVALID with node_busy", c.Status, messageKeys(c.Warnings))
 	}
 	if got := metric(t, c, "rejected.busy"); got != 3 {
@@ -163,7 +163,7 @@ func TestNodeCloseIsSeenWhenItArrives(t *testing.T) {
 		t.Fatal("no connection counts during the run")
 	}
 	for _, e := range holds {
-		if e.Kind != progress.Hold || e.Check != ID || e.Family != c.Path.Family ||
+		if e.Kind != progress.Hold || e.Check != HoldID || e.Family != c.Path.Family ||
 			e.Target != cfg.targetConnections || e.Active != 0 || e.Drops != 2 {
 			t.Errorf("counts after the node closed both connections: %+v", e)
 		}
@@ -207,7 +207,7 @@ func TestIdleGrantTooShortDoesNotRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Status != result.Invalid || !slices.Contains(messageKeys(c.Warnings), "tcp_capacity.warning.idle_too_short") {
+	if c.Status != result.Invalid || !slices.Contains(messageKeys(c.Warnings), "tcp_hold.warning.idle_too_short") {
 		t.Fatalf("status %s warnings %v, want INVALID idle_too_short", c.Status, messageKeys(c.Warnings))
 	}
 	if len(c.Metrics) != 0 {
@@ -227,7 +227,7 @@ func TestGrantSmallerThanAskedIsInvalid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Status != result.Invalid || !slices.Contains(messageKeys(c.Warnings), "tcp_capacity.warning.granted_less") {
+	if c.Status != result.Invalid || !slices.Contains(messageKeys(c.Warnings), "tcp_hold.warning.granted_less") {
 		t.Fatalf("status %s warnings %v, want INVALID granted_less", c.Status, messageKeys(c.Warnings))
 	}
 	if got := metric(t, c, "connects"); got != 2 {

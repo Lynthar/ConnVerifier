@@ -31,15 +31,15 @@ const (
 	defaultMaxBackoff = time.Minute
 )
 
+// HoldID names the check in results.
+const HoldID = "tcp-hold"
+
+// HoldMethodVersion goes up with any change to a rule, a bucket, the heartbeat or
+// the estimator.
+const HoldMethodVersion = 5
+
 // fdReserve is the descriptors a run needs besides its connections: stdio, the
 // runtime's poller and the like.
-// ID names the check in results.
-const ID = "tcp-capacity"
-
-// MethodVersion goes up with any change to a rule, a bucket, the heartbeat or
-// the estimator.
-const MethodVersion = 5
-
 const fdReserve = 32
 
 type Config struct {
@@ -103,9 +103,9 @@ func (cfg Config) Validate() error {
 // user must give before a stress check starts. cfg must have passed Validate.
 func (cfg Config) Notice() result.Message {
 	inv, _ := cfg.invite()
-	key := "tcp_capacity.confirm.notice"
+	key := "tcp_hold.confirm.notice"
 	if cfg.duration <= 0 {
-		key = "tcp_capacity.confirm.notice_until_stopped"
+		key = "tcp_hold.confirm.notice_until_stopped"
 	}
 	return result.Message{Key: key, Params: map[string]any{
 		"node":        inv.Label,
@@ -160,10 +160,7 @@ func Run(ctx context.Context, cfg Config, version string) (c result.Check, err e
 	}
 	g := sess.Resp.Granted
 	c.Path = newCheck(cfg, sess.Addr, inv.Label).Path
-	c.Node.Version = sess.Resp.Node.Version
-	c.Node.ObservedAddr = sess.Resp.ObservedAddr
-	c.Node.Granted = &result.Grant{Connections: g.Connections, DialRate: g.DialRate, DurationS: g.DurationS, IdleTimeoutS: g.IdleTimeoutS}
-	c.Node.LoadStart = nodeclient.Load(&sess.Resp.Node)
+	setSession(c.Node, sess.Resp)
 
 	if need := cfg.heartbeat + cfg.ioTimeout; time.Duration(g.IdleTimeoutS)*time.Second < need {
 		c.Node.LoadEnd = nodeclient.EndLoad(sess.End())
@@ -200,13 +197,21 @@ func Run(ctx context.Context, cfg Config, version string) (c result.Check, err e
 // newCheck is the result before anything is known about the node beyond its invite.
 func newCheck(cfg Config, addr, label string) result.Check {
 	return result.Check{
-		ID:            ID,
-		MethodVersion: MethodVersion,
+		ID:            HoldID,
+		MethodVersion: HoldMethodVersion,
 		Path:          result.Path{Node: addr, Family: nodeclient.Family(addr), Protocol: "tcp"},
 		Params:        cfg.params(),
 		Metrics:       []result.Metric{},
 		Node:          &result.NodeReport{Label: label},
 	}
+}
+
+func setSession(n *result.NodeReport, resp protocol.SessionResponse) {
+	g := resp.Granted
+	n.Version = resp.Node.Version
+	n.ObservedAddr = resp.ObservedAddr
+	n.Granted = &result.Grant{Connections: g.Connections, DialRate: g.DialRate, DurationS: g.DurationS, IdleTimeoutS: g.IdleTimeoutS}
+	n.LoadStart = nodeclient.Load(&resp.Node)
 }
 
 // runWindow ends the run at -duration or shortly before the session's granted

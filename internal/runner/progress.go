@@ -48,7 +48,7 @@ func endChecks(ctx context.Context, checks ...result.Check) {
 // Capacity runs one connection-capacity check and reports its start and result.
 func Capacity(ctx context.Context, cfg capacity.Config, version string) (result.Check, error) {
 	steps := runSteps{total: 1}
-	steps.begin(ctx, "", capacity.ID)
+	steps.begin(ctx, "", capacity.HoldID)
 	c, err := capacity.Run(ctx, cfg, version)
 	if err == nil {
 		endChecks(ctx, c)

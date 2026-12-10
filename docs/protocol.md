@@ -64,6 +64,7 @@ Every request carries `Authorization: Bearer <token>`. JSON bodies are limited t
 ```
 
 Every session has a connection count, dial rate, duration and idle timeout.
+The fixed-count [`tcp-hold`](methods/tcp-hold.md) check uses the `tcp-capacity` session.
 
 | `check` | Additional grants |
 |---|---|

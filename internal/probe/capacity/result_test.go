@@ -24,7 +24,7 @@ var update = flag.Bool("update", false, "rewrite the golden files under testdata
 func keys(msgs []result.Message) []string {
 	var k []string
 	for _, m := range msgs {
-		k = append(k, strings.TrimPrefix(m.Key, "tcp_capacity."))
+		k = append(k, strings.TrimPrefix(m.Key, "tcp_hold."))
 	}
 	return k
 }
@@ -108,7 +108,7 @@ func TestEvaluateStatusRules(t *testing.T) {
 			}
 			gotErr := ""
 			if c.Error != nil {
-				gotErr = strings.TrimPrefix(c.Error.Key, "tcp_capacity.error.")
+				gotErr = strings.TrimPrefix(c.Error.Key, "tcp_hold.error.")
 			}
 			if gotErr != tt.errKey {
 				t.Fatalf("error key = %q, want %q", gotErr, tt.errKey)
@@ -208,30 +208,37 @@ func goldenRun() result.Run {
 	ri := runInfo{granted: protocol.Limits{Connections: 50, DialRate: 100, DurationS: 620, IdleTimeoutS: 120}}
 	finishCheck(&c, cfg, finalStats{snap: snap, rttCounts: counts, rttTotal: total}, h, ri)
 	c.ElapsedMs = 600012
+	return syntheticRun(c)
+}
 
+func syntheticRun(c result.Check) result.Run {
 	started := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	return result.Run{
 		Schema:    result.Schema,
 		Tool:      result.Tool{Name: "connverifier", Version: "v0.0.0-test", Go: "go1.x", OS: "linux", Arch: "amd64"},
 		RunID:     "TESTRUNID",
 		Started:   started,
-		Ended:     started.Add(10*time.Minute + 12*time.Millisecond),
-		ElapsedMs: 600012,
+		Ended:     started.Add(time.Duration(c.ElapsedMs) * time.Millisecond),
+		ElapsedMs: c.ElapsedMs,
 		Checks:    []result.Check{c},
 	}
 }
 
 func TestResultGolden(t *testing.T) {
-	run := goldenRun()
+	checkResultGolden(t, "run", goldenRun())
+}
+
+func checkResultGolden(t *testing.T, prefix string, run result.Run) {
+	t.Helper()
 	outputs := map[string]func(*bytes.Buffer) error{
-		"run.json": func(b *bytes.Buffer) error { return report.JSON(b, run) },
+		prefix + ".json": func(b *bytes.Buffer) error { return report.JSON(b, run) },
 	}
 	for _, lang := range i18n.Supported {
 		cat, err := i18n.Load(lang)
 		if err != nil {
 			t.Fatal(err)
 		}
-		outputs["run."+lang+".txt"] = func(b *bytes.Buffer) error { return report.Text(b, run, cat) }
+		outputs[prefix+"."+lang+".txt"] = func(b *bytes.Buffer) error { return report.Text(b, run, cat) }
 	}
 
 	for name, render := range outputs {
@@ -299,7 +306,7 @@ func TestTextHasNoRawKeys(t *testing.T) {
 	idleTooShort(&idle, protocol.Limits{IdleTimeoutS: 1}, 2*time.Second)
 	run.Checks = append(run.Checks, idle)
 
-	rawKey := regexp.MustCompile(`\b(tcp_capacity|session|metric|param|label|section|status|check|line|value|confirm|node)\.[A-Za-z_]`)
+	rawKey := regexp.MustCompile(`\b(tcp_hold|session|metric|param|label|section|status|check|line|value|confirm|node)\.[A-Za-z_]`)
 	untilStopped, timed := validClientConfig(), validClientConfig()
 	untilStopped.duration, timed.duration = 0, time.Minute
 	for _, lang := range i18n.Supported {

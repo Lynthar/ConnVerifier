@@ -178,6 +178,8 @@ type NodeReport struct {
 	Granted      *Grant      `json:"granted,omitempty"`
 	LoadStart    *NodeLoad   `json:"load_start,omitempty"`
 	LoadEnd      *NodeLoad   `json:"load_end,omitempty"`
+	FDLimit      int         `json:"fd_limit,omitempty" share:"keep"`
+	ListenDrops  *uint64     `json:"listen_drops,omitempty" share:"keep"`
 	Traffic      *Traffic    `json:"traffic,omitempty"`
 	NDT7         *NDT7Report `json:"ndt7,omitempty"`
 	// TCPCongestion is the node's TCP congestion control, when it told: what any

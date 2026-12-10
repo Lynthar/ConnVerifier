@@ -169,7 +169,8 @@ func TestMethodDocumentsNameTheVersions(t *testing.T) {
 		file    string
 		version int
 	}{
-		{capacity.ID + ".md", capacity.MethodVersion},
+		{capacity.HoldID + ".md", capacity.HoldMethodVersion},
+		{capacity.TCPID + ".md", capacity.TCPMethodVersion},
 		{gateway.ID + ".md", gateway.MethodVersion},
 		{dns.ID + ".md", dns.MethodVersion},
 		{baseline.UDPID + ".md", baseline.MethodVersion},

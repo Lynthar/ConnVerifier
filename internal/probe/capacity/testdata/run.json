@@ -13,7 +13,7 @@
   "elapsed_ms": 600012,
   "checks": [
     {
-      "id": "tcp-capacity",
+      "id": "tcp-hold",
       "method_version": 5,
       "status": "WARN",
       "path": {
@@ -155,7 +155,7 @@
       ],
       "inferences": [
         {
-          "key": "tcp_capacity.inference.silent_drops",
+          "key": "tcp_hold.inference.silent_drops",
           "params": {
             "count": 3
           },
@@ -164,7 +164,7 @@
           ]
         },
         {
-          "key": "tcp_capacity.inference.peer_closed",
+          "key": "tcp_hold.inference.peer_closed",
           "params": {
             "count": 1
           },
@@ -173,7 +173,7 @@
           ]
         },
         {
-          "key": "tcp_capacity.inference.reset_or_error",
+          "key": "tcp_hold.inference.reset_or_error",
           "params": {
             "count": 2
           },
@@ -182,7 +182,7 @@
           ]
         },
         {
-          "key": "tcp_capacity.inference.node_closed",
+          "key": "tcp_hold.inference.node_closed",
           "params": {
             "count": 25,
             "reasons": "idle_timeout=25"
@@ -194,7 +194,7 @@
       ],
       "not_proven": [
         {
-          "key": "tcp_capacity.not_proven.lifetime_upper_bound",
+          "key": "tcp_hold.not_proven.lifetime_upper_bound",
           "params": {
             "heartbeat_ms": 30000
           },

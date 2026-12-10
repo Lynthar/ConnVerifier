@@ -201,7 +201,7 @@ func evaluateTCP(c *result.Check, o echo.Outcome, broke error) {
 	}
 }
 
-// tcpFailed records a connection the node did not admit, following tcp-capacity
+// tcpFailed records a connection the node did not admit, following tcp-hold
 // rule 1: refusals for the node's own limits are INVALID, everything else ERROR.
 func tcpFailed(c *result.Check, f *echo.DataFailure) {
 	switch {

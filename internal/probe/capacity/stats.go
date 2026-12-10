@@ -275,7 +275,7 @@ func reportStats(ctx context.Context, target int, stats *Stats, done chan<- fina
 			cumCounts, cumTotal = addCounts(cumCounts, cumTotal, counts, n)
 			s := stats.snapshot()
 			progress.Send(ctx, progress.Event{
-				Kind: progress.Hold, Check: ID, Family: s.family,
+				Kind: progress.Hold, Check: HoldID, Family: s.family,
 				Target: target, Active: int(s.active), Drops: s.drops(),
 			})
 		}

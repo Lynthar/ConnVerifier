@@ -1,0 +1,204 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-test",
+    "go": "go1.x",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "TESTRUNID",
+  "started": "2026-01-02T03:04:05Z",
+  "ended": "2026-01-02T03:04:38Z",
+  "elapsed_ms": 33000,
+  "checks": [
+    {
+      "id": "tcp-capacity",
+      "method_version": 6,
+      "status": "PASS",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "tcp"
+      },
+      "params": {
+        "dial_timeout_ms": 5000,
+        "local_addrs": 2,
+        "max": 20000,
+        "rate": 200
+      },
+      "elapsed_ms": 33000,
+      "metrics": [
+        {
+          "id": "connections.max",
+          "unit": "count",
+          "value": 640
+        },
+        {
+          "id": "connections.peak",
+          "unit": "count",
+          "value": 640
+        },
+        {
+          "id": "dials",
+          "unit": "count",
+          "value": 663
+        },
+        {
+          "id": "dials.ok",
+          "unit": "count",
+          "value": 640
+        },
+        {
+          "id": "dial.timeout",
+          "unit": "count",
+          "value": 16
+        },
+        {
+          "id": "dial.unreachable",
+          "unit": "count",
+          "value": 5
+        },
+        {
+          "id": "dial.reset",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "dial.other",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "dial.host_resource",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "handshake_errors",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rejected.busy",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rejected.quota",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rejected.auth",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rejected.other",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "evicted",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rate.halvings",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "rate.final",
+          "unit": "count",
+          "value": 200
+        },
+        {
+          "id": "ports.used",
+          "unit": "count",
+          "value": 665
+        },
+        {
+          "id": "ports.taken",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "ramp_ms",
+          "unit": "ms",
+          "value": 12000
+        },
+        {
+          "id": "echo_rtt.p50",
+          "unit": "ms",
+          "value": 27.255,
+          "samples": 1920
+        },
+        {
+          "id": "echo_rtt.p95",
+          "unit": "ms",
+          "value": 36.276,
+          "samples": 1920
+        },
+        {
+          "id": "echo_rtt.p99",
+          "unit": "ms",
+          "value": 36.276,
+          "samples": 1920
+        },
+        {
+          "id": "host.fd_limit",
+          "unit": "count",
+          "value": 8192
+        },
+        {
+          "id": "host.ephemeral_ports",
+          "unit": "count",
+          "value": 16384
+        }
+      ],
+      "inferences": [
+        {
+          "key": "tcp_capacity.limit.network",
+          "params": {
+            "count": 640
+          },
+          "basis": [
+            "connections.max",
+            "dial.timeout",
+            "dial.unreachable",
+            "dial.reset",
+            "dial.other",
+            "handshake_errors"
+          ]
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-test",
+        "observed_addr": "198.51.100.7:51234",
+        "granted": {
+          "connections": 20000,
+          "dial_rate": 200,
+          "duration_s": 3600,
+          "idle_timeout_s": 60
+        },
+        "load_start": {
+          "sessions": 1,
+          "connections": 12,
+          "max_connections": 20000,
+          "uptime_s": 86400
+        },
+        "load_end": {
+          "sessions": 0,
+          "connections": 12,
+          "max_connections": 20000,
+          "uptime_s": 86433
+        },
+        "fd_limit": 65536,
+        "listen_drops": 0
+      }
+    }
+  ]
+}

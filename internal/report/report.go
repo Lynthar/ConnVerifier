@@ -323,6 +323,12 @@ func (b *Block) addNode(n *result.NodeReport, cat *i18n.Catalog) {
 	if n.ObservedAddr != "" {
 		b.field(cat, "  ", cat.Text("node.observed_addr", nil), n.ObservedAddr)
 	}
+	if n.FDLimit > 0 {
+		b.field(cat, "  ", cat.Text("node.fd_limit", nil), strconv.Itoa(n.FDLimit))
+	}
+	if n.ListenDrops != nil {
+		b.field(cat, "  ", cat.Text("node.listen_drops", nil), strconv.FormatUint(*n.ListenDrops, 10))
+	}
 	if g := n.Granted; g != nil {
 		stamp := ""
 		if g.StampRate > 0 {

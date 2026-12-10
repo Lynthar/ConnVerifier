@@ -483,7 +483,7 @@ func TestCapacityProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSteps(t, []result.Check{c}, events, []wantStep{onFamily("", capacity.ID)})
+	assertSteps(t, []result.Check{c}, events, []wantStep{onFamily("", capacity.HoldID)})
 }
 
 // With no route to the node on any family the invite has, the node is out of

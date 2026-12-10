@@ -30,7 +30,7 @@ func resultID(path string) string { return strings.TrimSuffix(filepath.Base(path
 func commandOf(r result.Run) string {
 	for _, c := range r.Checks {
 		switch c.ID {
-		case capacity.ID:
+		case capacity.HoldID, capacity.TCPID:
 			return "capacity"
 		case ports.TCPID, ports.UDPID:
 			return "ports"

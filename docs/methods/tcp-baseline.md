@@ -72,7 +72,7 @@ as retransmission delay, as section 2 says.
 ## Status rules
 
 Before the run, rules 0a, 0b and 0d of `udp-baseline` apply. A connection the node
-does not admit follows `tcp-capacity` rule 1: refused for the node's own limits is
+does not admit follows [`tcp-hold` rule 1](tcp-hold.md#status-rules): refused for the node's own limits is
 `INVALID`; a refused ticket, a failed dial or no answer to the ticket is `ERROR`.
 
 A run interrupted before the connection was admitted is `INVALID`, not `ERROR`.

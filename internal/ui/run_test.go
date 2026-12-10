@@ -114,7 +114,7 @@ func (a testAPI) fakeRuns(measure func(context.Context, string) result.Check) {
 		return []result.Check{measure(ctx, "tcp-load")}, nil
 	}
 	a.runCapacity = func(ctx context.Context, _ capacity.Config, _ string) (result.Check, error) {
-		return measure(ctx, "tcp-capacity"), nil
+		return measure(ctx, "tcp-hold"), nil
 	}
 	a.runPorts = func(ctx context.Context, _ runner.PortsPlan, _ string) ([]result.Check, error) {
 		return []result.Check{measure(ctx, "tcp-ports")}, nil
@@ -484,7 +484,7 @@ func TestUnsavedResult(t *testing.T) {
 	}
 	a.call("GET", "/api/runs/last", "", 200)
 	record := decoded[result.Run](t, a.call("GET", "/api/runs/last/json", "", 200))
-	if len(record.Checks) != 1 || record.Checks[0].ID != "tcp-capacity" {
+	if len(record.Checks) != 1 || record.Checks[0].ID != "tcp-hold" {
 		t.Fatal("lost the unsaved result")
 	}
 }
