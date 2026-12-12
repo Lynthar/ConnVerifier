@@ -11,7 +11,7 @@ const S = {
   run: null,       // the run being followed
   editingNode: false,
   forms: {
-    check: { family: '', mlab: false, cloudflare: false, librespeed: false, ookla: false, iperf3: '' },
+    check: { family: '', mlab: false, cloudflare: false, librespeed: false, ookla: false, iperf3: '', inbound: false, lan: false },
     capacity: { max: 20000, only: '', family: '' },
     ports: { only: '', family: '', ports: '' },
     stability: { duration_min: 32, family: '', idle: true, timeline: true },
@@ -370,11 +370,14 @@ async function viewCheck() {
       tick(t('ui.check.librespeed'), f.librespeed, (v) => { f.librespeed = v; }),
       h('div', { class: 'label' }, t('ui.check.tools')),
       tick(t('ui.check.ookla'), f.ookla, (v) => { f.ookla = v; }, t('ui.check.ookla.note')),
-      field(t('ui.check.iperf3'), h('input', { type: 'text', value: f.iperf3, placeholder: 'iperf.example:5201', spellcheck: 'false', oninput: (e) => { f.iperf3 = e.target.value.trim(); } }))));
+      field(t('ui.check.iperf3'), h('input', { type: 'text', value: f.iperf3, placeholder: 'iperf.example:5201', spellcheck: 'false', oninput: (e) => { f.iperf3 = e.target.value.trim(); } })),
+      h('div', { class: 'label' }, t('ui.check.reach')),
+      S.state.node ? tick(t('ui.check.inbound'), f.inbound, (v) => { f.inbound = v; }, t('ui.check.inbound.note')) : null,
+      tick(t('ui.check.lan'), f.lan, (v) => { f.lan = v; }, t('ui.check.lan.note'))));
   const form = h('section', { class: 'panel plan' },
     h('div', { class: 'label' }, t('ui.check.what')),
     h('ol', { class: 'seq' },
-      ['ui.check.seq.local', 'ui.check.seq.idle', 'ui.check.seq.load', 'ui.check.seq.open'].map((k) => h('li', {}, t(k)))),
+      ['ui.check.seq.local', 'ui.check.seq.idle', 'ui.check.seq.nat', 'ui.check.seq.load', 'ui.check.seq.open'].map((k) => h('li', {}, t(k)))),
     more,
     h('div', { class: 'row' }, button(t('ui.check.prepare'), 'go', () => makePlan('check', err), { disabled: busy() })),
     busy() ? h('p', { class: 'hint' }, t('ui.busy')) : null,

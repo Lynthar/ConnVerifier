@@ -1,0 +1,113 @@
+# `pmtu` — the largest packet to and from a node
+
+Method version **1**.
+
+## 1. Question
+
+Over one address family's path between this host and a node, what is the largest
+IP packet that gets to the node unfragmented, and the largest that comes back?
+Does a packet larger than that draw an ICMP message saying it is too big, or does
+it vanish? And has something on the path lowered the MSS of this host's TCP?
+
+A path that drops large packets without saying so (a black hole) stalls
+connections that send full-size packets: pages that half load, downloads that
+hang, VPNs that come and go. PPPoE, DS-Lite, tunnels and some mobile networks
+carry less than 1500 bytes, which is fine as long as the path says so. QUIC
+needs the path to carry 1200-byte UDP payloads (RFC 9000 §14).
+
+## 2. Out of scope
+
+- **Packets over 1500 bytes.** The search stops there.
+- **Which hop limits the size.** ICMP names the MTU, not this result.
+- **Other destinations.** The answer holds for this path to this node.
+
+## 3. Procedure
+
+One `nat` session per family (see [protocol](../protocol.md)) carries both
+directions over one UDP socket connected to the node's STAMP port.
+
+- **To the node:** this host sends a probe of the size being tried, with DF set,
+  and the node acknowledges it in a 64-byte datagram saying how large it arrived.
+- **From the node:** this host asks, in 64 bytes, for a datagram of the size being
+  tried, and the node sends one with DF set. Then one more small request reads
+  what the node saw of ICMP toward this host.
+- **Sending at full size:** every probe leaves with DF set whatever path MTU the
+  system has learned (Linux `IP_PMTUDISC_PROBE`, macOS `IP_DONTFRAG`, Windows'
+  `IP_MTU_DISCOVER` probe mode), so a probe too large for the path is lost or
+  answered with ICMP, never split or refused on the host. The node's STAMP socket
+  sends the same way.
+- **The search** (RFC 8899's packetization-layer search, for which UDP needs the
+  far end to acknowledge): the smallest probe first, then the top (this host's
+  interface MTU, at most 1500), then 1200 bytes, then halving the interval between
+  the largest size that got through and the smallest that did not, to the byte.
+  Each size is tried three times, waiting four round trips (at least 300 ms, at
+  most 1 s) each time. A size is believed too large only when the largest size
+  known to get through still does: if that is lost too, the step is repeated, and
+  after three such repeats the search stops (RFC 8899 §4.3).
+- **ICMP:** a too-big message toward this host surfaces as `EMSGSIZE` on the
+  connected socket — on Linux, which also keeps its MTU (`IP_RECVERR`), and on
+  macOS for IPv4. Elsewhere it cannot be seen. A Linux node keeps the too-big
+  messages its probes draw and reports the least MTU they named.
+- **MSS:** a Linux node reads the SYN of the connection the session was opened
+  over as it arrived (`TCP_SAVE_SYN`) and reports its MSS option; this host
+  advertised its interface MTU less 40 bytes (IPv4) or 60 (IPv6).
+
+## 4. Definitions
+
+- **`pmtu.up`, `pmtu.down`:** the largest IP packet, headers included, that got
+  through to the node and from it. At the top of 1500 it is a lower bound.
+- **Too big seen (`*.too_big`):** ICMP too-big messages seen for that direction;
+  present only where they can be seen.
+- **Black hole:** a size larger than the result was lost, and in that direction,
+  where ICMP can be seen, no too-big message came.
+- **`mss.sent`, `mss.seen`:** the MSS this host sent and the one the node received.
+
+## 5. Validity
+
+The result is the path at the time of the run. A search cut short by time (one
+minute per direction) or by the node's budget (64 sizes from the node) gives a
+lower bound.
+
+## 6. Influences
+
+- **Loss** lengthens the search; it cannot make a size read as too large unless
+  the known-good size is lost three times in a row, which ends the search instead.
+- **A tunnel or VPN** sets its own interface MTU, which is then the top.
+- **A host firewall** that drops ICMP hides too-big messages and makes a size that
+  is told look like a black hole.
+
+## 7. Statistics
+
+Sizes and counts are exact.
+
+## 8. Data
+
+Probes go only to the node, at most 64 sizes from it per session. The result holds
+the sizes, counts and this host's interface MTU.
+
+## 9. Verification
+
+Pending the routed-lab cases in [netns](../../internal/accuracy).
+
+## Status rules
+
+Before probing, a session that fails or a node without NAT tests ends the check as
+for the other node checks (`ERROR`, `UNSUPPORTED`).
+
+| # | Condition | Status |
+|---|---|---|
+| 1 | Not even the smallest probe got to the node and back | `INVALID` |
+| 2 | In a direction, the largest known-good size kept being lost | `INVALID` |
+| 3 | In a direction, a black hole | `WARN` |
+| 4 | In a direction, less than QUIC needs (1228 bytes over IPv4, 1248 over IPv6) | `WARN` |
+| 5 | Over IPv6, less than 1280 bytes | `WARN` |
+| 6 | otherwise | `PASS` |
+
+A size under 1500 is not judged by itself. A direction that got no answer, a
+search cut short, or a lost size where ICMP cannot be seen is said as not proven.
+
+## Method version changes
+
+| Version | Change |
+|---|---|
+| 1 | First version. |

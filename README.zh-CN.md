@@ -19,6 +19,8 @@
 不用对时，也能把丢包拆成去程和回程。接着先用 TCP、再用 QUIC（HTTP/3）把路径跑满——下行、上行、
 双向——分别报 goodput，以及同样的往返时延在跑满时涨了多少，响应度按 IETF 草案 `draft-ietf-ippm-responsiveness` 的口径给出。
 最后单用 UDP 把路径灌满，两个方向各一次，按 RFC 9097 的定义报 IP 层容量，报文用 RFC 9946 的。
+每个地址族还会找出到节点、从节点回来各自最大能走多大的包，更大的包是被告知太大还是无声丢掉，
+以及路上的 NAT 怎样改写、过滤 UDP，并由此说明从这里 P2P 能不能直连。
 
 没有节点也能测带宽，默认检查在终端里会先问你要不要测到 M-Lab。你也可以点名 Cloudflare 或 LibreSpeed，
 或把本机装的 Ookla Speedtest CLI 和 iperf3 的结果放进同一份报告。用法见[公共测速与外部工具](#公共测速与外部工具)。
@@ -83,6 +85,11 @@ ulimit -n 20480
 `-only udp-baseline` 就是单跑 20 秒的空闲部分——其余报 `SKIP`；两项基线是同一次并排测量，选哪一项都两项一起跑。
 没有邀请串时 `check` 只跑网关和 DNS 两项，要节点的几项报 `SKIP`。公共测速与外部工具要点名才跑（见[下文](#公共测速与外部工具)），
 摘要里不列没点名的那几项，只用一行列出它们的开关。
+
+在基线和负载之间，每个地址族的 NAT 测试用几秒、几十个小包：`pmtu` 搜两个方向的最大包，`nat` 从新开的端口发往节点的几个 UDP 端口，
+再等节点发回的探测包。要判断 NAT 对另一个目的地址是否区别对待，节点要有第二个地址（`serve -listen-alt`）；没有时那一半报「不知道」。
+另有两项要点名才跑，并在确认时说明：`-inbound` 在一个端口上监听至多 10 秒，让节点回连，看从外面能不能连进来（`-inbound-port N` 用来验某个转发）；
+`-lan` 问路由器是否支持 UPnP、NAT-PMP、PCP 和它的外部地址，由此看出它外面还有没有一层 NAT（比如运营商的 CGN）。它只问，从不建或删端口映射。
 
 邀请串同时有 IPv4、IPv6 地址时，每项检查在两族上各跑一次，一族跑完再跑另一族，IPv4 在先；每族各出一行，不合并。
 所以整次检查的时间和流量都翻倍，确认时报的流量按两族合计。`-family 4` 或 `-family 6` 只跑一族。本机到节点没有那一族的路由，
@@ -218,7 +225,7 @@ TCP 连接上限：通过（PASS）
 
 全部走旗标。`check`：`-node`、`-only`、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
 `-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-mlab`、`-ndt7-server`、`-cloudflare`、`-librespeed`、`-librespeed-server`、
-`-ookla`、`-iperf3`、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-only`（两项）、`-family`（两族）、`-max`（20000）、`-rate`（200）、`-local-addr`、`-dial-timeout`（5s）、
+`-ookla`、`-iperf3`、`-inbound`、`-inbound-port`、`-lan`、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-only`（两项）、`-family`（两族）、`-max`（20000）、`-rate`（200）、`-local-addr`、`-dial-timeout`（5s）、
 `-hold`（0＝找上限），以及只配 `-hold` 用的 `-heartbeat`（30s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
 `-duration`（0＝直到中断）、`-log-drops`；`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
 `-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`stability`：`-node`、`-only`（三项）、
@@ -226,7 +233,7 @@ TCP 连接上限：通过（PASS）
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-listen-udpstp`（`-listen` 的端口 + 2；`off` 关闭）、`-udpstp-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
-`-print-ports-rules`。`invite create`：`-label`、`-addr`（可重复）、
+`-print-ports-rules`、`-listen-alt`（无；本机每个地址族的另一个地址，供 NAT 测试用）。`invite create`：`-label`、`-addr`（可重复）、
 `-udp-port`（第一个 `-addr` 的端口）、`-max-sessions`（2）、`-max-connections`（20000）、
 `-max-dial-rate`（1000）、`-max-stamp-rate`（100）、`-max-duration`（24h）、`-max-idle`（1h）、
 `-max-load-mb`（10000）、`-max-load-mb-per-day`（100000）、`-max-load-connections`（48）、`-max-port-rate`（500）。
@@ -296,6 +303,9 @@ Cloudflare 的测速域名在大陆时通时断，LibreSpeed 公共列表上最�
 
 - **公共测速只测到选中的那台服务器。** 三家的连接数和时长不同，数值不能直接比较。ndt7 每个方向只有一条 TCP 连接，可能跑不满线路。
 - **外部工具的数值按原工具转述。** 本工具不验证 Ookla 或 iperf3 的测法，也不用它们判断三种用途。Ookla 自己选地址族，`-family` 对它无效。
+- **NAT 行为是整条路叠加的结果。** 本机防火墙、路由器、运营商的 CGN 都算在内；RFC 5780 也提醒，测试只反映 NAT 当时对那台服务器的表现。
+  TCP 的映射可能和 UDP 不同，只记 TCP 是否保持端口号。
+- **ICMP「太大」只在部分系统上看得到。** Linux 和 macOS（IPv4）看得到，Windows 暂时看不到。看不到时，丢掉的大包只记「未能证明」，不判黑洞。
 - **UDP 容量是单流、到一个节点的。** `udp-load` 只发一条流，IP 包至多 1250 字节；约 1 Gbit/s 以上本机或节点可能先到头，
   那时报的是下限。它的数值在受控链路上验到 1 Gbit/s，并与参考实现在同一条链路上对过；真实线路只验过一条，在 500 Mbit/s 以下。
   `quic-load` 的 goodput 是 QUIC 自己的拥塞控制跑出来的，比 TCP 低不能证明网络在限 UDP。

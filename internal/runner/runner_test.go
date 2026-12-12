@@ -21,8 +21,10 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/nat"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/portmap"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
@@ -95,7 +97,28 @@ func parsed(t *testing.T, v6 bool, args ...string) Config {
 	cfg.runNDT7 = passingOpen[ndt7.Config](ndt7.ID, ndt7.MethodVersion)
 	cfg.runCloudflare = passingOpen[webload.CloudflareConfig](webload.CloudflareID, webload.MethodVersion)
 	cfg.runLibreSpeed = passingOpen[webload.LibreSpeedConfig](webload.LibreSpeedID, webload.MethodVersion)
+	cfg.runNAT = passingNAT
+	cfg.runPortmap = func(_ context.Context, pc portmap.Config) result.Check {
+		return result.Check{ID: portmap.ID, MethodVersion: portmap.MethodVersion, Status: result.Pass,
+			Path: result.Path{Family: "ipv4", Protocol: "udp+tcp"}, Params: map[string]any{"observed": pc.Observed.String()}}
+	}
 	return cfg
+}
+
+// passingNAT returns the checks nc names, passing, on inv's family.
+func passingNAT(_ context.Context, nc nat.Config, inv protocol.Invite, _ string) ([]result.Check, error) {
+	var out []result.Check
+	for _, c := range []struct {
+		id string
+		on bool
+	}{{nat.PMTUID, nc.PMTU}, {nat.NATID, nc.NAT}, {nat.InboundID, nc.Inbound}} {
+		if c.on {
+			out = append(out, result.Check{ID: c.id, MethodVersion: nat.MethodVersion, Status: result.Pass,
+				Path: result.Path{Node: inv.Addrs[0], Family: nodeclient.Family(inv.Addrs[0]), Protocol: "udp"},
+				Node: &result.NodeReport{ObservedAddr: "203.0.113.5:40000"}})
+		}
+	}
+	return out, nil
 }
 
 func passingOpen[C any](id string, methodVersion int) openProbe[C] {
@@ -116,11 +139,16 @@ type wantStep struct {
 
 func onFamily(family string, ids ...string) wantStep { return wantStep{family, ids} }
 
-func nodeSteps() []wantStep {
+// nodeSteps are a full plan's node steps on both families, with pmtu and nat
+// sharing a session when withNAT.
+func nodeSteps(withNAT bool) []wantStep {
 	var steps []wantStep
 	for _, f := range []string{"ipv4", "ipv6"} {
-		steps = append(steps, onFamily(f, baseline.UDPID, baseline.TCPID),
-			onFamily(f, load.TCPID), onFamily(f, load.QUICID), onFamily(f, udpload.ID))
+		steps = append(steps, onFamily(f, baseline.UDPID, baseline.TCPID))
+		if withNAT {
+			steps = append(steps, onFamily(f, nat.PMTUID, nat.NATID))
+		}
+		steps = append(steps, onFamily(f, load.TCPID), onFamily(f, load.QUICID), onFamily(f, udpload.ID))
 	}
 	return steps
 }
@@ -174,7 +202,8 @@ func runWithProgress(t *testing.T, run func(context.Context) ([]result.Check, er
 func TestSelection(t *testing.T) {
 	t.Setenv(webload.CloudflareTokenEnv, "example-token")
 	v4 := invite("192.0.2.10:7443")
-	defaults := []string{"gateway", "dns", "udp-baseline", "tcp-baseline", "tcp-load", "quic-load", "udp-load"}
+	defaults := []string{"gateway", "dns", "udp-baseline", "tcp-baseline", "pmtu", "nat", "tcp-load", "quic-load", "udp-load"}
+	withInbound := []string{"gateway", "dns", "udp-baseline", "tcp-baseline", "pmtu", "nat", "inbound", "tcp-load", "quic-load", "udp-load"}
 	tests := []struct {
 		args  []string
 		valid bool
@@ -213,6 +242,13 @@ func TestSelection(t *testing.T) {
 		{[]string{"-only", "iperf3"}, false, nil, 0},
 		{[]string{"-only", "iperf3", "-iperf3", "speed.example:15201"}, true, []string{"iperf3"}, 0},
 		{[]string{"-only", "tcp-load", "-ookla", "-iperf3", "speed.example"}, true, []string{"tcp-load", "ookla", "iperf3"}, 0},
+		{[]string{"-inbound", "-node", v4}, true, withInbound, 2},
+		{[]string{"-inbound-port", "8080", "-node", v4}, true, withInbound, 2},
+		{[]string{"-inbound-port", "70000", "-node", v4}, false, nil, 0},
+		{[]string{"-only", "inbound", "-node", v4}, true, []string{"inbound"}, 0},
+		{[]string{"-only", "pmtu", "-node", v4}, true, []string{"pmtu"}, 0},
+		{[]string{"-lan"}, true, append(slices.Clone(defaults[:9]), "portmap"), 0},
+		{[]string{"-only", "portmap"}, true, []string{"portmap"}, 0},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
@@ -305,7 +341,8 @@ func TestCheckWithoutInvite(t *testing.T) {
 	want := []string{
 		"gateway:check.not_selected", "gateway:check.not_selected", "dns:check.not_selected", "dns:check.not_selected",
 		"udp-baseline:check.no_invite", "tcp-baseline:check.no_invite",
-		"tcp-load:check.no_invite", "quic-load:check.not_selected", "udp-load:check.not_selected",
+		"pmtu:check.not_selected", "nat:check.not_selected", "inbound:check.not_selected",
+		"tcp-load:check.no_invite", "quic-load:check.not_selected", "udp-load:check.not_selected", "portmap:check.not_selected",
 		"ndt7:check.not_selected", "ndt7:check.not_selected",
 		"cloudflare:check.not_selected", "cloudflare:check.not_selected",
 		"librespeed:check.not_selected", "librespeed:check.not_selected",
@@ -354,7 +391,8 @@ func TestCheckNDT7WithoutReachableNode(t *testing.T) {
 			got = append(got, c.ID+":"+string(c.Status))
 		}
 		want := []string{"gateway:SKIP", "gateway:SKIP", "dns:SKIP", "dns:SKIP", "udp-baseline:SKIP", "tcp-baseline:SKIP",
-			"tcp-load:" + string(tt.status), "quic-load:SKIP", "udp-load:SKIP", "ndt7:PASS", "ndt7:PASS",
+			"pmtu:SKIP", "nat:SKIP", "inbound:SKIP",
+			"tcp-load:" + string(tt.status), "quic-load:SKIP", "udp-load:SKIP", "portmap:SKIP", "ndt7:PASS", "ndt7:PASS",
 			"cloudflare:SKIP", "cloudflare:SKIP", "librespeed:SKIP", "librespeed:SKIP", "ookla:SKIP", "iperf3:SKIP", "iperf3:SKIP"}
 		if !slices.Equal(got, want) {
 			t.Fatalf("checks %v, want %v", got, want)
@@ -382,7 +420,7 @@ func fakeNodeChecks(t *testing.T, cfg *Config) {
 					t.Errorf("%s on %s was given %s of %s", id, f, c.ID, c.Path.Family)
 				}
 			}
-			if (id == load.TCPID && len(earlier) != 2) || (id == load.QUICID && len(earlier) != 3) {
+			if (id == load.TCPID && len(earlier) != 5) || (id == load.QUICID && len(earlier) != 6) {
 				t.Errorf("%s on %s was given %d checks", id, f, len(earlier))
 			}
 			return row(id, inv, result.Pass), nil
@@ -390,7 +428,7 @@ func fakeNodeChecks(t *testing.T, cfg *Config) {
 	}
 	cfg.runLoad, cfg.runQUIC = fake(load.TCPID), fake(load.QUICID)
 	cfg.runUDP = func(_ context.Context, _ udpload.Config, inv protocol.Invite, _ string, earlier []result.Check) (result.Check, error) {
-		if len(earlier) != 4 || earlier[3].ID != load.QUICID || earlier[3].Path.Family != nodeclient.Family(inv.Addrs[0]) {
+		if len(earlier) != 7 || earlier[6].ID != load.QUICID || earlier[6].Path.Family != nodeclient.Family(inv.Addrs[0]) {
 			t.Errorf("udp-load on %s was given %d checks", nodeclient.Family(inv.Addrs[0]), len(earlier))
 		}
 		return row(udpload.ID, inv, result.Pass), nil
@@ -410,16 +448,19 @@ func TestCheckFamilies(t *testing.T) {
 	p.settle = 0
 	checks := runWithProgress(t, func(ctx context.Context) ([]result.Check, error) {
 		return Check(ctx, p, "test")
-	}, nodeSteps()...)
+	}, nodeSteps(false)...)
 	var got []string
 	for _, c := range checks[4:] { // after the gateway and DNS rows
 		got = append(got, c.Path.Family+"/"+c.ID+":"+string(c.Status)+"@"+c.Path.Node)
 	}
 	want := []string{
 		"ipv4/udp-baseline:PASS@192.0.2.10:7443", "ipv4/tcp-baseline:PASS@192.0.2.10:7443",
+		"ipv4/pmtu:SKIP@192.0.2.10:7443", "ipv4/nat:SKIP@192.0.2.10:7443", "ipv4/inbound:SKIP@192.0.2.10:7443",
 		"ipv4/tcp-load:PASS@192.0.2.10:7443", "ipv4/quic-load:PASS@192.0.2.10:7443", "ipv4/udp-load:PASS@192.0.2.10:7443",
 		"ipv6/udp-baseline:ERROR@[2001:db8::10]:7443", "ipv6/tcp-baseline:ERROR@[2001:db8::10]:7443",
+		"ipv6/pmtu:SKIP@[2001:db8::10]:7443", "ipv6/nat:SKIP@[2001:db8::10]:7443", "ipv6/inbound:SKIP@[2001:db8::10]:7443",
 		"ipv6/tcp-load:PASS@[2001:db8::10]:7443", "ipv6/quic-load:PASS@[2001:db8::10]:7443", "ipv6/udp-load:PASS@[2001:db8::10]:7443",
+		"ipv4/portmap:SKIP@",
 		"ipv4/ndt7:SKIP@", "ipv6/ndt7:SKIP@",
 		"ipv4/cloudflare:SKIP@", "ipv6/cloudflare:SKIP@", "ipv4/librespeed:SKIP@", "ipv6/librespeed:SKIP@",
 		"/ookla:SKIP@", "ipv4/iperf3:SKIP@", "ipv6/iperf3:SKIP@",
@@ -460,7 +501,7 @@ func TestCheckProgressFullPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := []wantStep{onFamily("ipv4", gateway.ID), onFamily("ipv6", gateway.ID), onFamily("ipv4", dns.ID), onFamily("ipv6", dns.ID)}
-	steps = append(steps, nodeSteps()...)
+	steps = append(steps, nodeSteps(true)...)
 	for _, id := range []string{ndt7.ID, webload.CloudflareID, webload.LibreSpeedID} {
 		steps = append(steps, onFamily("ipv4", id), onFamily("ipv6", id))
 	}
@@ -485,7 +526,8 @@ func TestCheckNoRoute(t *testing.T) {
 			t.Errorf("%s: %+v, want the node unreachable", c.ID, c.Error)
 		}
 	}
-	want := []string{"ipv6/udp-baseline:ERROR", "ipv6/tcp-baseline:ERROR", "ipv6/tcp-load:ERROR", "ipv6/quic-load:SKIP", "ipv6/udp-load:SKIP",
+	want := []string{"ipv6/udp-baseline:ERROR", "ipv6/tcp-baseline:ERROR", "ipv6/pmtu:SKIP", "ipv6/nat:SKIP", "ipv6/inbound:SKIP",
+		"ipv6/tcp-load:ERROR", "ipv6/quic-load:SKIP", "ipv6/udp-load:SKIP", "ipv4/portmap:SKIP",
 		"ipv4/ndt7:SKIP", "ipv6/ndt7:SKIP", "ipv4/cloudflare:SKIP", "ipv6/cloudflare:SKIP", "ipv4/librespeed:SKIP", "ipv6/librespeed:SKIP",
 		"/ookla:SKIP", "ipv4/iperf3:SKIP", "ipv6/iperf3:SKIP"}
 	if !slices.Equal(got, want) {
@@ -581,5 +623,36 @@ func TestNoticeCountsTheUDPLoad(t *testing.T) {
 	both, tcp := plan("tcp-load,udp-load").Notice()[0].Params, plan("tcp-load").Notice()[0].Params
 	if both["mb"].(int64) != tcp["mb"].(int64)+n["mb"].(int64) || both["gbit_mb"].(int64) != tcp["gbit_mb"].(int64)+n["gbit_mb"].(int64) {
 		t.Errorf("together %v, apart %v and %v", both, tcp, n)
+	}
+}
+
+// portmap runs after the node checks and compares the router with the IPv4
+// address a node saw; -inbound and -lan are confirmed and say what they do.
+func TestInboundAndPortmap(t *testing.T) {
+	cfg := parsed(t, false, "-only", "nat", "-inbound", "-lan", "-node", invite("192.0.2.10:7443"))
+	p, err := cfg.Plan(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, m := range p.Notice() {
+		keys = append(keys, m.Key)
+	}
+	if p.Stress() != 2 || !slices.Contains(keys, "inbound.notice") || !slices.Contains(keys, "portmap.notice") {
+		t.Fatalf("stress %d, notice %v", p.Stress(), keys)
+	}
+	checks := runWithProgress(t, func(ctx context.Context) ([]result.Check, error) {
+		return Check(ctx, p, "test")
+	}, onFamily("ipv4", nat.NATID, nat.InboundID), onFamily("ipv4", portmap.ID))
+	i := slices.IndexFunc(checks, func(c result.Check) bool { return c.ID == portmap.ID })
+	if i < 0 || checks[i].Status != result.Pass || checks[i].Params["observed"] != "203.0.113.5" {
+		t.Fatalf("portmap: %+v", checks)
+	}
+
+	p, _ = parsed(t, true, "-only", "portmap", "-family", "6").Plan(t.Context(), false)
+	checks, _ = Check(t.Context(), p, "test")
+	if i := slices.IndexFunc(checks, func(c result.Check) bool { return c.ID == portmap.ID }); i < 0 ||
+		checks[i].Status != result.Skip || checks[i].Warnings[0].Key != "portmap.skip.no_ipv4" {
+		t.Fatalf("portmap on an IPv6-only run: %+v", checks)
 	}
 }

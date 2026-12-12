@@ -18,6 +18,8 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/nat"
+	"github.com/Lynthar/ConnVerifier/internal/probe/portmap"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
 	"github.com/Lynthar/ConnVerifier/internal/probe/stability"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
@@ -186,6 +188,10 @@ func TestMethodDocumentsNameTheVersions(t *testing.T) {
 		{idle.TCPID + ".md", idle.MethodVersion},
 		{idle.UDPID + ".md", idle.MethodVersion},
 		{stability.ID + ".md", stability.MethodVersion},
+		{nat.PMTUID + ".md", nat.MethodVersion},
+		{nat.NATID + ".md", nat.MethodVersion},
+		{nat.InboundID + ".md", nat.MethodVersion},
+		{portmap.ID + ".md", portmap.MethodVersion},
 		{"uses.md", verdict.MethodVersion},
 	} {
 		doc, err := os.ReadFile("../../docs/methods/" + m.file)

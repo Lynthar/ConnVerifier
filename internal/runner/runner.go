@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -24,8 +25,10 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/nat"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
+	"github.com/Lynthar/ConnVerifier/internal/probe/portmap"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -38,8 +41,8 @@ var (
 )
 
 // checkIDs lists the check command's checks in their running order.
-var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, load.TCPID, load.QUICID, udpload.ID,
-	ndt7.ID, webload.CloudflareID, webload.LibreSpeedID, extern.OoklaID, extern.Iperf3ID}
+var checkIDs = []string{gateway.ID, dns.ID, baseline.UDPID, baseline.TCPID, nat.PMTUID, nat.NATID, nat.InboundID,
+	load.TCPID, load.QUICID, udpload.ID, portmap.ID, ndt7.ID, webload.CloudflareID, webload.LibreSpeedID, extern.OoklaID, extern.Iperf3ID}
 
 // CheckNames lists the comma-separated names accepted by check -only.
 func CheckNames() string { return strings.Join(checkIDs, ", ") }
@@ -54,6 +57,9 @@ var nodeChecks = []struct {
 }{
 	{baseline.UDPID, "udp", baseline.MethodVersion},
 	{baseline.TCPID, "tcp", baseline.MethodVersion},
+	{nat.PMTUID, "udp", nat.MethodVersion},
+	{nat.NATID, "udp", nat.MethodVersion},
+	{nat.InboundID, "tcp+udp", nat.MethodVersion},
 	{load.TCPID, "tcp", load.MethodVersion},
 	{load.QUICID, "quic", load.MethodVersion},
 	{udpload.ID, "udp", udpload.MethodVersion},
@@ -69,6 +75,9 @@ type Config struct {
 	librespeed  bool
 	ookla       bool
 	iperf3      extern.IperfServer
+	inbound     bool
+	inboundPort int
+	lan         bool
 	rate        int
 	dialTimeout time.Duration
 	base        baseline.Config
@@ -86,6 +95,8 @@ type Config struct {
 	runLoad       func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
 	runQUIC       func(ctx context.Context, cfg load.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
 	runUDP        func(ctx context.Context, cfg udpload.Config, inv protocol.Invite, version string, earlier []result.Check) (result.Check, error)
+	runNAT        func(ctx context.Context, cfg nat.Config, inv protocol.Invite, version string) ([]result.Check, error)
+	runPortmap    func(ctx context.Context, cfg portmap.Config) result.Check
 	runNDT7       openProbe[ndt7.Config]
 	runCloudflare openProbe[webload.CloudflareConfig]
 	runLibreSpeed openProbe[webload.LibreSpeedConfig]
@@ -102,6 +113,9 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.StringVar(&cfg.libre.ServerURL, "librespeed-server", "", "")
 	fs.BoolVar(&cfg.ookla, "ookla", false, "")
 	fs.Var(&cfg.iperf3, "iperf3", "")
+	fs.BoolVar(&cfg.inbound, "inbound", false, "")
+	fs.IntVar(&cfg.inboundPort, "inbound-port", 0, "")
+	fs.BoolVar(&cfg.lan, "lan", false, "")
 	cfg.cf.Token = os.Getenv(webload.CloudflareTokenEnv)
 	fs.IntVar(&cfg.rate, "rate", 50, "")
 	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "")
@@ -128,6 +142,9 @@ func (cfg Config) Validate() error {
 		if !slices.Contains(checkIDs, id) {
 			return i18n.Errorf("config.runner.only", map[string]any{"value": strconv.Quote(id), "checks": CheckNames()})
 		}
+	}
+	if cfg.inboundPort < 0 || cfg.inboundPort > 65535 {
+		return i18n.Errorf("config.runner.inbound_port", nil)
 	}
 	if cfg.family != "" && cfg.family != "4" && cfg.family != "6" {
 		return i18n.Errorf("config.runner.family", map[string]any{"value": strconv.Quote(cfg.family)})
@@ -169,8 +186,9 @@ func (cfg Config) ids() []string {
 
 // Selected reports whether check id runs. Either baseline runs both: they are one
 // measurement, side by side in one session. Open and external checks are named by -only or
-// their flags (-mlab or -ndt7-server, -cloudflare, -librespeed or -librespeed-server, -ookla, -iperf3).
-// The one case Plan offers ndt7 instead is not a selection.
+// their flags (-mlab or -ndt7-server, -cloudflare, -librespeed or -librespeed-server, -ookla, -iperf3),
+// as are inbound (-inbound or -inbound-port), which listens on a port, and portmap
+// (-lan), which asks the router. The one case Plan offers ndt7 instead is not a selection.
 func (cfg Config) Selected(id string) bool {
 	ids := cfg.ids()
 	switch id {
@@ -184,6 +202,10 @@ func (cfg Config) Selected(id string) bool {
 		return cfg.ookla || slices.Contains(ids, id)
 	case extern.Iperf3ID:
 		return cfg.iperf3.Host() != "" || slices.Contains(ids, id)
+	case nat.InboundID:
+		return cfg.inbound || cfg.inboundPort != 0 || slices.Contains(ids, id)
+	case portmap.ID:
+		return cfg.lan || slices.Contains(ids, id)
 	case baseline.UDPID, baseline.TCPID:
 		return len(ids) == 0 || slices.Contains(ids, baseline.UDPID) || slices.Contains(ids, baseline.TCPID)
 	}
@@ -192,7 +214,7 @@ func (cfg Config) Selected(id string) bool {
 
 // nodeFree reports whether a check that needs no node is selected.
 func (cfg Config) nodeFree() bool {
-	return cfg.Selected(gateway.ID) || cfg.Selected(dns.ID) || cfg.Selected(ndt7.ID) ||
+	return cfg.Selected(gateway.ID) || cfg.Selected(dns.ID) || cfg.Selected(portmap.ID) || cfg.Selected(ndt7.ID) ||
 		cfg.Selected(webload.CloudflareID) || cfg.Selected(webload.LibreSpeedID) || cfg.Selected(extern.OoklaID) || cfg.Selected(extern.Iperf3ID)
 }
 
@@ -316,9 +338,11 @@ func (p Plan) UDPLoads() int {
 	return n
 }
 
-// Stress counts checks that require the shared stress confirmation.
+// Stress counts checks that must be confirmed before the run: the loads, the
+// open facilities named, inbound on each family (it listens on a port) and
+// portmap (it asks the router).
 func (p Plan) Stress() int {
-	n := p.Loads() + p.UDPLoads()
+	n := p.Loads() + p.UDPLoads() + p.inbounds() + p.portmaps()
 	for _, c := range p.open {
 		if c.named {
 			n += c.runs()
@@ -327,9 +351,40 @@ func (p Plan) Stress() int {
 	return n
 }
 
+// inbounds counts the families inbound runs on.
+func (p Plan) inbounds() int {
+	n := 0
+	for _, g := range p.groups {
+		if g.runs() && p.cfg.Selected(nat.InboundID) {
+			n++
+		}
+	}
+	return n
+}
+
+// portmaps is 1 when portmap runs: on IPv4, which the run must include.
+func (p Plan) portmaps() int {
+	if p.cfg.Selected(portmap.ID) && slices.Contains(p.families, "ipv4") {
+		return 1
+	}
+	return 0
+}
+
 // Notice gives the total traffic and the service and tool disclosures, including
-// the per-family traffic when M-Lab will be contacted.
+// the per-family traffic when M-Lab will be contacted, then what inbound and
+// portmap do beyond the node.
 func (p Plan) Notice() []result.Message {
+	var asks []result.Message
+	if p.inbounds() > 0 {
+		asks = append(asks, result.Message{Key: "inbound.notice"})
+	}
+	if p.portmaps() > 0 {
+		asks = append(asks, result.Message{Key: "portmap.notice"})
+	}
+	return append(p.trafficNotice(), asks...)
+}
+
+func (p Plan) trafficNotice() []result.Message {
 	m := p.cfg.load.Notice(p.Loads())
 	udpMost, udpGbit := p.cfg.udp.Traffic()
 	n := int64(p.UDPLoads())
@@ -380,9 +435,9 @@ func Confirm(in io.Reader, out io.Writer, interactive, yes bool, notice, prompt 
 }
 
 // Check runs p: the gateway and the resolvers of each family, then on each family
-// in turn the idle baseline, the load over TCP, the load over QUIC and the UDP
-// load, then ndt7, Cloudflare and LibreSpeed on their planned families, Ookla
-// once, and iperf3 on its planned families.
+// in turn the idle baseline, pmtu, nat and inbound, the load over TCP, the load
+// over QUIC and the UDP load, then portmap, then ndt7, Cloudflare and LibreSpeed
+// on their planned families, Ookla once, and iperf3 on its planned families.
 // None overlaps another — a path under load is not idle, and two loads share
 // one bottleneck — so each waits for the last one's load to drain.
 // Each load compares its round trips with its family's baseline,
@@ -443,16 +498,50 @@ func Check(ctx context.Context, p Plan, version string) ([]result.Check, error) 
 		checks = append(checks, group...)
 		loaded = cfg.Selected(load.TCPID) || cfg.Selected(load.QUICID) || cfg.Selected(udpload.ID)
 	}
+	checks = append(checks, p.runPortmap(ctx, checks, &steps))
 	return p.appendOpen(ctx, checks, version, loaded, &steps)
+}
+
+// runPortmap asks the router after the node checks, with this host's IPv4
+// address as a node saw it in the checks before.
+func (p Plan) runPortmap(ctx context.Context, earlier []result.Check, steps *runSteps) result.Check {
+	path := result.Path{Family: "ipv4", Protocol: "udp+tcp"}
+	switch {
+	case !p.cfg.Selected(portmap.ID):
+		return skipped(portmap.ID, portmap.MethodVersion, path, "check.not_selected", nil)
+	case p.portmaps() == 0:
+		return skipped(portmap.ID, portmap.MethodVersion, path, "portmap.skip.no_ipv4", nil)
+	}
+	run := p.cfg.runPortmap
+	if run == nil {
+		run = portmap.Run
+	}
+	var observed netip.Addr
+	for _, c := range earlier {
+		if c.Node == nil || c.Path.Family != "ipv4" {
+			continue
+		}
+		if ap, err := netip.ParseAddrPort(c.Node.ObservedAddr); err == nil {
+			observed = ap.Addr().Unmap()
+			break
+		}
+	}
+	steps.begin(ctx, "ipv4", portmap.ID)
+	c := run(ctx, portmap.Config{Observed: observed})
+	endChecks(ctx, c)
+	return c
 }
 
 // runGroup runs the node checks selected on g's family: the baselines, then each
 // load given the checks of this family run before it. The UDP load waits settle
 // after a load before it. Each session is one progress step.
 func (cfg Config) runGroup(ctx context.Context, g group, version string, settle time.Duration, steps *runSteps) ([]result.Check, error) {
-	runBase, runLoad, runQUIC, runUDP := cfg.runBase, cfg.runLoad, cfg.runQUIC, cfg.runUDP
+	runBase, runLoad, runQUIC, runUDP, runNAT := cfg.runBase, cfg.runLoad, cfg.runQUIC, cfg.runUDP, cfg.runNAT
 	if runUDP == nil {
 		runUDP = udpload.Run
+	}
+	if runNAT == nil {
+		runNAT = nat.Run
 	}
 	if runBase == nil {
 		runBase = baseline.Run
@@ -464,6 +553,7 @@ func (cfg Config) runGroup(ctx context.Context, g group, version string, settle 
 		runQUIC = load.RunQUIC
 	}
 	var group []result.Check
+	natDone := false
 	for _, nc := range nodeChecks {
 		if !cfg.Selected(nc.id) {
 			group = append(group, skipped(nc.id, nc.methodVersion, result.Path{Node: g.inv.Addrs[0], Family: g.family, Protocol: nc.proto}, "check.not_selected", nil))
@@ -479,6 +569,23 @@ func (cfg Config) runGroup(ctx context.Context, g group, version string, settle 
 			group = append(group, bs...)
 		case baseline.TCPID: // run with udp-baseline
 			continue
+		case nat.PMTUID, nat.NATID, nat.InboundID: // one session for those selected
+			if natDone {
+				continue
+			}
+			natDone = true
+			nc := nat.Config{PMTU: cfg.Selected(nat.PMTUID), NAT: cfg.Selected(nat.NATID), Inbound: cfg.Selected(nat.InboundID),
+				InboundPort: cfg.inboundPort, DialTimeout: cfg.dialTimeout}
+			var ids []string
+			for _, id := range []string{nat.PMTUID, nat.NATID, nat.InboundID} {
+				if cfg.Selected(id) {
+					ids = append(ids, id)
+				}
+			}
+			steps.begin(ctx, g.family, ids...)
+			var cs []result.Check
+			cs, err = runNAT(ctx, nc, g.inv, version)
+			group = append(group, cs...)
 		case load.TCPID, load.QUICID:
 			run := runLoad
 			if nc.id == load.QUICID {

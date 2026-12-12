@@ -13,13 +13,14 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/nat"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
 // MethodVersion goes up with any change to a line, a quantity or the rules.
-const MethodVersion = 4
+const MethodVersion = 5
 
 // The uses, conditions and components, as results name them.
 const (
@@ -41,6 +42,7 @@ const (
 	UDPIdle     = "udp_idle"
 	TCPConns    = "tcp_connections"
 	UDPMappings = "udp_mappings"
+	P2PDirect   = "p2p_direct"
 )
 
 // line is a quantity's two lines: good or better passes, worse than bad fails.
@@ -66,12 +68,15 @@ var (
 	tcpIdleTimeout = line{1_800_000, 300_000}
 	udpIdleTimeout = line{120_000, 30_000}
 	connections    = line{3000, 1000} // TCP connections and UDP mappings alike
+	p2pLine        = line{2, 1}       // on p2pSteps: direct with any peer is good, a relay bad
+	p2pSteps       = map[string]float64{nat.P2PRelay: 0, nat.P2PIndependentPeers: 1, nat.P2PAny: 2}
 )
 
 var loadChecks = []string{load.TCPID, load.QUICID}
 var baselineLoadChecks = append([]string{baseline.UDPID}, loadChecks...)
 var idleChecks = []string{idle.TCPID, idle.UDPID}
 var capacityChecks = []string{capacity.TCPID, capacity.UDPID}
+var manyChecks = append([]string{nat.NATID}, capacityChecks...)
 var loadPhases = []string{"download", "upload", "bidirectional"}
 var openChecks = []string{ndt7.ID, webload.CloudflareID, webload.LibreSpeedID}
 
@@ -100,7 +105,7 @@ func Uses(checks []result.Check) []result.Use {
 	var paths []*path
 	for i := range checks {
 		c := &checks[i]
-		if c.Path.Node == "" || (!slices.Contains(baselineLoadChecks, c.ID) && !slices.Contains(idleChecks, c.ID) && !slices.Contains(capacityChecks, c.ID)) {
+		if c.Path.Node == "" || (!slices.Contains(baselineLoadChecks, c.ID) && !slices.Contains(idleChecks, c.ID) && !slices.Contains(manyChecks, c.ID)) {
 			continue
 		}
 		if c.ID == load.TCPID {
@@ -137,12 +142,17 @@ func Uses(checks []result.Check) []result.Use {
 			}
 			uses = append(uses, p.use(LongLived, result.Condition{ID: Idle, Status: settle(cs), Components: cs}))
 		}
+		var many []result.Component
 		if p.hasAny(capacityChecks) {
-			cs := []result.Component{
+			many = append(many,
 				higher(TCPConns, result.UnitCount, connections, capacity.TCPID, "connections.max", p.checks[capacity.TCPID]),
-				higher(UDPMappings, result.UnitCount, connections, capacity.UDPID, "mappings.max", p.checks[capacity.UDPID]),
-			}
-			uses = append(uses, p.use(Many, result.Condition{ID: Idle, Status: settle(cs), Components: cs}))
+				higher(UDPMappings, result.UnitCount, connections, capacity.UDPID, "mappings.max", p.checks[capacity.UDPID]))
+		}
+		if p.hasAny([]string{nat.NATID}) {
+			many = append(many, p2p(p.checks[nat.NATID]))
+		}
+		if len(many) > 0 {
+			uses = append(uses, p.use(Many, result.Condition{ID: Idle, Status: settle(many), Components: many}))
 		}
 	}
 	for _, family := range slices.Sorted(maps.Keys(downloads)) {
@@ -307,6 +317,34 @@ func higher(id, unit string, l line, checkID, metric string, check *result.Check
 	case atLeast:
 		c.Status = result.Invalid
 	case v < l.bad:
+		c.Status = result.Fail
+	default:
+		c.Status = result.Warn
+	}
+	return c
+}
+
+// p2p places the nat check's reading of this end on p2pSteps; a reading that
+// does not tell is INVALID.
+func p2p(check *result.Check) result.Component {
+	c := result.Component{ID: P2PDirect, Unit: result.UnitStep, Good: p2pLine.good, Bad: p2pLine.bad}
+	for _, m := range []string{"mapping.varies_by_address", "mapping.varies_by_port", "filter.other_port", "filter.other_address"} {
+		c.Basis = append(c.Basis, result.Ref{Check: nat.NATID, Metric: m})
+	}
+	if _, _, st := value(check, "mapping.answered"); st != "" {
+		c.Status = st
+		return c
+	}
+	step, ok := p2pSteps[nat.P2P(check)]
+	if !ok {
+		c.Status = result.Invalid
+		return c
+	}
+	c.Value = &step
+	switch {
+	case step >= p2pLine.good:
+		c.Status = result.Pass
+	case step < p2pLine.bad:
 		c.Status = result.Fail
 	default:
 		c.Status = result.Warn

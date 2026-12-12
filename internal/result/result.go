@@ -41,6 +41,7 @@ const (
 	UnitRPM     = "RPM"
 	UnitBytes   = "B"
 	UnitLevel   = "level"
+	UnitStep    = "step" // a rung of a component's own ladder, 0 the lowest; its text names it
 )
 
 // Confidence levels for UnitLevel metrics.

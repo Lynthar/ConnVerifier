@@ -30,6 +30,10 @@ goodput and how far the same round trips rise while the path is full, with
 responsiveness in the terms of the IETF draft `draft-ietf-ippm-responsiveness`.
 Last it fills the path with UDP alone, one direction at a time, and reports the
 IP-layer capacity of RFC 9097, searched with the packets of RFC 9946.
+On each family it also finds the largest packet that gets to the node and back,
+and whether a larger one is reported too big or silently lost, and how a NAT on
+the way rewrites and filters UDP, and from that whether direct peer-to-peer
+connections can work from here.
 
 Without a node, a default terminal check offers a bandwidth test to M-Lab.
 You can also select Cloudflare or LibreSpeed, or include results from a locally
@@ -116,6 +120,18 @@ gateway and DNS checks and reports the checks that need a node `SKIP`. The publi
 speed tests and the external tools run only when asked for
 ([below](#public-speed-tests-and-external-tools)); the summary leaves out the
 ones nobody asked for and names their flags in one line instead.
+
+Between the baselines and the loads, each family's NAT tests take a few seconds
+and a few dozen small packets: `pmtu` searches the largest packet each way, `nat`
+sends from fresh ports to the node's UDP ports and waits for probes back. Telling
+how a NAT treats another destination address needs a second address on the node
+(`serve -listen-alt`); without one, that half is reported as not known. Two more
+run only when asked, after the confirmation: `-inbound` listens on one port for at
+most 10 s and has the node connect back to it, to show whether a connection from
+outside gets in (`-inbound-port N` to check a forwarding); `-lan` asks the router
+whether it speaks UPnP, NAT-PMP or PCP and for its outside address, which tells
+whether another NAT, such as a provider's carrier-grade NAT, lies beyond it. It
+only asks and never creates or removes a port mapping.
 
 An invite with IPv4 and IPv6 addresses gets every check on each family, one family
 after the other, IPv4 first — a result line each, never merged — so a whole check
@@ -294,6 +310,7 @@ file. Times and every measured value stay.
 Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
 `-mlab`, `-ndt7-server`, `-cloudflare`, `-librespeed`, `-librespeed-server`, `-ookla`, `-iperf3`,
+`-inbound`, `-inbound-port`, `-lan`,
 `-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `capacity`: `-node`, `-only` (both), `-family` (both), `-max` (20000),
 `-rate` (200), `-local-addr`, `-dial-timeout` (5s), `-hold` (0 = find the limit) and, only with it,
 `-heartbeat` (30s), `-io-timeout` (5s), `-min-backoff`
@@ -307,7 +324,8 @@ Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50),
 (behind a port mapping), `-listen-udpstp` (the `-listen` port + 2; `off`),
 `-udpstp-port` (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
 `-max-load-sessions` (1), `-log-connections`, `-listen-ports` (off), `-ports-exclude`
-(22), `-print-ports-rules`. `invite create`: `-label`, `-addr` (repeatable),
+(22), `-print-ports-rules`, `-listen-alt` (none: another address of this host per
+family for the NAT tests). `invite create`: `-label`, `-addr` (repeatable),
 `-udp-port` (the first `-addr`'s port), `-max-sessions` (2), `-max-connections`
 (20000), `-max-dial-rate` (1000), `-max-stamp-rate` (100), `-max-duration` (24h),
 `-max-idle` (1h), `-max-load-mb` (10000), `-max-load-mb-per-day` (100000),
@@ -394,6 +412,13 @@ SHELL=/bin/bash
 - **Ookla and iperf3 report their own measurements.** ConnVerifier does not
   verify their methods or use their numbers to judge calls, games or downloads.
   Ookla selects its own address family even when you pass `-family`.
+- **NAT behaviour is what the whole path adds up to.** This host's firewall, the
+  router and a carrier-grade NAT all count, and RFC 5780 warns that a test shows how
+  a NAT behaved then, toward that server. TCP's mapping may differ from UDP's;
+  only whether TCP keeps its port is recorded.
+- **An ICMP "too big" can be seen only on some systems.** Linux, and macOS over
+  IPv4, see it; Windows does not yet. Where it cannot be seen, a lost large packet
+  is reported as not proven rather than as a black hole.
 - **UDP capacity is one flow to one node.** `udp-load` sends a single flow of
   packets of at most 1250 bytes; above about 1 Gbit/s either end may be what
   gives out, and the value is then a lower bound. Its values have been checked

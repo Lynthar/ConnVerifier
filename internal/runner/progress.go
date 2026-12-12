@@ -6,6 +6,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
+	"github.com/Lynthar/ConnVerifier/internal/probe/nat"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -18,13 +19,19 @@ func (p Plan) Steps() int {
 			n += len(p.families)
 		}
 	}
-	if p.cfg.Selected(baseline.UDPID) {
-		for _, g := range p.groups {
-			if g.runs() {
-				n++ // both baselines share a session
-			}
+	natSelected := p.cfg.Selected(nat.PMTUID) || p.cfg.Selected(nat.NATID) || p.cfg.Selected(nat.InboundID)
+	for _, g := range p.groups {
+		if !g.runs() {
+			continue
+		}
+		if p.cfg.Selected(baseline.UDPID) {
+			n++ // both baselines share a session
+		}
+		if natSelected {
+			n++ // pmtu, nat and inbound share one
 		}
 	}
+	n += p.portmaps()
 	for _, c := range p.open {
 		n += c.runs()
 	}

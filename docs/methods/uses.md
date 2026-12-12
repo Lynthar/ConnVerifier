@@ -1,6 +1,6 @@
 # Uses — video calls, online games, large downloads, long-lived connections and many devices
 
-Method version **4**.
+Method version **5**.
 
 ## 1. Question
 
@@ -66,7 +66,10 @@ from a `PASS` or `WARN` check.
   below. The call, game and node download verdicts use paths with a UDP baseline,
   TCP load or QUIC load check.
 - **Many devices and P2P** is judged only with the line idle, on any node path with
-  either capacity check; the worse of TCP connections and UDP mappings decides.
+  either capacity check or the [nat](nat.md) check; the worst quantity decides.
+  The TCP connections and UDP mappings come together when either capacity check
+  ran, the one that did not counting as not told; the peer-to-peer step comes when
+  `nat` ran.
 - The round trip counts the distance to the node; the excess delay does not. A line
   close to its node with a large variation passes the first and not the second.
 - A video call reads the excess delay at p95, a game at p99: a call suffers from
@@ -92,6 +95,7 @@ is good; worse than the bad line it is bad; between them, in between.
 | | UDP idle timeout | ≥ 2 min | < 30 s |
 | Many devices and P2P | TCP connections at once | ≥ 3,000 | < 1,000 |
 | | UDP mappings at once | ≥ 3,000 | < 1,000 |
+| | Direct peer-to-peer | with any peer | mostly through a relay |
 
 The structure — two sets of thresholds, the worst quantity decides — is
 RFC 10084's, which leaves the thresholds to application developers. The call,
@@ -125,6 +129,16 @@ game and download lines use the stricter of the published figures below.
   NTT's operators have advised giving each customer at least 1,000 and better
   3,000 ports. Every device behind the line shares the count, so the good line
   takes the higher figure.
+- **Direct peer-to-peer.** Hole punching needs this end's mapping to be
+  endpoint-independent (RFC 5128 §3.3, §5.1). With that, filtering that lets
+  another port in reaches even a peer whose mapping changes with the destination,
+  and filtering by port does not (RFC 4787 REQ-8): direct with any peer is good,
+  with peers whose NAT keeps its port too in between, a mapping that changes with
+  the destination bad. It is read from the `nat` check's metrics
+  (`mapping.varies_by_address`, `mapping.varies_by_port`, `filter.other_port`,
+  `filter.other_address`); without the node's second address an
+  endpoint-independent mapping cannot be told from an address-dependent one, and
+  the step cannot be told.
 
 These vendors measure latency to their own edge or data centre, not to a node of
 the user's choice, and their figures differ severalfold: a call's round trip from
@@ -230,3 +244,4 @@ or a status rule changes.
 | 2 | A family without a node TCP download rate can use an open server's download goodput. The verdict names the selected source. |
 | 3 | Long-lived connections use the measured idle-timeout intervals for TCP and UDP, with the worse of the two deciding the verdict. |
 | 4 | Many devices and P2P: the TCP connections and UDP mappings a path holds at once, the worse deciding. |
+| 5 | Many devices and P2P also reads the `nat` check: whether direct peer-to-peer connections can work from this end, on three steps. A path where only `nat` ran, as after a default `check`, is judged on that step alone. |

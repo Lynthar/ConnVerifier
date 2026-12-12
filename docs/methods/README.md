@@ -26,7 +26,11 @@ document below with that id is the one that version follows.
 | `tcp-idle` | 1 | [tcp-idle.md](tcp-idle.md) |
 | `udp-idle` | 1 | [udp-idle.md](udp-idle.md) |
 | `stability` | 1 | [stability.md](stability.md) |
-| the `uses` of a run | 4 | [uses.md](uses.md) |
+| `pmtu` | 1 | [pmtu.md](pmtu.md) |
+| `nat` | 1 | [nat.md](nat.md) |
+| `inbound` | 1 | [inbound.md](inbound.md) |
+| `portmap` | 1 | [portmap.md](portmap.md) |
+| the `uses` of a run | 5 | [uses.md](uses.md) |
 
 ## What each method document answers
 

@@ -28,7 +28,7 @@
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Video call, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 4)"
+        "text": "  Video call, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 5)"
       },
       {
         "kind": "field",
@@ -68,7 +68,7 @@
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Video call, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: marginal (WARN, method version 4)"
+        "text": "  Video call, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: marginal (WARN, method version 5)"
       },
       {
         "kind": "field",
@@ -94,7 +94,7 @@
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line idle: does not work (FAIL, method version 4)"
+        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line idle: does not work (FAIL, method version 5)"
       },
       {
         "kind": "field",
@@ -120,7 +120,7 @@
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: does not work (FAIL, method version 4)"
+        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: does not work (FAIL, method version 5)"
       },
       {
         "kind": "field",
@@ -146,7 +146,7 @@
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Large download, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 4)"
+        "text": "  Large download, 192.0.2.10:7443 · IPv4, with the line idle: marginal (WARN, method version 5)"
       },
       {
         "kind": "field",

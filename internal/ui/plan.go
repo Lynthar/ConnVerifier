@@ -51,6 +51,8 @@ type checkOptions struct {
 	LibreSpeed bool   `json:"librespeed"`
 	Ookla      bool   `json:"ookla"`
 	Iperf3     string `json:"iperf3"`
+	Inbound    bool   `json:"inbound"`
+	LAN        bool   `json:"lan"`
 }
 
 type capacityOptions struct {
@@ -161,7 +163,8 @@ func (p *plan) prepare(ctx context.Context, raw json.RawMessage, invite string, 
 		args := []option{
 			{"family", in.Family}, {"mlab", strconv.FormatBool(in.MLab)},
 			{"cloudflare", strconv.FormatBool(in.Cloudflare)}, {"librespeed", strconv.FormatBool(in.LibreSpeed)},
-			{"ookla", strconv.FormatBool(in.Ookla)},
+			{"ookla", strconv.FormatBool(in.Ookla)}, {"inbound", strconv.FormatBool(in.Inbound)},
+			{"lan", strconv.FormatBool(in.LAN)},
 		}
 		if in.Iperf3 != "" {
 			args = append(args, option{"iperf3", in.Iperf3})

@@ -65,7 +65,7 @@ func metric(c result.Check, id string) (float64, bool) {
 
 func TestRunOverLoopback(t *testing.T) {
 	inv := loopNode(t, true)
-	checks, err := Run(t.Context(), Config{Inbound: true, DialTimeout: 5 * time.Second}, inv, "vtest")
+	checks, err := Run(t.Context(), Config{PMTU: true, NAT: true, Inbound: true, DialTimeout: 5 * time.Second}, inv, "vtest")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,11 +113,11 @@ func TestRunOverLoopback(t *testing.T) {
 
 func TestRunWithoutAlternate(t *testing.T) {
 	inv := loopNode(t, false)
-	checks, err := Run(t.Context(), Config{DialTimeout: 5 * time.Second}, inv, "vtest")
+	checks, err := Run(t.Context(), Config{NAT: true, DialTimeout: 5 * time.Second}, inv, "vtest")
 	if err != nil {
 		t.Fatal(err)
 	}
-	nt := checks[1]
+	nt := checks[0]
 	if _, ok := metric(nt, "mapping.varies_by_address"); ok || !hasKey(nt.NotProven, "nat.not_proven.no_address") ||
 		!hasKey(nt.Inferences, "nat.inference.p2p.unknown") {
 		t.Fatalf("without an alternate address: %+v %+v", nt.Metrics, nt.NotProven)
@@ -127,7 +127,7 @@ func TestRunWithoutAlternate(t *testing.T) {
 func TestRunInviteWithoutUDP(t *testing.T) {
 	inv := loopNode(t, false)
 	inv.UDPPort = 0
-	checks, err := Run(t.Context(), Config{DialTimeout: 5 * time.Second}, inv, "vtest")
+	checks, err := Run(t.Context(), Config{PMTU: true, NAT: true, DialTimeout: 5 * time.Second}, inv, "vtest")
 	if err != nil {
 		t.Fatal(err)
 	}

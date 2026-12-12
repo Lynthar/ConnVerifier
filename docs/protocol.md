@@ -74,6 +74,7 @@ The fixed-count [`tcp-hold`](methods/tcp-hold.md) check uses the `tcp-capacity` 
 | `load` | STAMP and load traffic (`load_bytes` in both directions together, up to `load_connections` connections) |
 | `ports` | `port_rate` probes per second over TCP and UDP together |
 | `stability` | TCP IDLE measurements and STAMP. The STAMP grant also enables UDP HOLD measurements |
+| `nat` | NAT datagrams per second in `stamp_rate`, at most 50, with an SSID for them, and the `nat` grant below |
 
 Sessions that use STAMP can request `stamp_rate` packets per second. For
 `udp-capacity`, the node grants the smallest of the requested echo rate,
@@ -131,6 +132,38 @@ protocol at most 64 ranges of ports that do not reach it — the node's own port
 those its operator excluded. Every other port of that protocol does. A node or
 invite that offers no port checks omits `ports` and grants `port_rate` 0.
 
+A `nat` session granted a rate also carries
+`"nat": {"port": N, "alt": "ip:port", "mss": N, "downs": 64, "filters": 4}`: `port`
+is a second UDP port on the host the session was opened on (the node's UDP speed
+test port), `alt` the node's alternate address of the session's family, both
+omitted when the node has none; `mss` is the MSS option of the SYN of the
+connection this request came over, as it reached the node, omitted when unknown;
+`downs` and `filters` are how many size probes back and filter requests the node
+will answer ([NAT tests](#nat-tests-udp)).
+
+### `POST /v2/sessions/{session_id}/callback`
+
+The token that opened a live `nat` session asks the node, once, to call back to
+the IP the session was opened from:
+
+```json
+{"port": 40001}
+```
+
+The request must come from that IP (`403 auth` otherwise), and a session gets one
+(`429 quota` after). The node connects to that IP and port over TCP, trying twice
+for 3 s each, and on connecting writes the 32-byte token (HKDF-SHA256 of the
+session secret, empty salt, info `CVN1 callback`) and closes; it also sends the
+token in three UDP datagrams, 0.3 s apart, from its STAMP port. `200 OK` once it has
+done both:
+
+```json
+{"tcp": "connected", "udp": 3}
+```
+
+`tcp` is `connected`, `refused` (a reset), `timeout`, `unreachable` (ICMP) or
+`failed`; `udp` is how many datagrams went out.
+
 ### `GET /v2/sessions/{session_id}/idle`
 
 The token that opened a live `stability` session can read its idle measurements.
@@ -160,7 +193,8 @@ and for a session that had a STAMP or echo grant,
 `"stamp": {"received": N, "over_rate": N, "other_addr": N}`: the authenticated
 packets the reflector answered, and those it dropped for exceeding the granted
 rate or for coming from another source address. For echo, `other_addr` counts
-requests from an IP other than the one that opened the session. For
+requests from an IP other than the one that opened the session, and so it does
+for NAT datagrams. For
 `tcp-capacity`, `listen_drops` is the increase in the Linux TCP listen drop
 counter between session creation and DELETE. It counts drop events across all
 listeners in the node's network namespace.
@@ -363,6 +397,55 @@ and the observed source IP and port. The node sends the reply to that address
 and port. All mappings share the session's rate bucket and counters. Only echo
 requests are answered under this SSID.
 
+## NAT tests (UDP)
+
+A `nat` session uses its SSID for NAT datagrams on three node sockets: the STAMP
+port, the UDP speed-test port (`nat.port`) and, when the node has one, its
+alternate address (`nat.alt`). Every datagram is a 64-byte header, big-endian,
+followed only in kinds 5 and 8 by zero bytes up to its `size`.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | Magic `CVN1` |
+| 4 | 1 | Kind (below) |
+| 5 | 1 | Via: the node socket a reply or probe left from — 0 STAMP port, 1 second port, 2 alternate address. Zero otherwise |
+| 6 | 2 | Session's granted SSID |
+| 8 | 4 | Sequence assigned by the client |
+| 12 | 2 | Size in bytes of UDP payload, kinds 5–8. Zero otherwise |
+| 14 | 2 | MTU, kind 8: the least next-hop MTU of the ICMP too-big messages the node has seen toward the session, 0 for none, 65535 when it cannot see them. Zero otherwise |
+| 16 | 16 | Source IP seen by the node, IPv4 in IPv4-mapped IPv6 form, kind 2 only |
+| 32 | 2 | Source port seen by the node, kind 2 only |
+| 34 | 14 | Reserved, zero |
+| 48 | 16 | First 16 bytes of HMAC-SHA256 over bytes 0–47 |
+
+The key is 32 bytes from HKDF-SHA256 of the session secret, empty salt, info
+`CVN1 nat`. A datagram whose unused fields, reserved bytes or padding are not zero
+is dropped.
+
+| Kind | Direction | Meaning |
+|---|---|---|
+| 1 map request | client → any of the three sockets | |
+| 2 map reply | node → the request's source, from the socket it arrived on | Via and the source the node saw |
+| 3 filter request | client → STAMP port | The node sends three rounds of kind 4, 0.3 s apart, from each of its sockets to the request's source |
+| 4 filter probe | node → the request's source | Via: the socket it left from |
+| 5 size probe | client → STAMP port, `size` bytes, DF | |
+| 6 size acknowledgement | node → the probe's source | `size`: the payload the probe arrived with |
+| 7 size request | client → STAMP port | Asks for kind 8 of `size` bytes |
+| 8 size probe back | node → the request's source, `size` bytes, DF | `mtu` as above |
+
+The node answers only datagrams from the IP that opened the session, from any
+port; others count in `other_addr`. A token bucket of one second of the granted
+rate (`stamp_rate`, at most 50 a second for `nat`) covers all three sockets; what
+exceeds it counts in `over_rate`. Kinds 3, 5 and 7 are answered only on the STAMP
+port. A session gets at most 64 of kind 8 (`nat.downs`) and 4 filter requests
+(`nat.filters`). Only kind 8 is larger than its request: at most 1472 bytes for
+64, toward the session's own IP.
+
+The node sends from its STAMP socket with DF at full size whatever path MTU its
+host has learned (Linux `IP_PMTUDISC_PROBE`), so kind 8 measures the path; on
+Linux it keeps the ICMP too-big messages those draw (`IP_RECVERR`) for the `mtu`
+field.
+
 ## UDP speed tests
 
 A session granted `udp` runs UDP speed tests against the node's port for them: the
@@ -458,6 +541,9 @@ probe socket; only new flows addressed to the host match.
 | HTTP/3 port | the TCP port + 1 (`off`: none) | `serve -listen-quic`; `serve -quic-port` sets the port granted, behind a port mapping |
 | UDP speed test port | the TCP port + 2 (`off`: none) | `serve -listen-udpstp`; `serve -udpstp-port` sets the port granted, behind a port mapping |
 | UDP speed tests per session | 8, one at a time, each at most 10 s | fixed |
+| NAT datagrams per second per `nat` session, all three sockets | 50 | fixed, within `invite create -max-stamp-rate` |
+| Size probes back, filter requests and callbacks per `nat` session | 64, 4 and 1 | fixed |
+| Alternate address for NAT tests | none | `serve -listen-alt`, one per family, on the STAMP port unless it names one |
 | Connections not yet past TLS or HELLO | 32 per address, 1 024 in total, plus the load connections of the address's live load sessions and three seconds of dial rate per live `tcp-capacity` session from that address | fixed |
 | Control-plane connections, counted from their first TLS byte; one beyond is closed before its handshake completes | 8 per address, 512 in total, plus the load connections of the address's live load sessions | fixed |
 | Control-plane requests | 10 per second per address; load requests of a live load session are not counted | fixed |

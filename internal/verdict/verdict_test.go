@@ -12,6 +12,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
+	"github.com/Lynthar/ConnVerifier/internal/probe/nat"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/udpload"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
@@ -324,6 +325,51 @@ func TestManyConnectionsPaths(t *testing.T) {
 	}
 }
 
+// The P2P step comes from the nat check's metrics alone, beside the capacity
+// counts when both ran on a path, or by itself when only nat did.
+func TestP2PDirect(t *testing.T) {
+	natCheck := func(st result.Status, m map[string]float64) result.Check {
+		m["mapping.answered"] = 2
+		return check(nat.NATID, st, "ipv4", m)
+	}
+	open := natCheck(result.Pass, map[string]float64{"mapping.varies_by_address": 0, "mapping.varies_by_port": 0, "filter.other_port": 3, "filter.other_address": 0})
+	peers := natCheck(result.Pass, map[string]float64{"mapping.varies_by_address": 0, "mapping.varies_by_port": 0, "filter.other_port": 0, "filter.other_address": 0})
+	relay := natCheck(result.Pass, map[string]float64{"mapping.varies_by_address": 100, "mapping.varies_by_port": 100, "filter.other_port": 0})
+	noAlt := natCheck(result.Pass, map[string]float64{"mapping.varies_by_port": 0, "filter.other_port": 3})
+	unsteady := natCheck(result.Warn, map[string]float64{"mapping.varies_by_address": 50, "mapping.varies_by_port": 50})
+	unanswered := check(nat.NATID, result.Invalid, "ipv4", map[string]float64{"mapping.answered": 0})
+	tcp := check(capacity.TCPID, result.Pass, "ipv4", map[string]float64{"connections.max": 5000})
+	udp := check(capacity.UDPID, result.Pass, "ipv4", map[string]float64{"mappings.max": 4000})
+	for _, tc := range []struct {
+		name       string
+		checks     []result.Check
+		want       result.Status
+		components int
+	}{
+		{"direct with any peer", []result.Check{open}, result.Pass, 1},
+		{"direct with peers that keep their port", []result.Check{peers}, result.Warn, 1},
+		{"a relay", []result.Check{relay}, result.Fail, 1},
+		{"no second address", []result.Check{noAlt}, result.Invalid, 1},
+		{"an unsteady NAT", []result.Check{unsteady}, result.Invalid, 1},
+		{"no answer", []result.Check{unanswered}, result.Invalid, 1},
+		{"beside the capacity counts", []result.Check{tcp, udp, relay}, result.Fail, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uses := Uses(tc.checks)
+			if len(uses) != 1 || uses[0].ID != Many {
+				t.Fatalf("uses %+v", uses)
+			}
+			c := cond(t, uses, Many, "ipv4", Idle)
+			if c.Status != tc.want || len(c.Components) != tc.components {
+				t.Fatalf("got %+v, want %s", c, tc.want)
+			}
+			if p := c.Components[len(c.Components)-1]; p.ID != P2PDirect || p.Unit != result.UnitStep {
+				t.Fatalf("last component %+v", p)
+			}
+		})
+	}
+}
+
 func TestLongLivedPaths(t *testing.T) {
 	tcp := check(idle.TCPID, result.Pass, "ipv4", map[string]float64{"idle.survived": 1_800_000})
 	tcp.Metrics[0].AtLeast = true
@@ -513,6 +559,7 @@ func TestBasisMetricsExist(t *testing.T) {
 		{[]string{"baseline/testdata/run.json", "load/testdata/run.json"}, 3},
 		{[]string{"idle/testdata/run.json"}, 1},
 		{[]string{"capacity/testdata/ramp.json", "capacity/testdata/udp.json"}, 1},
+		{[]string{"nat/testdata/run.json"}, 1},
 		{[]string{"ndt7/testdata/run.json"}, 1},
 		{[]string{"webload/testdata/cloudflare/run.json"}, 1},
 		{[]string{"webload/testdata/librespeed/run.json"}, 1},

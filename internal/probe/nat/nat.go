@@ -30,9 +30,11 @@ const (
 	replyWait   = time.Second
 )
 
-// Config is one family's measurement.
+// Config is one family's measurement: the checks to run, at least one.
 type Config struct {
-	Inbound     bool // run inbound: listen on a port and have the node call back
+	PMTU        bool
+	NAT         bool
+	Inbound     bool // listen on a port and have the node call back
 	InboundPort int  // the port to listen on; 0 lets the system pick
 	DialTimeout time.Duration
 
@@ -41,6 +43,8 @@ type Config struct {
 
 func (cfg Config) validate() error {
 	switch {
+	case !cfg.PMTU && !cfg.NAT && !cfg.Inbound:
+		return errors.New("no check selected")
 	case cfg.DialTimeout <= 0:
 		return errors.New("dial timeout must be positive")
 	case cfg.InboundPort < 0 || cfg.InboundPort > 65535:
@@ -49,16 +53,21 @@ func (cfg Config) validate() error {
 	return nil
 }
 
-// Run opens a nat session over inv, one family's addresses, and returns pmtu,
-// nat and, with cfg.Inbound, inbound, in that order. err is a configuration
-// fault; anything the network or the node does is in the checks.
+// Run opens a nat session over inv, one family's addresses, and returns the
+// checks cfg names in the order pmtu, nat, inbound. err is a configuration fault;
+// anything the network or the node does is in the checks.
 func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string) ([]result.Check, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("invalid configuration: %w", err)
 	}
-	ids := []string{PMTUID, NATID}
-	if cfg.Inbound {
-		ids = append(ids, InboundID)
+	var ids []string
+	for _, c := range []struct {
+		id string
+		on bool
+	}{{PMTUID, cfg.PMTU}, {NATID, cfg.NAT}, {InboundID, cfg.Inbound}} {
+		if c.on {
+			ids = append(ids, c.id)
+		}
 	}
 	start := time.Now()
 	checks := make([]result.Check, len(ids))
@@ -102,10 +111,15 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string) (
 		unsupported(checks, "nat.unsupported.node")
 	default:
 		p := newPath(sess, main)
-		measurePMTU(ctx, &checks[0], p)
-		measureNAT(ctx, &checks[1], p, sess)
-		if cfg.Inbound {
-			measureInbound(ctx, &checks[2], p, sess, cfg.InboundPort)
+		for i, id := range ids {
+			switch id {
+			case PMTUID:
+				measurePMTU(ctx, &checks[i], p)
+			case NATID:
+				measureNAT(ctx, &checks[i], p, sess)
+			case InboundID:
+				measureInbound(ctx, &checks[i], p, sess, cfg.InboundPort)
+			}
 		}
 	}
 	end := sess.End()

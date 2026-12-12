@@ -1,6 +1,8 @@
 package nat
 
 import (
+	"cmp"
+
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
@@ -151,21 +153,44 @@ func classify(seens []seen, filter [3]int, hasPort, hasAlt bool) natClass {
 	return k
 }
 
-// p2p places this side on the three steps of RFC 5128 and RFC 4787 REQ-8, or
-// unknown: endpoint-independent mapping is what hole punching needs, and
-// filtering that ignores the source port lets even a varying peer in.
-func (k natClass) p2p() string {
-	switch {
-	case k.byAddr == varies || k.byPort == varies:
-		return "relay"
-	case k.byAddr != same:
-		return unknown // endpoint-independent and address-dependent mapping look alike
-	case k.filterAddr == "open" || k.filterPort == "open":
-		return "any"
-	case k.filterPort == "closed":
-		return "independent_peers"
+// The steps of direct peer-to-peer connections, after RFC 5128 §3.3 and RFC 4787
+// REQ-8: endpoint-independent mapping is what hole punching needs, and filtering
+// that ignores the source port lets even a peer whose mapping varies in.
+const (
+	P2PAny              = "any"               // endpoint-independent, lets another port in
+	P2PIndependentPeers = "independent_peers" // endpoint-independent, filters by port
+	P2PRelay            = "relay"             // the mapping changes with the destination
+)
+
+// P2P reads a nat check's metrics for this end's step, or "" when they do not
+// tell: a side the two ports disagreed on, or endpoint-independent mapping not
+// told from address-dependent for want of the node's second address.
+func P2P(c *result.Check) string {
+	share := func(id string) (float64, bool) {
+		for _, m := range c.Metrics {
+			if m.ID == id && m.Value != nil {
+				return *m.Value, true
+			}
+		}
+		return 0, false
 	}
-	return unknown
+	byAddr, hasAddr := share("mapping.varies_by_address")
+	byPort, hasPort := share("mapping.varies_by_port")
+	otherPort, hasOtherPort := share("filter.other_port")
+	otherAddr, _ := share("filter.other_address")
+	switch {
+	case (hasAddr && byAddr > 0 && byAddr < 100) || (hasPort && byPort > 0 && byPort < 100):
+		return ""
+	case hasAddr && byAddr == 100, hasPort && byPort == 100:
+		return P2PRelay
+	case !hasAddr:
+		return ""
+	case otherAddr > 0 || otherPort > 0:
+		return P2PAny
+	case hasOtherPort:
+		return P2PIndependentPeers
+	}
+	return ""
 }
 
 func finishNAT(c *result.Check, p *path, seens []seen, filter [3]int, tcpPreserved *bool) {
@@ -227,6 +252,8 @@ func finishNAT(c *result.Check, p *path, seens []seen, filter [3]int, tcpPreserv
 	case translated == answered:
 		c.Inferences = append(c.Inferences, msg("nat.inference.translated", nil, "mapping.translated"))
 	}
+	step := cmp.Or(P2P(c), unknown)
+	c.Params["p2p"] = step
 	if k.byPort == unstable || k.byAddr == unstable {
 		c.Status = result.Warn
 		c.Warnings = append(c.Warnings, msg("nat.warning.unstable", nil, "mapping.varies_by_port", "mapping.varies_by_address"))
@@ -236,7 +263,7 @@ func finishNAT(c *result.Check, p *path, seens []seen, filter [3]int, tcpPreserv
 		if m, ok := filteringMessage(k); ok {
 			c.Inferences = append(c.Inferences, m)
 		}
-		c.Inferences = append(c.Inferences, msg("nat.inference.p2p."+k.p2p(), nil, "mapping.varies_by_port", "mapping.varies_by_address", "filter.other_port", "filter.other_address"))
+		c.Inferences = append(c.Inferences, msg("nat.inference.p2p."+step, nil, "mapping.varies_by_port", "mapping.varies_by_address", "filter.other_port", "filter.other_address"))
 	}
 	switch {
 	case !hasPort:

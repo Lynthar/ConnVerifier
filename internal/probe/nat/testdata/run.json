@@ -114,7 +114,9 @@
         "family": "ipv4",
         "protocol": "udp"
       },
-      "params": {},
+      "params": {
+        "p2p": "independent_peers"
+      },
       "elapsed_ms": 21000,
       "metrics": [
         {

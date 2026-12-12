@@ -250,6 +250,9 @@ func componentText(cat *i18n.Catalog, x result.Component) string {
 }
 
 func componentValue(cat *i18n.Catalog, x result.Component) string {
+	if x.Unit == result.UnitStep && x.Value != nil {
+		return stepText(cat, x.ID, *x.Value)
+	}
 	lower := shortValue(cat, result.Metric{Unit: x.Unit, Value: x.Value, AtLeast: x.AtLeast})
 	if x.Upper == nil {
 		return lower
@@ -257,6 +260,11 @@ func componentValue(cat *i18n.Catalog, x result.Component) string {
 	upper := shortValue(cat, result.Metric{Unit: x.Unit, Value: x.Upper})
 	_, unit, _ := strings.Cut(upper, " ")
 	return strings.TrimSuffix(lower, " "+unit) + "–" + upper
+}
+
+// stepText names rung v of component id's ladder.
+func stepText(cat *i18n.Catalog, id string, v float64) string {
+	return cat.Text("component."+id+".step."+strconv.Itoa(int(v)), nil)
 }
 
 // shortValue renders a metric without its interval and sample count.

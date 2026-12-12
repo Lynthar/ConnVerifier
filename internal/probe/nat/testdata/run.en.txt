@@ -25,6 +25,8 @@ NAT behaviour: pass (PASS)
 Node: 192.0.2.10:7443 · IPv4 · UDP
 Method version: 1
 Elapsed: 21 s
+Parameters
+  Direct P2P: direct P2P works when the other side keeps its outside port too
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-test

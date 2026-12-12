@@ -123,10 +123,12 @@ func usesBlock(r result.Run, cat *i18n.Catalog) *Block {
 				for _, ref := range x.Basis {
 					basis = append(basis, ref.Check+" "+ref.Metric)
 				}
+				good, bad := shortValue(cat, result.Metric{Unit: x.Unit, Value: &x.Good}), shortValue(cat, result.Metric{Unit: x.Unit, Value: &x.Bad})
+				if x.Unit == result.UnitStep {
+					good, bad = stepText(cat, x.ID, x.Good), stepText(cat, x.ID, x.Bad)
+				}
 				value := cat.Text("detail.component.value", map[string]any{
-					"value": componentValue(cat, x), "basis": strings.Join(basis, ", "),
-					"good": shortValue(cat, result.Metric{Unit: x.Unit, Value: &x.Good}),
-					"bad":  shortValue(cat, result.Metric{Unit: x.Unit, Value: &x.Bad}),
+					"value": componentValue(cat, x), "basis": strings.Join(basis, ", "), "good": good, "bad": bad,
 				})
 				b.field(cat, "    ", cat.Text("component."+x.ID+".what", nil), value)
 			}

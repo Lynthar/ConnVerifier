@@ -133,7 +133,7 @@ func TestInviteToSharedResult(t *testing.T) {
 		command, options, update string
 		stress, steps            int
 	}{
-		{"check", `{"command":"check","family":"4"}`, "rate", 3, 6},
+		{"check", `{"command":"check","family":"4"}`, "rate", 3, 7},
 		{"capacity", `{"command":"capacity","only":"tcp-capacity","max":12}`, "hold", 1, 1},
 		{"ports", `{"command":"ports","only":"tcp-ports","family":"4","ports":"443,8000-8001"}`, "scan", 1, 1},
 	} {
