@@ -48,9 +48,110 @@ One binary. Its dependencies are the Go project's `golang.org/x/term`,
 [quic-go](https://github.com/quic-go/quic-go) for QUIC and
 [`github.com/coder/websocket`](https://github.com/coder/websocket) for ndt7.
 
-## Build
+## Install
 
-There's no release yet. With Go 1.26 or newer:
+There's no release yet; until there is, [build from source](#from-source).
+
+A release holds one archive per platform, `connverifier_<version>_<platform>`:
+a `.zip` for Windows, a `.tar.gz` for the rest. Each has the program, its
+license and the licenses of the code built into it. Beside them are
+`SHA256SUMS`, an SBOM, and `connverifier_<version>_attestations.jsonl`, which
+proves each archive was built from the tagged commit by this repository's
+release workflow.
+
+| Platform | Archive |
+|---|---|
+| Linux on x86-64 | `linux_amd64` |
+| Linux on 64-bit ARM | `linux_arm64` |
+| Linux on 32-bit ARM with VFPv3 or later (most since Cortex-A7) | `linux_armv7` |
+| Linux on older 32-bit ARM | `linux_armv5` |
+| Linux on big-endian MIPS | `linux_mips` |
+| Linux on little-endian MIPS | `linux_mipsle` |
+| Windows 10 or later | `windows_amd64`, `windows_arm64` |
+| macOS 13 or later | `macos_amd64` (Intel), `macos_arm64` (Apple silicon) |
+
+The MIPS builds and `linux_armv5` need no floating-point unit. If
+`linux_armv7` stops at once saying the CPU has no VFPv3, take `linux_armv5`.
+
+### Check what you downloaded
+
+Download `SHA256SUMS` and the attestations with the archive, then:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS            # macOS: shasum -a 256 -c --ignore-missing SHA256SUMS
+gh attestation verify connverifier_<version>_linux_amd64.tar.gz \
+  --repo Lynthar/ConnVerifier --bundle connverifier_<version>_attestations.jsonl
+```
+
+The second command needs the [GitHub CLI](https://cli.github.com/) and no
+GitHub account; it checks a signature recorded in the public Sigstore
+transparency log. Releases cannot be changed once published.
+
+### First run on macOS and Windows
+
+The programs are not signed by Apple or Microsoft.
+
+- **macOS**: a file downloaded with `curl` runs from Terminal as it is. One
+  downloaded in a browser is stopped by Gatekeeper: allow it under System
+  Settings › Privacy & Security › Open Anyway, or run
+  `xattr -d com.apple.quarantine connverifier`.
+
+  ```bash
+  curl -LO https://github.com/Lynthar/ConnVerifier/releases/download/<version>/connverifier_<version>_macos_arm64.tar.gz
+  tar -xzf connverifier_<version>_macos_arm64.tar.gz
+  ./connverifier
+  ```
+
+- **Windows**: started from PowerShell or Command Prompt it runs as it is.
+  Double-clicked after a browser download, SmartScreen says "Windows protected
+  your PC": choose More info › Run anyway. With Smart App Control on,
+  Windows 11 refuses it; build from source instead.
+
+### On an OpenWrt router
+
+Running on the router keeps Wi-Fi out of the measurement. The program is about
+14 MB, more than a small router's flash has free, so run it from `/tmp`, which
+is in memory, and delete it afterwards; a check needs about 30 MB more while it
+runs. A router with 128 MB of RAM has room for both; one with 64 MB may not.
+Pick the archive from `DISTRIB_ARCH` in `/etc/openwrt_release`:
+
+| `DISTRIB_ARCH` | Archive |
+|---|---|
+| `x86_64` | `linux_amd64` |
+| `aarch64_…` | `linux_arm64` |
+| `arm_…` naming `vfpv3`, `vfpv4` or `neon` | `linux_armv7` |
+| other `arm_…` | `linux_armv5` |
+| `mips_…` | `linux_mips` |
+| `mipsel_…` | `linux_mipsle` |
+
+```sh
+cd /tmp
+wget https://github.com/Lynthar/ConnVerifier/releases/download/<version>/SHA256SUMS
+wget https://github.com/Lynthar/ConnVerifier/releases/download/<version>/connverifier_<version>_linux_mipsle.tar.gz
+grep _linux_mipsle SHA256SUMS | sha256sum -c
+tar -xzf connverifier_<version>_linux_mipsle.tar.gz connverifier
+./connverifier check -node @alice.invite
+rm connverifier connverifier_<version>_linux_mipsle.tar.gz SHA256SUMS
+```
+
+### Reproduce a release
+
+The release archives depend only on the commit: rebuild them from the tag and
+they match byte for byte. `go run ./scripts/release` builds with the Go version
+it pins (the `go` command downloads it if needed) and refuses a checkout with
+changes or untracked files.
+
+```bash
+git clone https://github.com/Lynthar/ConnVerifier.git
+cd ConnVerifier
+git checkout <version>
+go run ./scripts/release
+diff dist/SHA256SUMS /path/to/the/release/SHA256SUMS
+```
+
+### From source
+
+With Go 1.26 or newer:
 
 ```bash
 go install github.com/Lynthar/ConnVerifier/cmd/connverifier@latest

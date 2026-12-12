@@ -31,9 +31,101 @@
 `golang.org/x/net`，以及做 QUIC 的 [quic-go](https://github.com/quic-go/quic-go) 和 ndt7 用的
 [`github.com/coder/websocket`](https://github.com/coder/websocket)。
 
-## 构建
+## 安装
 
-还没有 release。需要 Go 1.26 以上：
+还没有发过 release；在那之前请[从源码构建](#从源码构建)。
+
+每个 release 按平台各有一个压缩包，名为 `connverifier_<版本>_<平台>`：Windows 是
+`.zip`，其余是 `.tar.gz`。包里是程序本身、它的许可证，以及编进程序的代码的许可证。
+同时发布的还有 `SHA256SUMS`、一份 SBOM，和 `connverifier_<版本>_attestations.jsonl`，
+后者证明每个压缩包都是本仓库的发版工作流从打了标签的那次提交编出来的。
+
+| 平台 | 压缩包 |
+|---|---|
+| x86-64 上的 Linux | `linux_amd64` |
+| 64 位 ARM 上的 Linux | `linux_arm64` |
+| 带 VFPv3 及以上的 32 位 ARM（Cortex-A7 以来的多数）上的 Linux | `linux_armv7` |
+| 更老的 32 位 ARM 上的 Linux | `linux_armv5` |
+| 大端 MIPS 上的 Linux | `linux_mips` |
+| 小端 MIPS 上的 Linux | `linux_mipsle` |
+| Windows 10 及以上 | `windows_amd64`、`windows_arm64` |
+| macOS 13 及以上 | `macos_amd64`（Intel）、`macos_arm64`（Apple 芯片） |
+
+MIPS 的两个版本和 `linux_armv5` 不需要浮点单元。`linux_armv7` 一启动就说 CPU 没有
+VFPv3 的话，换 `linux_armv5`。
+
+### 核对下载的文件
+
+把 `SHA256SUMS` 和证明文件跟压缩包一起下载，然后：
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS            # macOS：shasum -a 256 -c --ignore-missing SHA256SUMS
+gh attestation verify connverifier_<版本>_linux_amd64.tar.gz \
+  --repo Lynthar/ConnVerifier --bundle connverifier_<版本>_attestations.jsonl
+```
+
+第二条命令要装 [GitHub CLI](https://cli.github.com/)，不需要 GitHub 账号；它核对的是记在
+Sigstore 公开透明日志里的签名。release 一经发布就不能再改。
+
+### 在 macOS 与 Windows 上第一次运行
+
+程序没有经过 Apple 或微软签名。
+
+- **macOS**：用 `curl` 下载的文件在终端里直接能跑。用浏览器下载的会被 Gatekeeper 拦下：
+  在「系统设置 › 隐私与安全性」里点「仍要打开」，或者运行
+  `xattr -d com.apple.quarantine connverifier`。
+
+  ```bash
+  curl -LO https://github.com/Lynthar/ConnVerifier/releases/download/<版本>/connverifier_<版本>_macos_arm64.tar.gz
+  tar -xzf connverifier_<版本>_macos_arm64.tar.gz
+  ./connverifier
+  ```
+
+- **Windows**：从 PowerShell 或命令提示符启动，直接能跑。浏览器下载后双击，SmartScreen
+  会说「Windows 已保护你的电脑」：点「更多信息 › 仍要运行」。Windows 11 开着智能应用控制时
+  会直接拒绝它，这时请从源码构建。
+
+### 在 OpenWrt 路由器上
+
+在路由器上跑，测量里就没有 Wi-Fi 的影响。程序约 14 MB，比小路由器的闪存剩余空间还大，
+所以放在内存里的 `/tmp` 跑，用完删掉；检查运行时还要约 30 MB 内存。128 MB 内存的路由器
+两样都放得下，64 MB 的不一定。按 `/etc/openwrt_release` 里的 `DISTRIB_ARCH` 挑压缩包：
+
+| `DISTRIB_ARCH` | 压缩包 |
+|---|---|
+| `x86_64` | `linux_amd64` |
+| `aarch64_…` | `linux_arm64` |
+| 带 `vfpv3`、`vfpv4` 或 `neon` 的 `arm_…` | `linux_armv7` |
+| 其余 `arm_…` | `linux_armv5` |
+| `mips_…` | `linux_mips` |
+| `mipsel_…` | `linux_mipsle` |
+
+```sh
+cd /tmp
+wget https://github.com/Lynthar/ConnVerifier/releases/download/<版本>/SHA256SUMS
+wget https://github.com/Lynthar/ConnVerifier/releases/download/<版本>/connverifier_<版本>_linux_mipsle.tar.gz
+grep _linux_mipsle SHA256SUMS | sha256sum -c
+tar -xzf connverifier_<版本>_linux_mipsle.tar.gz connverifier
+./connverifier check -node @alice.invite
+rm connverifier connverifier_<版本>_linux_mipsle.tar.gz SHA256SUMS
+```
+
+### 复现一个 release
+
+release 的压缩包只取决于提交：从标签重新编，逐字节相同。`go run ./scripts/release`
+用它写死的 Go 版本编（没有的话 `go` 命令会自己下载），工作区有改动或未跟踪的文件时拒绝运行。
+
+```bash
+git clone https://github.com/Lynthar/ConnVerifier.git
+cd ConnVerifier
+git checkout <版本>
+go run ./scripts/release
+diff dist/SHA256SUMS /path/to/the/release/SHA256SUMS
+```
+
+### 从源码构建
+
+需要 Go 1.26 以上：
 
 ```bash
 go install github.com/Lynthar/ConnVerifier/cmd/connverifier@latest

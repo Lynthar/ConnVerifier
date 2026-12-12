@@ -2,7 +2,9 @@ name: ci
 
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_call: # the release workflow runs this first; a tag push runs only that
 
 permissions:
   contents: read
@@ -31,3 +33,30 @@ jobs:
       - name: cross-compile every release target
         if: runner.os == 'Linux'
         run: scripts/crossbuild.sh
+
+  emulated:
+    # The unit tests on a big-endian and a 32-bit soft-float target, under QEMU user-mode
+    # emulation (no race detector there). Skipped: TCP_INFO and TCP_SAVED_SYN, which QEMU reads
+    # 4 bytes of; on mips, netlink link dumps it does not convert and two timing-bound loads.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goarch: mips
+            goenv: GOMIPS=softfloat
+            qemu: qemu-mips-static -cpu 24Kc
+            skip: '^(TestTCPSent|TestTCPCounts|TestSYNMSSOnLoopback|TestRouteToLoopback|TestHost|TestGoodputSettlesAtTheBottleneck|TestQUICGoodputSettlesAtTheBottleneck)$'
+          - goarch: arm
+            goenv: GOARM=5
+            qemu: qemu-arm-static -cpu arm926
+            skip: '^(TestTCPSent|TestTCPCounts|TestSYNMSSOnLoopback)$'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+      - run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+      - run: env GOARCH=${{ matrix.goarch }} ${{ matrix.goenv }} go test -count=1 -exec "${{ matrix.qemu }}" -skip '${{ matrix.skip }}' ./...

@@ -15,6 +15,7 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | Credentials | Invite tokens, the node's private key, the Cloudflare account token and the browser interface's per-start key |
 | Privacy | The node, public speed-test services and servers contacted by external tools see the client's source address. Local results can hold client and server addresses, server locations, ndt7 test IDs and Ookla result links |
 | Measurement integrity | A result must not be made to look better or worse than the path was |
+| The released program | A user runs what this repository's source builds, not something put in its place |
 
 ## Adversaries
 
@@ -28,6 +29,7 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | A6 | A speed-test service or its operator, including librespeed.org and the volunteers on its list | Sees the client's source address and can return arbitrary content. The list can point to any host |
 | A7 | A locally installed Ookla CLI or iperf3 | Can read its arguments and environment and return untrusted output, including malformed data, misleading measurements or arbitrary diagnostics |
 | A8 | A web page open in the user's browser, or another program or user on the same computer | Makes the browser send requests to any port of 127.0.0.1, points a name of its own at 127.0.0.1 (DNS rebinding), connects to loopback ports itself |
+| A9 | Someone between the repository and a user's download | Replaces a release file in transit, on a mirror or in a copy passed along |
 
 ## Threats and mitigations
 
@@ -70,10 +72,13 @@ What ConnVerifier protects, against whom, and how. The wire details are in
 | The interface reveals an invite | A8 | An invite goes to the interface and never back: the page sees the node's label and whether the invite is remembered, nothing else |
 | A node's label or a result injects markup into the page | A5 | The page sets every text from the server as text, never as markup, and the policy above forbids inline scripts |
 | External tool output exhausts resources or distorts a verdict | A7 | Each process is stopped above 4 MiB of stdout or 64 KiB of stderr. Ookla has 120 s in total and each iperf3 direction has 40 s. Both JSON parsers have fuzz targets. The report attributes the measurements to the tool and version and excludes them from use verdicts |
+| A user runs a program other than the one released | A9 | `SHA256SUMS` lists every archive. The release workflow attests the archives with a Sigstore certificate naming the repository, the workflow file, the commit and the tag, recorded in a public transparency log; `gh attestation verify` checks a download against it. A published release cannot be changed. The build is reproducible: anyone can rebuild the archives from the tag and compare. Actions in the workflows are pinned by commit |
 
 ## Out of scope
 
 - A compromised client or node host.
+- Malicious source in the repository itself, or a maintainer's account used to tag
+  it: an attestation proves where a file was built from, not that the source is benign.
 - Hiding the client's public address from the node: impossible, and stated.
 - Volumetric denial of service against the node's host.
 - A node host that forwards the probed ports elsewhere: where a probe goes after
