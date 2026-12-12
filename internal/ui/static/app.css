@@ -1041,6 +1041,22 @@ ol.events .times { margin-left: 8px; font: 600 12px/1 var(--mono); color: var(--
 .ruler .mark.good { --m: var(--pass); }
 .ruler .mark.bad { --m: var(--fail); }
 
+.ruler .span.reach { top: 18px; border-right: 2px solid var(--accent); }
+.ruler .span.reach + .span.open { top: 18px; border-left: 0; }
+
+.ruler .reading {
+  position: absolute;
+  top: 0;
+  transform: translateX(-100%);
+  padding-right: 6px;
+  white-space: nowrap;
+  font: 700 13px/1.2 var(--mono);
+  color: var(--ink);
+}
+
+.legend .key.reach::before { background: var(--accent-soft); border: 1px solid var(--accent); border-right-width: 2px; }
+.legend .key.open::before { background: linear-gradient(90deg, var(--accent-soft), transparent); border: 1px solid var(--accent); border-right: 0; }
+
 .ruler-axis { position: relative; height: 22px; font: 11px/1 var(--mono); color: var(--ink-3); }
 .ruler-axis span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
 

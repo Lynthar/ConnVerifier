@@ -445,7 +445,7 @@ async function viewStability() {
 
 function newRun(command) {
   return {
-    command, seq: 0, steps: [], current: null, live: new Map(), hold: null, held: [], scan: null, done: null, began: Date.now(), stopping: false,
+    command, seq: 0, steps: [], current: null, live: new Map(), hold: null, held: [], wait: null, scan: null, done: null, began: Date.now(), stopping: false,
     duration: 0, ticks: new Map(), counts: new Map(), events: [], t0: 0, // stability: window readings by family, timeline events
   };
 }
@@ -498,6 +498,7 @@ function onEvent(e) {
       r.live.clear();
       r.hold = null;
       r.held = [];
+      r.wait = null;
       r.scan = null;
       break;
     case 'end': {
@@ -518,9 +519,12 @@ function onEvent(e) {
     }
     case 'hold':
       r.hold = e;
+      r.wait = null;
       r.held.push({ at: Date.now(), v: e.active });
-      while (r.held[0].at < Date.now() - TRACE_SPAN) r.held.shift();
+      // a fixed count scrolls by; finding a limit keeps its whole climb, a few minutes at most
+      if (e.check === 'tcp-hold') while (r.held[0].at < Date.now() - TRACE_SPAN) r.held.shift();
       break;
+    case 'wait': r.wait = e; break;
     case 'scan': r.scan = e; break;
     case 'tick': {
       r.duration = e.duration_ms || r.duration;
@@ -701,12 +705,25 @@ function drawRun() {
       return h('span', { class: 'figure' + (i ? ' second' : '') }, h('b', {}, num), h('small', {}, unit), h('em', {}, t('ui.dir.' + x.direction)));
     }));
     drawTrace(canvas, maxEl, [...r.live.values()]);
+  } else if (r.wait) {
+    const left = Math.max(0, Math.round((r.wait.duration_ms - r.wait.elapsed_ms) / 1000));
+    what.textContent = r.current ? r.current.text : '';
+    readout.replaceChildren(h('span', { class: 'figure' }, h('b', {}, Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')), h('em', {}, t('ui.run.wait'))));
+    meter.hidden = false;
+    meter.firstChild.style.width = Math.min(100, (r.wait.elapsed_ms / r.wait.duration_ms) * 100) + '%';
+    sub.textContent = t('ui.run.wait.note');
   } else if (r.hold) {
+    const fixed = r.hold.check === 'tcp-hold';
     what.textContent = r.current ? r.current.text : '';
     wrap.hidden = false;
-    drawTrace(canvas, maxEl, [{ direction: 'download', points: r.held }], { top: r.hold.target, label: String(r.hold.target) });
-    readout.replaceChildren(h('span', { class: 'figure' }, h('b', {}, String(r.hold.active)), h('small', {}, '/ ' + r.hold.target), h('em', {}, t('ui.run.active'))),
-      h('span', { class: 'figure second' }, h('b', {}, String(r.hold.drops)), h('em', {}, t('ui.run.drops'))));
+    if (fixed) {
+      drawTrace(canvas, maxEl, [{ direction: 'download', points: r.held }], { top: r.hold.target, label: String(r.hold.target) });
+    } else {
+      const top = niceCeil(Math.max(10, ...r.held.map((p) => p.v)) * 1.15);
+      drawTrace(canvas, maxEl, [{ direction: 'download', points: r.held }], { top, label: String(top), span: Math.max(TRACE_SPAN, Date.now() - r.held[0].at) });
+    }
+    readout.replaceChildren(h('span', { class: 'figure' }, h('b', {}, String(r.hold.active)), h('small', {}, '/ ' + r.hold.target), h('em', {}, t(fixed ? 'ui.run.active' : 'ui.run.held'))),
+      h('span', { class: 'figure second' }, h('b', {}, String(r.hold.drops)), h('em', {}, t(fixed ? 'ui.run.drops' : 'ui.run.evicted'))));
   } else if (r.scan) {
     const pct = r.scan.total ? Math.floor((r.scan.done / r.scan.total) * 100) : 0;
     what.textContent = r.current ? r.current.text : '';
@@ -878,7 +895,8 @@ function drawTrace(canvas, maxEl, series, scale) {
   const top = scale ? scale.top : niceCeil(Math.max(1, ...series.flatMap((s) => s.points.map((p) => p.v))) * 1.1);
   maxEl.textContent = scale ? scale.label : rateText(top);
   const now = Date.now();
-  const x = (at) => w - ((now - at) / TRACE_SPAN) * w;
+  const span = (scale && scale.span) || TRACE_SPAN;
+  const x = (at) => w - ((now - at) / span) * w;
   const y = (v) => hgt - (v / top) * (hgt - 4) - 2;
   for (const s of series) {
     const pts = s.points;
@@ -920,12 +938,15 @@ async function viewResult(id) {
   }
 
   const rows = h('div', { class: 'checks' }, (v.checks || []).map((c) => checkRow(c, data.detail)));
-  if ((v.checks || []).some((c) => c.id === 'stability' || c.id.endsWith('-idle'))) {
+  const watched = (v.checks || []).some((c) => c.id === 'stability' || c.id.endsWith('-idle'));
+  const counted = (v.checks || []).some((c) => c.id === 'tcp-capacity' || c.id === 'udp-capacity');
+  if (watched || counted) {
     const [full, win] = await Promise.all([
       api('/api/runs/' + encodeURIComponent(id) + '/json'),
-      api('/api/runs/' + encodeURIComponent(id) + '/windows').catch(() => null),
+      watched ? api('/api/runs/' + encodeURIComponent(id) + '/windows').catch(() => null) : null,
     ]);
-    add(el, watchSection(full, win, v), idleSection(full, v));
+    if (watched) add(el, watchSection(full, win, v), idleSection(full, v));
+    if (counted) add(el, capacitySection(full, v));
   }
   add(el, h('section', { class: 'panel' }, h('div', { class: 'label' }, v.checks_title), rows));
 
@@ -1033,6 +1054,48 @@ function idleSection(full, v) {
     h('span', { class: 'key up' }, t('ui.idle.rung_up')),
     h('span', { class: 'key down' }, t('ui.idle.rung_down')),
     h('span', { class: 'key span' }, t('ui.idle.between'))));
+  return sec;
+}
+
+// COUNT_AXIS is the capacity ruler's span, 100 to 100,000 at once, on a log scale.
+const COUNT_AXIS = [100, 1e5];
+
+function countPos(n) {
+  const [a, b] = COUNT_AXIS.map(Math.log);
+  return Math.max(0, Math.min(100, ((Math.log(Math.max(n, 1)) - a) / (b - a)) * 100)) + '%';
+}
+
+// capacitySection lays each limit found on a ruler: how far it reached, open to
+// the right when that is only a lower bound, and the many-devices use's lines.
+function capacitySection(full, v) {
+  const shown = full.checks.map((c, i) => ({ c, i })).filter(({ c }) => (c.id === 'tcp-capacity' || c.id === 'udp-capacity') && (c.status === 'PASS' || c.status === 'WARN'));
+  if (!shown.length) return null;
+  const sec = h('section', { class: 'panel capacity' }, h('div', { class: 'label' }, t('ui.result.capacity')));
+  for (const { c, i } of shown) {
+    const line = (v.checks || []).find((x) => x.index === i);
+    const max = c.metrics.find((m) => m.id === (c.id === 'tcp-capacity' ? 'connections.max' : 'mappings.max'));
+    if (!max || max.value == null) continue;
+    const use = (full.uses || []).find((u) => u.id === 'many_connections' && u.family === c.path.family);
+    const comp = use ? use.conditions[0].components.find((x) => x.id === (c.id === 'tcp-capacity' ? 'tcp_connections' : 'udp_mappings')) : null;
+    const at = countPos(max.value);
+    const ruler = h('div', { class: 'ruler', role: 'img', 'aria-label': line ? line.text : c.id },
+      h('div', { class: 'span reach', style: { left: '0', width: at } }),
+      max.at_least ? h('div', { class: 'span open', style: { left: at, width: 'calc(100% - ' + at + ')' } }) : null,
+      h('b', { class: 'reading', style: { left: at } }, (max.at_least ? '≥ ' : '') + Math.round(max.value)));
+    if (comp) {
+      add(ruler,
+        h('b', { class: 'mark bad', style: { left: countPos(comp.bad) } }, h('span', {}, t('ui.idle.bad', { value: String(comp.bad) }))),
+        h('b', { class: 'mark good', style: { left: countPos(comp.good) } }, h('span', {}, t('ui.idle.good', { value: String(comp.good) }))));
+    }
+    const ticks = [100, 300, 1000, 3000, 1e4, 3e4, 1e5];
+    add(sec, h('figure', { class: 'idle-fig' },
+      h('figcaption', {}, statusChip(c.status, t('status.' + c.status)), h('span', { class: 'check-name' }, line ? line.name : c.id), line && line.detail ? h('span', { class: 'check-detail' }, line.detail) : null),
+      ruler,
+      h('div', { class: 'ruler-axis' }, ticks.map((n) => h('span', { style: { left: countPos(n) } }, n >= 1000 ? n / 1000 + 'k' : String(n))))));
+  }
+  add(sec, h('p', { class: 'legend' },
+    h('span', { class: 'key reach' }, t('ui.capacity.reach')),
+    h('span', { class: 'key open' }, t('ui.capacity.more'))));
   return sec;
 }
 
