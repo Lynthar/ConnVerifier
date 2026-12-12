@@ -1,0 +1,16 @@
+Router port-mapping protocols: attention (WARN)
+Path: IPv4 · UDP+TCP
+Method version: 1
+Elapsed: 1.3 s
+Parameters
+  Router's outside address class: carrier-grade NAT space (100.64.0.0/10)
+  Compared with what the node saw: different
+  Gateway address class: private
+  NAT-PMP: answers
+  PCP: no answer
+  UPnP: answers
+Observed
+Inferred
+  - The router answers NAT-PMP / UPnP: programs on this network can ask it to forward ports to them.
+Validity warnings
+  - The router's own outside address is not public: another NAT lies beyond it, such as the provider's carrier-grade NAT. Forwarding a port on this router does not make this host reachable from outside.

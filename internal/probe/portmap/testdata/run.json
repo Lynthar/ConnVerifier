@@ -1,0 +1,49 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-test",
+    "go": "go1.x",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "TESTRUNID",
+  "started": "2026-01-02T03:04:05Z",
+  "ended": "2026-01-02T03:04:06.3Z",
+  "elapsed_ms": 1300,
+  "checks": [
+    {
+      "id": "portmap",
+      "method_version": 1,
+      "status": "WARN",
+      "path": {
+        "node": "",
+        "family": "ipv4",
+        "protocol": "udp+tcp"
+      },
+      "params": {
+        "external_class": "shared",
+        "external_vs_node": "different",
+        "gateway_class": "private",
+        "natpmp": "answered",
+        "pcp": "silent",
+        "upnp": "answered"
+      },
+      "elapsed_ms": 1300,
+      "metrics": [],
+      "inferences": [
+        {
+          "key": "portmap.inference.on",
+          "params": {
+            "protocols": "NAT-PMP / UPnP"
+          }
+        }
+      ],
+      "warnings": [
+        {
+          "key": "portmap.warning.nat_beyond"
+        }
+      ]
+    }
+  ]
+}
