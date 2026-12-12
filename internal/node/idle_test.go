@@ -1,6 +1,7 @@
 package node
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -465,9 +466,21 @@ func TestHoldExpiresWithSession(t *testing.T) {
 	})
 }
 
+// bubbleGoroutines counts the goroutines of the synctest bubble it runs in, with their
+// stacks: runtime.NumGoroutine counts the whole process, a finalizer running elsewhere too.
+func bubbleGoroutines(t *testing.T) (int, []byte) {
+	b := make([]byte, 1<<20)
+	b = b[:runtime.Stack(b, true)]
+	n := bytes.Count(b, []byte(", synctest bubble "))
+	if n == 0 {
+		t.Fatalf("the goroutine dump marks no synctest bubble, not even the caller's:\n%s", b)
+	}
+	return n, b
+}
+
 func TestIdleShutdown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		base := runtime.NumGoroutine()
+		base, _ := bubbleGoroutines(t)
 		f := newIdleFixture(t, 1, true)
 		c := f.pc.Dial()
 		req := protocol.Hold{Kind: protocol.HoldRequest, SSID: f.ssid, Seq: 8, IdleMs: 1000}
@@ -484,8 +497,8 @@ func TestIdleShutdown(t *testing.T) {
 			t.Fatalf("stopped node sent %+v", p)
 		}
 		synctest.Wait()
-		if n := runtime.NumGoroutine(); n > base {
-			t.Fatalf("%d goroutines after shutdown, baseline %d", n, base)
+		if n, dump := bubbleGoroutines(t); n > base {
+			t.Fatalf("%d goroutines after shutdown, baseline %d\n%s", n, base, dump)
 		}
 	})
 }
