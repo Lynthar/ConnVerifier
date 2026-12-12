@@ -61,8 +61,8 @@ func askPMP(ctx context.Context, gw netip.Addr, port uint16) (natpmp, pcp string
 			switch b := buf[:n]; {
 			case n >= 12 && b[0] == pmpVersion && b[1] == pmpReply:
 				natpmp = answered
-				if binary.BigEndian.Uint16(b[2:4]) == 0 {
-					ext = netip.AddrFrom4([4]byte(b[8:12]))
+				if a := netip.AddrFrom4([4]byte(b[8:12])); binary.BigEndian.Uint16(b[2:4]) == 0 && !a.IsUnspecified() {
+					ext = a
 				}
 			case n >= 4 && b[0] == pmpVersion:
 				natpmp = answered // a NAT-PMP server saying PCP's version is not its own

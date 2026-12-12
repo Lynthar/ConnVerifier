@@ -543,7 +543,7 @@ probe socket; only new flows addressed to the host match.
 | UDP speed tests per session | 8, one at a time, each at most 10 s | fixed |
 | NAT datagrams per second per `nat` session, all three sockets | 50 | fixed, within `invite create -max-stamp-rate` |
 | Size probes back, filter requests and callbacks per `nat` session | 64, 4 and 1 | fixed |
-| Alternate address for NAT tests | none | `serve -listen-alt`, one per family, on the STAMP port unless it names one |
+| Alternate address for NAT tests | none | `serve -listen-alt`, one per family, on the `-listen` port + 3 unless it names one |
 | Connections not yet past TLS or HELLO | 32 per address, 1 024 in total, plus the load connections of the address's live load sessions and three seconds of dial rate per live `tcp-capacity` session from that address | fixed |
 | Control-plane connections, counted from their first TLS byte; one beyond is closed before its handshake completes | 8 per address, 512 in total, plus the load connections of the address's live load sessions | fixed |
 | Control-plane requests | 10 per second per address; load requests of a live load session are not counted | fixed |

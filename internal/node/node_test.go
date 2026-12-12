@@ -71,12 +71,8 @@ func TestValidateConfig(t *testing.T) {
 func TestAltAddrs(t *testing.T) {
 	c := Config{listen: ":7443", listenAlt: "192.0.2.2, [2001:db8::2]:9000"}
 	got, err := c.altAddrs()
-	if err != nil || strings.Join(got, " ") != "192.0.2.2:7443 [2001:db8::2]:9000" {
-		t.Fatalf("altAddrs = %q, %v", got, err)
-	}
-	c.listenUDP = ":8000"
-	if got, _ := c.altAddrs(); got[0] != "192.0.2.2:8000" {
-		t.Fatalf("an alternate without a port took %q, not the STAMP port", got[0])
+	if err != nil || strings.Join(got, " ") != "192.0.2.2:7446 [2001:db8::2]:9000" {
+		t.Fatalf("altAddrs = %q, %v; an alternate without a port takes the -listen port + 3", got, err)
 	}
 }
 

@@ -90,7 +90,7 @@
   "flag.report.lang": "报告语言，可选 {langs}。默认依次读取 LC_ALL、LC_MESSAGES、LANG，再取 macOS 或 Windows 的语言设置，最后使用 {default_lang}",
   "flag.report.list": "列出已保存的结果，最新的排在最前",
   "flag.serve.listen": "TCP 监听地址，控制连接与数据连接共用",
-  "flag.serve.listen-alt": "本机的其他 IP 地址，逗号分隔，每个地址族至多一个；NAT 检查用它判断 NAT 对另一个地址是否区别对待（端口不写就用 STAMP 端口，默认不用）",
+  "flag.serve.listen-alt": "本机的其他 IP 地址，逗号分隔，每个地址族至多一个；NAT 检查用它判断 NAT 对另一个地址是否区别对待（端口不写就用 -listen 的端口 + 3，默认不用）",
   "flag.serve.listen-ports": "TCP 和 UDP 端口探测的接收地址。用 -print-ports-rules 打印的规则将本机其他端口重定向到此处（仅 Linux，默认关闭端口检查）",
   "flag.serve.listen-quic": "HTTP/3 负载测试的 UDP 监听地址，填 off 可关闭（默认使用 -listen 的主机，端口号加 1）",
   "flag.serve.listen-udp": "STAMP 的 UDP 监听地址（默认使用 -listen 的地址）",

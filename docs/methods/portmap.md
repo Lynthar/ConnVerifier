@@ -71,7 +71,18 @@ never the address, nor the router's name or model.
 
 ## 9. Verification
 
-Pending the routed-lab cases.
+Network namespaces as for [nat](nat.md#9-verification), the router running
+miniupnpd 2.3.4 (`TestPortmap`). miniupnpd gives no outside address while its own
+is private or reserved, as a router behind a carrier-grade NAT does, so the cases
+where one is given are the unit tests' (a fake router on loopback speaking
+NAT-PMP, PCP and UPnP).
+
+| # | Setting | Pass condition | Result |
+|---|---|---|---|
+| N12 | miniupnpd with UPnP, NAT-PMP and PCP on, its outside address private | All three answer, none gives an address: `UNSUPPORTED` | NAT-PMP and PCP answer, UPnP answers without an address |
+| N13 | No daemon | `UNSUPPORTED`, none answered | As stated |
+
+Last run 2026-12-12 (Linux 6.8, arm64), twice, all passed.
 
 ## Status rules
 

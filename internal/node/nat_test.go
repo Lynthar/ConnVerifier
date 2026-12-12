@@ -301,7 +301,7 @@ func TestNATCallbackRefused(t *testing.T) {
 	}
 	closed := netip.MustParseAddrPort(ln.Addr().String())
 	ln.Close()
-	if got := callbackTCP(t.Context(), closed, [32]byte{}); got != protocol.CallbackRefused {
+	if got := callbackTCP(t.Context(), netip.Addr{}, closed, [32]byte{}); got != protocol.CallbackRefused {
 		t.Fatalf("callback to a closed port = %s", got)
 	}
 }

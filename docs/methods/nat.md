@@ -91,7 +91,19 @@ outside address or port.
 
 ## 9. Verification
 
-Pending the routed-lab cases.
+Network namespaces: this host, a router doing the NAT under test with nftables,
+and the node with a second address (`TestNATBehaviour`).
+
+| # | The router | Pass condition | Result |
+|---|---|---|---|
+| N1 | Masquerade (Linux keeps a local port when it can, and passes only replies) | Endpoint-independent mapping, address-and-port-dependent filtering, peers that keep their port | As stated; ports kept, TCP too |
+| N2 | Masquerade with random ports | Mapping varies with the port and the address; a relay | As stated |
+| N4 | N1, and any new UDP to the router sent to this host (a full cone) | Endpoint-independent filtering; direct with any peer | As stated |
+| N5 | N1, and new UDP let in only from an address this port has sent to | Address-dependent filtering; direct with any peer | As stated |
+| N6 | N1, the node without a second address | The address side not known, nor the peer-to-peer step | As stated |
+
+Last run 2026-12-12 (Linux 6.8, arm64), twice, all passed. Address-dependent
+mapping cannot be made with Linux's NAT; the table test covers its reading.
 
 ## Status rules
 

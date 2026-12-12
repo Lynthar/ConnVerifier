@@ -151,14 +151,15 @@ func portOf(address string) int {
 }
 
 // altAddrs are the UDP addresses -listen-alt names: each an IP literal, with the
-// STAMP port unless it gives one; at most one per family.
+// -listen port + 3 unless it gives one; at most one per family. Not the STAMP
+// port by default: a STAMP socket on every address already holds it there.
 func (cfg Config) altAddrs() ([]string, error) {
 	if cfg.listenAlt == "" {
 		return nil, nil
 	}
-	udp := cfg.listenUDP
-	if udp == "" {
-		udp = cfg.listen
+	beside, err := cfg.besideListen("", 3, "listen-alt")
+	if err != nil {
+		return nil, err
 	}
 	var out []string
 	var families [2]bool
@@ -166,10 +167,10 @@ func (cfg Config) altAddrs() ([]string, error) {
 		ap, err := netip.ParseAddrPort(strings.TrimSpace(a))
 		if err != nil {
 			ip, ierr := netip.ParseAddr(strings.TrimSpace(a))
-			if ierr != nil || portOf(udp) == 0 {
+			if ierr != nil {
 				return nil, i18n.Errorf("config.node.listen_alt", map[string]any{"address": a})
 			}
-			ap = netip.AddrPortFrom(ip, uint16(portOf(udp)))
+			ap = netip.AddrPortFrom(ip, uint16(portOf(beside)))
 		}
 		ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
 		v6 := b2i(ap.Addr().Is6())

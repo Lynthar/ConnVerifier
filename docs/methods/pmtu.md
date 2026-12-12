@@ -87,7 +87,20 @@ the sizes, counts and this host's interface MTU.
 
 ## 9. Verification
 
-Pending the routed-lab cases in [netns](../../internal/accuracy).
+Network namespaces: this host, two routers and the node, the link between the
+routers narrower than the others, so a router can say a packet is too big
+(`TestPMTU`, `go test -tags accuracy`, as root on Linux).
+
+| # | Setting | Pass condition | Result |
+|---|---|---|---|
+| N8 | The link carries 1400 bytes; ICMP passes | Both ways 1400 on both families, too-big seen both ways, `PASS` | 1400 / 1400, ICMP naming 1400 both ways, IPv4 and IPv6 |
+| N9 | As N8; the router toward the node drops its too-big messages, the other clamps the MSS of SYNs | `WARN`, a black hole toward the node; MSS lowered | Black hole to the node, the way back told; MSS 1460 → 1360 (IPv6 1440 → 1340) |
+| N10 | As N8; the router back drops its too-big messages; the MSS is clamped | `WARN`, a black hole back; MSS lowered | As stated, both families |
+| N11 | The link carries 1220 bytes | `WARN`: less than QUIC needs (IPv4) | 1220 both ways |
+| N9c | Both routers drop their too-big messages, no clamping | No session: TLS's first message (over 1400 bytes with its post-quantum key share) never arrives, and the check is `ERROR`, not a size | `ERROR`, the node unreachable, both families |
+
+Last run 2026-12-12 (Linux 6.8, arm64), twice, all passed. Linux sees ICMP on both
+ends; what macOS (IPv6) and Windows see is still to be checked on real hosts.
 
 ## Status rules
 

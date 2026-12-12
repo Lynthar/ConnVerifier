@@ -162,6 +162,8 @@ func TestPortmapRules(t *testing.T) {
 			map[string]any{"upnp": answered, "external_class": "public", "external_vs_node": "different"}, "portmap.warning.other_address"},
 		{"no node to compare with", speaks{upnp: true, ext: public}, netip.Addr{}, result.Pass,
 			map[string]any{"upnp": answered, "external_class": "public"}, ""},
+		{"an outside address of 0.0.0.0 is none", speaks{natpmp: true, upnp: true, ext: netip.IPv4Unspecified()}, public, result.Unsupported,
+			map[string]any{"natpmp": answered, "upnp": refused}, "portmap.unsupported.no_address"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

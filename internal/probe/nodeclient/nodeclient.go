@@ -270,12 +270,24 @@ func (s *Session) Idle(ctx context.Context) (protocol.IdleResponse, error) {
 	return record, err
 }
 
+// callbackWait is how long the node may take to answer a callback: two
+// connection attempts of 3 s each, toward a port that may not answer.
+const callbackWait = 15 * time.Second
+
 // Callback has the node connect back to this host's address, the one it sees,
 // on port, and send the session's token over TCP and UDP; it answers once it has.
+// It waits callbackWait for the answer, whatever the session's own timeout.
 func (s *Session) Callback(ctx context.Context, port int) (protocol.CallbackResponse, error) {
 	var out protocol.CallbackResponse
 	body, _ := json.Marshal(protocol.CallbackRequest{Port: port})
-	resp, err := s.ctl.do(ctx, http.MethodPost, protocol.PathSessions+"/"+s.Resp.SessionID+protocol.CallbackPath, body)
+	ctl := *s.ctl
+	client := *ctl.http
+	ctl.tr = ctl.tr.Clone()
+	ctl.tr.ResponseHeaderTimeout = callbackWait
+	client.Transport, client.Timeout = ctl.tr, callbackWait+ctl.tr.TLSHandshakeTimeout
+	ctl.http = &client
+	defer ctl.close()
+	resp, err := ctl.do(ctx, http.MethodPost, protocol.PathSessions+"/"+s.Resp.SessionID+protocol.CallbackPath, body)
 	if err != nil {
 		return out, err
 	}

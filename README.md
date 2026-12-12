@@ -325,7 +325,8 @@ Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50),
 `-udpstp-port` (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
 `-max-load-sessions` (1), `-log-connections`, `-listen-ports` (off), `-ports-exclude`
 (22), `-print-ports-rules`, `-listen-alt` (none: another address of this host per
-family for the NAT tests). `invite create`: `-label`, `-addr` (repeatable),
+family for the NAT tests, on the `-listen` port + 3 unless given; add an IPv6 one
+with `preferred_lft 0`, so the host keeps sending from its main address). `invite create`: `-label`, `-addr` (repeatable),
 `-udp-port` (the first `-addr`'s port), `-max-sessions` (2), `-max-connections`
 (20000), `-max-dial-rate` (1000), `-max-stamp-rate` (100), `-max-duration` (24h),
 `-max-idle` (1h), `-max-load-mb` (10000), `-max-load-mb-per-day` (100000),
@@ -419,6 +420,9 @@ SHELL=/bin/bash
 - **An ICMP "too big" can be seen only on some systems.** Linux, and macOS over
   IPv4, see it; Windows does not yet. Where it cannot be seen, a lost large packet
   is reported as not proven rather than as a black hole.
+- **A path that silently drops large packets both ways breaks TCP too.** Unless
+  something on it lowers the TCP MSS, the node's TLS connection never completes, and
+  the node checks read `ERROR` rather than a size.
 - **UDP capacity is one flow to one node.** `udp-load` sends a single flow of
   packets of at most 1250 bytes; above about 1 Gbit/s either end may be what
   gives out, and the value is then a lower bound. Its values have been checked

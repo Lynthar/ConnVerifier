@@ -233,7 +233,7 @@ TCP 连接上限：通过（PASS）
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-listen-udpstp`（`-listen` 的端口 + 2；`off` 关闭）、`-udpstp-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
-`-print-ports-rules`、`-listen-alt`（无；本机每个地址族的另一个地址，供 NAT 测试用）。`invite create`：`-label`、`-addr`（可重复）、
+`-print-ports-rules`、`-listen-alt`（无；本机每个地址族的另一个地址，供 NAT 测试用，端口不写就用 `-listen` 的端口 + 3；IPv6 的那个加地址时带 `preferred_lft 0`，让本机仍从主地址发包）。`invite create`：`-label`、`-addr`（可重复）、
 `-udp-port`（第一个 `-addr` 的端口）、`-max-sessions`（2）、`-max-connections`（20000）、
 `-max-dial-rate`（1000）、`-max-stamp-rate`（100）、`-max-duration`（24h）、`-max-idle`（1h）、
 `-max-load-mb`（10000）、`-max-load-mb-per-day`（100000）、`-max-load-connections`（48）、`-max-port-rate`（500）。
@@ -306,6 +306,7 @@ Cloudflare 的测速域名在大陆时通时断，LibreSpeed 公共列表上最�
 - **NAT 行为是整条路叠加的结果。** 本机防火墙、路由器、运营商的 CGN 都算在内；RFC 5780 也提醒，测试只反映 NAT 当时对那台服务器的表现。
   TCP 的映射可能和 UDP 不同，只记 TCP 是否保持端口号。
 - **ICMP「太大」只在部分系统上看得到。** Linux 和 macOS（IPv4）看得到，Windows 暂时看不到。看不到时，丢掉的大包只记「未能证明」，不判黑洞。
+- **两个方向都无声丢大包的路，TCP 也会坏。** 除非路上有设备改小 TCP 的 MSS，到节点的 TLS 连接建不起来，要节点的检查报 `ERROR`，而不是给出一个大小。
 - **UDP 容量是单流、到一个节点的。** `udp-load` 只发一条流，IP 包至多 1250 字节；约 1 Gbit/s 以上本机或节点可能先到头，
   那时报的是下限。它的数值在受控链路上验到 1 Gbit/s，并与参考实现在同一条链路上对过；真实线路只验过一条，在 500 Mbit/s 以下。
   `quic-load` 的 goodput 是 QUIC 自己的拥塞控制跑出来的，比 TCP 低不能证明网络在限 UDP。

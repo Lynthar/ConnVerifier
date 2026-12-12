@@ -289,16 +289,31 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 	token := protocol.NATToken(sess.secret)
 	sent := make(chan int, 1)
 	go func() { sent <- s.callbackUDP(r.Context(), to, token) }()
-	tcp := callbackTCP(r.Context(), to, token)
+	tcp := callbackTCP(r.Context(), localIP(r), to, token)
 	writeJSON(w, http.StatusOK, protocol.CallbackResponse{TCP: tcp, UDP: <-sent})
 }
 
-func callbackTCP(ctx context.Context, to netip.AddrPort, token [32]byte) string {
-	d := netx.Dialer(callbackDial, 0)
+// localIP is the node's address the request arrived at, invalid when unknown.
+func localIP(r *http.Request) netip.Addr {
+	if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		if ap, err := netip.ParseAddrPort(a.String()); err == nil {
+			return ap.Addr().Unmap()
+		}
+	}
+	return netip.Addr{}
+}
+
+// callbackTCP connects from the node's address the client reached, so a host with
+// more than one address does not call back from one the client cannot know.
+func callbackTCP(ctx context.Context, from netip.Addr, to netip.AddrPort, token [32]byte) string {
+	var local netip.AddrPort
+	if from.IsValid() && from.Is4() == to.Addr().Is4() {
+		local = netip.AddrPortFrom(from, 0)
+	}
 	var err error
 	for range callbackTries {
 		var c net.Conn
-		if c, err = d.DialContext(ctx, "tcp", to.String()); err == nil {
+		if c, err = netx.DialTCPFrom(ctx, local, to.String(), callbackDial); err == nil {
 			c.SetWriteDeadline(time.Now().Add(callbackDial))
 			werr := netx.WriteFull(c, token[:])
 			c.Close()

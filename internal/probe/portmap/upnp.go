@@ -38,7 +38,7 @@ func askUPnP(ctx context.Context, gw netip.Addr, p ports) (state string, ext net
 		return silent, netip.Addr{}
 	}
 	ext, err := externalAddress(ctx, gw, loc)
-	if err != nil || !ext.Is4() {
+	if err != nil || !ext.Is4() || ext.IsUnspecified() { // a router without one may say 0.0.0.0
 		return refused, netip.Addr{}
 	}
 	return answered, ext

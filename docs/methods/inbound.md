@@ -64,7 +64,16 @@ port and the counts.
 
 ## 9. Verification
 
-Pending the routed-lab cases.
+Network namespaces as for [nat](nat.md#9-verification) (`TestInboundReach`).
+
+| # | Setting | Pass condition | Result |
+|---|---|---|---|
+| N7a | IPv4 behind the router's NAT | Neither gets in; the router does not forward the port | As stated |
+| N7b | As N7a, the port forwarded to this host (`-inbound-port`) | Both get in | TCP once, UDP 3 of 3 |
+| N7c | IPv6, the router dropping new connections from outside | Neither gets in; a firewall stops them | As stated |
+| N7d | IPv6, the router letting them through | Both get in; this host is open over IPv6 | TCP once, UDP 3 of 3 |
+
+Last run 2026-12-12 (Linux 6.8, arm64), twice, all passed.
 
 ## Status rules
 

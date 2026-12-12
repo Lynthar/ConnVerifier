@@ -90,7 +90,7 @@
   "flag.report.lang": "report language: {langs} (default: from LC_ALL, LC_MESSAGES or LANG, else the macOS or Windows setting, else {default_lang})",
   "flag.report.list": "list the saved results, newest first, instead of printing one",
   "flag.serve.listen": "TCP address to listen on (control plane and data plane share it)",
-  "flag.serve.listen-alt": "other IP addresses of this host, comma-separated, at most one per family, from which NAT checks tell whether a NAT treats another address differently (port: the STAMP port unless given; default: none)",
+  "flag.serve.listen-alt": "other IP addresses of this host, comma-separated, at most one per family, from which NAT checks tell whether a NAT treats another address differently (port: the -listen port + 3 unless given; default: none)",
   "flag.serve.listen-ports": "address for port checks, TCP and UDP, that every other port of this host is redirected to by the rules -print-ports-rules prints (Linux; default: no port checks)",
   "flag.serve.listen-quic": "UDP address for HTTP/3 load, or \"off\" (default: the -listen host, port + 1)",
   "flag.serve.listen-udp": "UDP address for STAMP (default: the -listen address)",
