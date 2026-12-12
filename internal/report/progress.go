@@ -117,7 +117,7 @@ func (p *Progress) render(e progress.Event) {
 		}
 	case progress.Rate:
 		p.redraw(p.rateLine(e))
-	case progress.Hold, progress.Scan:
+	case progress.Hold, progress.Scan, progress.Wait:
 		p.redraw(p.prefix + ProgressText(p.cat, e))
 	case progress.Tick:
 		p.redraw(ProgressText(p.cat, e))
@@ -149,6 +149,8 @@ func ProgressText(cat *i18n.Catalog, e progress.Event) string {
 		}
 		return cat.Text("progress.tick", map[string]any{"check": ProgressName(cat, e), "elapsed": took(cat, e.Elapsed.Milliseconds()),
 			"duration": took(cat, e.Duration.Milliseconds()), "echo": echo, "count": e.EventCount})
+	case progress.Wait:
+		return cat.Text("progress.wait", map[string]any{"check": ProgressName(cat, e), "remaining": took(cat, (e.Duration - e.Elapsed).Milliseconds())})
 	case progress.TimelineEvent:
 		started := e.Timeline.Open && e.Timeline.DurationMs == 0
 		return cat.Text("progress.event", map[string]any{"check": ProgressName(cat, e), "event": eventText(cat, e.Timeline, started)})

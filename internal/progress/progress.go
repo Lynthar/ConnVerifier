@@ -20,6 +20,7 @@ const (
 	Scan                          // progress through a pass of a port scan
 	Tick                          // a stability window was measured
 	TimelineEvent                 // a point event or an updated stability interval
+	Wait                          // a pause before a check, with Elapsed of Duration
 )
 
 type Event struct {
@@ -40,7 +41,7 @@ type Event struct {
 	Pass, Done, Total, Reached int  // Scan
 	Paused                     bool // Scan
 
-	Elapsed, Duration time.Duration // Tick
+	Elapsed, Duration time.Duration // Tick, Wait
 	P50Ms, LossPct    *float64      // Tick: nil when unavailable
 	EventCount        int           // Tick
 	Timeline          result.Event  // TimelineEvent

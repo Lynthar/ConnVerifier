@@ -8,9 +8,10 @@
 
 > **施工中。** 下面写的它都能做，测试也是过的，但**还没有 release**，只能从源码构建。
 
-运营商和家用路由器会悄悄忘掉空闲的 TCP 连接。这东西就是用来测「多久之后忘」的。
+运营商和家用路由器都有一张连接表，装不下的、空闲太久的，会被悄悄丢掉。这东西就是用来测「装得下多少、空闲多久会丢」的。
 你在自己控制的服务器上跑一个**节点**，再给要测的人发**邀请串**；`connverifier capacity`
-按你要求的数量向节点建连，用很小的心跳维持着，然后告诉你有多少条活下来、活了多久——
+先逐步向节点加 TCP 连接、再加 UDP 映射，直到路上不再接纳新的，确认还剩多少条活着，并说清撞到的是路、本机还是节点。
+加 `-hold N` 则改成挂住 N 条连接、用很小的心跳维持，告诉你有多少条活下来、活了多久——
 每一次掉线都归因到悄悄超时、被关闭、被重置，还是节点说明原因后关闭。节点满了会直说，
 结果也会写明上限是节点定的，不是你的网络。
 
@@ -59,13 +60,16 @@ ulimit -n 20480
 `invite list` 列出邀请串，`invite revoke -label alice` 吊销一张。
 
 在要测网络的那台机器上，把邀请串交给 `capacity`——从文件读，或放进 `CONNVERIFIER_NODE`
-环境变量，就不会留在 shell 历史里。开跑前它会先说明要建多少连接并请你确认——占满 NAT 表
-可能让同一网络里的其他设备断网；`-yes` 跳过确认，标准输入不是终端时必须加：
+环境变量，就不会留在 shell 历史里。它对邀请串里的每个地址族（先 IPv4）依次找 TCP 连接数和 UDP 映射数的上限（每项最多 2 万），
+每两项之间等 4 分钟让路由器清掉上一项的表项，两个地址族约 20 分钟。开跑前它会先说明要做什么并请你确认——
+占满连接表可能让同一网络里的其他设备断网，测完后几分钟内也可能；`-yes` 跳过确认，标准输入不是终端时必须加：
 
 ```bash
 ulimit -n 20480
-./bin/connverifier capacity -node @alice.invite -clients 10000 -start-rate 500 -heartbeat 30s
-./bin/connverifier capacity -node @alice.invite -clients 1000 -duration 1h -yes
+./bin/connverifier capacity -node @alice.invite
+./bin/connverifier capacity -node @alice.invite -only tcp-capacity -family 4 -max 5000 -yes
+./bin/connverifier capacity -node @alice.invite -hold 10000 -rate 500 -heartbeat 30s
+./bin/connverifier capacity -node @alice.invite -hold 1000 -duration 1h -yes
 ```
 
 `check` 先向每个地址族的默认网关在 5 秒内发 100 个探测——ICMP 回显，网关不回 ICMP 时改用 TCP 53、80 或 443
@@ -169,24 +173,25 @@ IPv4，到节点 example
 如果拿到的都只是下限，就取同一顺序里的第一个。下限达到 100 Mbit/s 就能判「行」，低于这条线只能报「没法判」。
 结论只对到那台服务器的路径成立。视频会议和联机游戏仍需要节点。
 
-`capacity -detail` 的节选：
+`capacity -detail` 其中一项的节选：
 
 ```
-TCP 长连接容量：注意（WARN）
+TCP 连接上限：通过（PASS）
 节点：192.0.2.10:7443 · IPv4 · TCP
 节点自报
   名称：tokyo-test
-  批给的额度：50 条连接 · 每秒新建 100 条 · 时长 10.3 min · 空闲 2 min
+  批给的额度：20000 条连接 · 每秒新建 200 条 · 时长 60 min · 空闲 1 min
 观测
-  成功建连：73
-  掉线：31
-  掉线（超时无回应）：3
-  掉线（节点说明原因后关闭）：25
-  回显往返时延 p95：309 µs（40 个样本）
-  回显往返时延 p99：样本不足（40 个样本）
+  最多同时：640
+  拨号：663
+  建成：640
+  握手超时：16
+  不可达：5
+  被重置或拒绝：2
+  加压用时：12 s
+  回显往返时延 p95：36.3 ms（1920 个样本）
 推断
-  - 3 条连接没有收到关闭或重置就不再回应，这是 NAT 或其他中间设备悄悄丢弃连接状态的典型表现。
-  - 25 条连接由节点说明原因后关闭（idle_timeout=25），不算网络掉线的证据。
+  - 到 640 条时路上不再接纳新连接，已建的都还在：这是这条路此刻剩给这台主机的条数（家用路由器或运营商的连接表）。
 ```
 
 结果里写出到节点的路由走哪类接口：Wi-Fi、有线、隧道、PPP 或其他，走 Wi-Fi
@@ -213,9 +218,9 @@ TCP 长连接容量：注意（WARN）
 
 全部走旗标。`check`：`-node`、`-only`、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
 `-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-mlab`、`-ndt7-server`、`-cloudflare`、`-librespeed`、`-librespeed-server`、
-`-ookla`、`-iperf3`、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-clients`（1000）、`-start-rate`（100）、`-heartbeat`（30s）、
-`-dial-timeout`（5s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
-`-duration`（0＝直到中断）、`-log-drops`、`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
+`-ookla`、`-iperf3`、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`capacity`：`-node`、`-only`（两项）、`-family`（两族）、`-max`（20000）、`-rate`（200）、`-local-addr`、`-dial-timeout`（5s）、
+`-hold`（0＝找上限），以及只配 `-hold` 用的 `-heartbeat`（30s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
+`-duration`（0＝直到中断）、`-log-drops`；`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
 `-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`stability`：`-node`、`-only`（三项）、
 `-family`（两族）、`-duration`（32m）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、

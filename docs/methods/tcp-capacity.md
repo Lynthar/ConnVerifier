@@ -65,12 +65,12 @@ The wire format is in [../protocol.md](../protocol.md).
     rate-limited;
   - five or more admitted after a push-out stop: the path makes room by dropping
     old connections; the count is what stayed up through the round;
-  - fewer admitted, with a tenth or more of the connections open at the start of
-    the round lost during it: the path broke;
+  - fewer admitted, with fewer than nine tenths of the most connections ever open
+    still up at the end of the round: the path broke;
   - otherwise the path refuses new connections and the count is its limit.
 
-  After any other stop, losing a tenth or more during the round also means the
-  path broke.
+  After any other stop, fewer than nine tenths of the most ever open still up also
+  means the path broke.
 - **Ending.** Every connection is closed with a reset (no TIME_WAIT on this host;
   a home router drops the entry within seconds, a carrier NAT may keep it about
   four minutes), then the session ends. TCP keepalive is off throughout.
@@ -103,7 +103,8 @@ The wire format is in [../protocol.md](../protocol.md).
   open-file limit.
 - A connection that breaks while raising counts as pushed out; when the probe then
   shows that new connections fail too and many old ones went, the run is a broken
-  path, not a limit.
+  path, not a limit. A path at its limit keeps the connections it has, so the
+  count after confirmation stays at the most ever open.
 - Losses are seen through heartbeats: a connection dropped in silence is noticed
   up to 15 s later, which is why the count comes from the confirmation round.
 

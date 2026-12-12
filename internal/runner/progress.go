@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
-	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
@@ -43,15 +42,4 @@ func endChecks(ctx context.Context, checks ...result.Check) {
 	for _, c := range checks {
 		progress.Send(ctx, progress.Event{Kind: progress.End, Check: c.ID, Family: c.Path.Family, Status: c.Status})
 	}
-}
-
-// Capacity runs one connection-capacity check and reports its start and result.
-func Capacity(ctx context.Context, cfg capacity.Config, version string) (result.Check, error) {
-	steps := runSteps{total: 1}
-	steps.begin(ctx, "", capacity.HoldID)
-	c, err := capacity.Run(ctx, cfg, version)
-	if err == nil {
-		endChecks(ctx, c)
-	}
-	return c, err
 }

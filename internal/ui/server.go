@@ -21,7 +21,6 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netx"
-	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/result"
@@ -57,7 +56,7 @@ type server struct {
 
 	// Tests replace these; nil runs the corresponding measurement.
 	runCheck     func(context.Context, runner.Plan, string) ([]result.Check, error)
-	runCapacity  func(context.Context, capacity.Config, string) (result.Check, error)
+	runCapacity  func(context.Context, runner.CapacityPlan, string) ([]result.Check, []string, error)
 	runPorts     func(context.Context, runner.PortsPlan, string) ([]result.Check, error)
 	runStability func(context.Context, runner.StabilityPlan, string, *store.Recorder) ([]result.Check, error)
 }

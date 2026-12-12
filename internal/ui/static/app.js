@@ -12,7 +12,7 @@ const S = {
   editingNode: false,
   forms: {
     check: { family: '', mlab: false, cloudflare: false, librespeed: false, ookla: false, iperf3: '' },
-    capacity: { clients: 1000, heartbeat_s: 30, duration_s: 0 },
+    capacity: { max: 20000, only: '', family: '' },
     ports: { only: '', family: '', ports: '' },
     stability: { duration_min: 32, family: '', idle: true, timeline: true },
   },
@@ -403,9 +403,9 @@ async function viewMore() {
   const c = S.forms.capacity;
   const num = (form, key, min) => h('input', { type: 'number', min: String(min), step: '1', inputmode: 'numeric', value: String(form[key]), oninput: (e) => { form[key] = Number(e.target.value) || 0; } });
   const capacity = pane('capacity', h('div', { class: 'opts' },
-    field(t('ui.capacity.clients'), num(c, 'clients', 1)),
-    field(t('ui.capacity.heartbeat'), num(c, 'heartbeat_s', 1), t('ui.capacity.heartbeat.note')),
-    field(t('ui.capacity.duration'), num(c, 'duration_s', 0), t('ui.capacity.duration.note'))));
+    field(t('ui.ports.protocols'), radios('capacity-only', c.only, [['', t('ui.ports.both')], ['tcp-capacity', 'TCP'], ['udp-capacity', 'UDP']], (v) => { c.only = v; })),
+    field(t('ui.family.label'), familyRadios(c)),
+    field(t('ui.capacity.max'), num(c, 'max', 1), t('ui.capacity.max.note'))));
   const p = S.forms.ports;
   const ports = pane('ports', h('div', { class: 'opts' },
     field(t('ui.ports.protocols'), radios('ports-only', p.only, [['', t('ui.ports.both')], ['tcp-ports', 'TCP'], ['udp-ports', 'UDP']], (v) => { p.only = v; })),

@@ -211,30 +211,21 @@ func (r *ramp) raise(w waiter) bool {
 // confirm lets the opens in flight finish and holds one confirmation round.
 // After a network or push-out stop it probes: new units still opening mean the
 // pace was refused (halve it and clear the stop, so raise goes on) or old units
-// are being pushed out; neither, with many units lost, means the path broke.
+// are being pushed out. Otherwise, a tenth or more of the most units ever held
+// gone by the round's end means the path broke.
 func (r *ramp) confirm(w waiter) bool {
 	if !w.wait(func() bool { return r.inflight > 0 }, nil, nil, nil, false) {
 		return false
 	}
 	t0 := time.Now()
-	initial := make([]uint64, 0, len(r.live))
-	for id := range r.live {
-		initial = append(initial, id)
-	}
 	round := time.NewTimer(r.proto.confirmWait())
 	defer round.Stop()
 	if !w.wait(func() bool { return true }, round.C, nil, nil, false) {
 		return false
 	}
-	var lost uint64
-	for _, id := range initial {
-		if u, ok := r.live[id]; !ok || !r.proto.answeredSince(u, t0) {
-			lost++
-		}
-	}
-	r.s.confirmation = rampConfirmation{initial: uint64(len(initial)), lost: lost}
-	broke := lost > 0 && lost*100 >= uint64(len(initial))*rampBrokenShare
-	held := r.answered(t0)
+	held := uint64(r.answered(t0))
+	r.s.confirmation = rampConfirmation{initial: r.s.peak, lost: r.s.peak - min(r.s.peak, held)}
+	broke := held*100 < r.s.peak*(100-rampBrokenShare)
 	if r.s.stop != limitNetwork && r.s.stop != limitEviction {
 		if broke {
 			r.s.stop = limitBroken
@@ -254,7 +245,7 @@ func (r *ramp) confirm(w waiter) bool {
 	passed := r.s.connects-before >= rampProbeOK
 	switch {
 	case passed && r.s.stop == limitEviction:
-		r.s.evicted += lost
+		r.s.evicted += r.s.confirmation.lost
 		r.s.active = int64(held)
 	case passed && r.s.halvings == rampHalvings:
 		r.s.stop = limitRate

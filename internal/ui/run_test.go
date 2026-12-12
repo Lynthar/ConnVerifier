@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
-	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
@@ -113,8 +112,8 @@ func (a testAPI) fakeRuns(measure func(context.Context, string) result.Check) {
 	a.runCheck = func(ctx context.Context, _ runner.Plan, _ string) ([]result.Check, error) {
 		return []result.Check{measure(ctx, "tcp-load")}, nil
 	}
-	a.runCapacity = func(ctx context.Context, _ capacity.Config, _ string) (result.Check, error) {
-		return measure(ctx, "tcp-hold"), nil
+	a.runCapacity = func(ctx context.Context, _ runner.CapacityPlan, _ string) ([]result.Check, []string, error) {
+		return []result.Check{measure(ctx, "tcp-capacity")}, []string{"ipv4"}, nil
 	}
 	a.runPorts = func(ctx context.Context, _ runner.PortsPlan, _ string) ([]result.Check, error) {
 		return []result.Check{measure(ctx, "tcp-ports")}, nil
@@ -135,7 +134,7 @@ func TestInviteToSharedResult(t *testing.T) {
 		stress, steps            int
 	}{
 		{"check", `{"command":"check","family":"4"}`, "rate", 3, 6},
-		{"capacity", `{"command":"capacity","clients":12,"heartbeat_s":2,"duration_s":3}`, "hold", 1, 1},
+		{"capacity", `{"command":"capacity","only":"tcp-capacity","max":12}`, "hold", 1, 1},
 		{"ports", `{"command":"ports","only":"tcp-ports","family":"4","ports":"443,8000-8001"}`, "scan", 1, 1},
 	} {
 		t.Run(tt.command, func(t *testing.T) {
@@ -351,7 +350,7 @@ func TestPlanReplacementAndExpiry(t *testing.T) {
 		a := newAPI(t)
 		a.putInvite(inviteFor("Test node"), false)
 		first := a.planFor(`{"command":"capacity"}`)
-		last := a.planFor(`{"command":"capacity","heartbeat_s":0,"duration_s":0}`)
+		last := a.planFor(`{"command":"capacity","max":100}`)
 		a.startPlan(first.ID, false, 410)
 		time.Sleep(10 * time.Minute)
 		a.startPlan(last.ID, false, 410)
@@ -371,8 +370,8 @@ func TestPlanOptions(t *testing.T) {
 		{`{"command":"check","family":"ipv4"}`, "config.runner.family", map[string]any{"value": `"ipv4"`}},
 		{`{"command":"check","iperf3":"--help"}`, "config.extern.iperf_host", nil},
 		{`{"command":"check","iperf3":"["}`, "config.extern.iperf_address", nil},
-		{`{"command":"capacity","clients":0}`, "config.capacity.clients", map[string]any{"max": 1000000}},
-		{`{"command":"capacity","heartbeat_s":-1}`, "config.capacity.heartbeat", nil},
+		{`{"command":"capacity","max":0}`, "config.capacity.max", map[string]any{"max": 1000000}},
+		{`{"command":"capacity","only":"tcp-hold"}`, "config.runner.only", map[string]any{"value": `"tcp-hold"`, "checks": runner.CapacityCheckNames()}},
 		{`{"command":"ports","ports":"65536"}`, "config.ports.range", map[string]any{"value": `"65536"`}},
 		{`{"command":"ports","family":"6"}`, "config.runner.missing_family", map[string]any{"family": "6"}},
 		{`{"command":"ports","only":"tcp-ports,udp-ports"}`, "ui.error.ports_options", nil},
@@ -392,8 +391,8 @@ func TestPlanOptions(t *testing.T) {
 			}
 		}
 	}
-	c := a.planFor(`{"command":"capacity","clients":17,"heartbeat_s":1,"duration_s":37}`)
-	if len(c.Notices) != 1 || !strings.Contains(c.Notices[0], "17") || !strings.Contains(c.Notices[0], "37") {
+	c := a.planFor(`{"command":"capacity","max":17}`)
+	if len(c.Notices) != 1 || !strings.Contains(c.Notices[0], "17") || c.Steps != 2 {
 		t.Fatalf("capacity notice %v", c.Notices)
 	}
 	t.Setenv(webload.CloudflareTokenEnv, "test-account-token")
@@ -484,7 +483,7 @@ func TestUnsavedResult(t *testing.T) {
 	}
 	a.call("GET", "/api/runs/last", "", 200)
 	record := decoded[result.Run](t, a.call("GET", "/api/runs/last/json", "", 200))
-	if len(record.Checks) != 1 || record.Checks[0].ID != "tcp-hold" {
+	if len(record.Checks) != 1 || record.Checks[0].ID != "tcp-capacity" {
 		t.Fatal("lost the unsaved result")
 	}
 }

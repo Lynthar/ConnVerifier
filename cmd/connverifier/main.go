@@ -21,7 +21,6 @@ import (
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/node"
-	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/progress"
@@ -120,7 +119,7 @@ func main() {
 		}
 		out.deliver(ctx, stop, started, plan.Families(), checks...)
 	case "capacity":
-		var cfg capacity.Config
+		var cfg runner.CapacityConfig
 		var out output
 		var yes bool
 		parse(cmd, args, func(fs *flag.FlagSet) {
@@ -131,19 +130,19 @@ func main() {
 		})
 		invalidIf(nil, out.resolve())
 		invalidIf(out.cat, cfg.Validate())
-		confirm(stdin, out.cat, interactive, yes, cfg.Notice())
+		plan, err := cfg.Plan(ctx)
+		invalidIf(out.cat, err)
+		if plan.Steps() > 0 {
+			confirm(stdin, out.cat, interactive, yes, plan.Notice()...)
+		}
 		ctx, pw := out.startProgress(ctx)
 		started := time.Now()
-		check, err := runner.Capacity(ctx, cfg, buildVersion())
+		checks, families, err := runner.Capacity(ctx, plan, buildVersion())
 		pw.Close()
 		if err != nil {
 			log.Fatal(i18n.Text(out.cat, err))
 		}
-		var families []string // empty when the invite names its node by host name
-		if f := check.Path.Family; f != "" {
-			families = []string{f}
-		}
-		out.deliver(ctx, stop, started, families, check)
+		out.deliver(ctx, stop, started, families, checks...)
 	case "ports":
 		var cfg runner.PortsConfig
 		var out output

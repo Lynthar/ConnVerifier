@@ -190,11 +190,6 @@ func (s *server) measure(ctx context.Context, p *plan, recorder *store.Recorder)
 		if f == nil {
 			f = runner.Capacity
 		}
-		c, err := f(ctx, p.capacity, s.opts.Version)
-		var families []string
-		if c.Path.Family != "" {
-			families = []string{c.Path.Family}
-		}
-		return []result.Check{c}, families, err
+		return f(ctx, p.capacity, s.opts.Version)
 	}
 }

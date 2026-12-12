@@ -9,13 +9,16 @@ English | [简体中文](README.zh-CN.md)
 > **Under construction.** It does what's described below and the tests pass, but
 > there's no release yet — you build it from source.
 
-Carriers and home routers quietly forget idle TCP connections. This finds out
-when. You run a **node** on a server you control and hand out **invites** to it;
-`connverifier capacity` opens as many connections to the node as you ask for,
-keeps them alive with a small heartbeat, and reports how many survived and for
-how long — each disconnect attributed to a silent timeout, a close, a reset, or
-the node closing it with a stated reason. When the node is full it says so, and
-the result says the node, not your network, set the limit.
+Carriers and home routers keep a table of the connections through them and
+quietly drop what does not fit or sits idle too long. This finds out how much
+fits and how long idle lasts. You run a **node** on a server you control and hand
+out **invites** to it; `connverifier capacity` opens more and more TCP connections
+and then UDP mappings to the node until the path admits no more, confirms how many
+stay up, and says what stopped it — the path, this host or the node. With
+`-hold N` it instead holds N connections with a small heartbeat and reports how
+many survived and for how long, each disconnect attributed to a silent timeout, a
+close, a reset, or the node closing it with a stated reason. When the node is
+full it says so, and the result says the node, not your network, set the limit.
 
 `connverifier check` first times the round trip to this host's default gateway,
 for IPv4 and IPv6, and to each DNS resolver it uses — no node needed. With an
@@ -76,15 +79,21 @@ directory (`-state-dir` to change it). `invite list` shows the invites and
 `invite revoke -label alice` withdraws one.
 
 On the machine whose network you want to test, give `capacity` the invite — from a
-file or the `CONNVERIFIER_NODE` variable keeps it out of your shell history. It
-first says how many connections it will open and asks for confirmation, because
-filling the NAT table can cut off other devices on the same network; `-yes` skips
-the question and is required when stdin is not a terminal:
+file or the `CONNVERIFIER_NODE` variable keeps it out of your shell history. On
+each address family the invite has, IPv4 first, it finds how many TCP connections
+and then how many UDP mappings the path holds (up to 20,000 each), four minutes
+apart so the router can forget the last check's entries; about twenty minutes for
+two families. It first says what it will do and asks for confirmation, because
+filling the connection table can cut off other devices on the same network, and
+for a few minutes after the run too; `-yes` skips the question and is required
+when stdin is not a terminal:
 
 ```bash
 ulimit -n 20480
-./bin/connverifier capacity -node @alice.invite -clients 10000 -start-rate 500 -heartbeat 30s
-./bin/connverifier capacity -node @alice.invite -clients 1000 -duration 1h -yes
+./bin/connverifier capacity -node @alice.invite
+./bin/connverifier capacity -node @alice.invite -only tcp-capacity -family 4 -max 5000 -yes
+./bin/connverifier capacity -node @alice.invite -hold 10000 -rate 500 -heartbeat 30s
+./bin/connverifier capacity -node @alice.invite -hold 1000 -duration 1h -yes
 ```
 
 `check` first sends 100 probes to each family's default gateway over five seconds —
@@ -226,26 +235,27 @@ bound of at least 100 Mbit/s is good enough for a large download. A smaller
 bound leaves the verdict unknown. The answer applies only to the path to that
 server. Calls and games still need a node.
 
-`capacity -detail`, shortened:
+`capacity -detail`, one check of it, shortened:
 
 ```
-TCP long-lived connections: attention (WARN)
+TCP connection limit: pass (PASS)
 Node: 192.0.2.10:7443 · IPv4 · TCP
 Reported by the node
   Name: tokyo-test
-  Granted: connections 50 · new per second 100 · length 10.3 min · idle 2 min
+  Granted: connections 20000 · new per second 200 · length 60 min · idle 1 min
 Observed
-  Connections made: 73
-  Drops: 31
-  Drops (no reply in time): 3
-  Drops (closed by the node, with a reason): 25
-  Echo round trip p95: 309 µs (40 samples)
-  Echo round trip p99: too few samples (40)
+  Most at once: 640
+  Dials: 663
+  Admitted: 640
+  Connect timeouts: 16
+  Unreachable: 5
+  Reset or refused: 2
+  Ramp time: 12 s
+  Echo round trip p95: 36.3 ms (1920 samples)
 Inferred
-  - Connections that stopped answering without a close or reset: 3. This is the
-    usual sign of a NAT or other middlebox silently dropping connection state.
-  - Connections the node closed and said why: 25 (idle_timeout=25). These are not
-    evidence of network drops.
+  - At 640 connections the path stopped admitting new ones while the established
+    ones stayed up: that is what this path has left for this host now (a home
+    router's or the carrier's connection table).
 ```
 
 The result names the kind of interface the route to the node leaves by — Wi-Fi,
@@ -284,9 +294,10 @@ file. Times and every measured value stay.
 Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
 `-mlab`, `-ndt7-server`, `-cloudflare`, `-librespeed`, `-librespeed-server`, `-ookla`, `-iperf3`,
-`-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `capacity`: `-node`, `-clients` (1000), `-start-rate` (100),
-`-heartbeat` (30s), `-dial-timeout` (5s), `-io-timeout` (5s), `-min-backoff`
-(500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`,
+`-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `capacity`: `-node`, `-only` (both), `-family` (both), `-max` (20000),
+`-rate` (200), `-local-addr`, `-dial-timeout` (5s), `-hold` (0 = find the limit) and, only with it,
+`-heartbeat` (30s), `-io-timeout` (5s), `-min-backoff`
+(500ms), `-max-backoff` (1m), `-duration` (0 = until interrupted), `-log-drops`;
 `-format` (text), `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
 `-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
 `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `stability`: `-node`, `-only` (all three), `-family` (both),

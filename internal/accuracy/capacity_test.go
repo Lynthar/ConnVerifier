@@ -73,7 +73,7 @@ add chain ip path in { type filter hook input priority 0; }
 func (l *portsLab) capacity(heartbeat time.Duration) result.Check {
 	l.t.Helper()
 	cmd := exec.Command("ip", "netns", "exec", pClientNS, bin, "capacity", "-format", "json", "-yes", "-no-save",
-		"-node", l.invite, "-clients", "4", "-start-rate", "4", "-duration", "70s",
+		"-node", l.invite, "-hold", "4", "-rate", "4", "-duration", "70s",
 		"-heartbeat", heartbeat.String(), "-io-timeout", "3s")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

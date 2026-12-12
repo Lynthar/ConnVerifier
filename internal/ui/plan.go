@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
-	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
@@ -27,7 +26,7 @@ type plan struct {
 	expires time.Time
 
 	check     runner.Plan
-	capacity  capacity.Config
+	capacity  runner.CapacityPlan
 	ports     runner.PortsPlan
 	stability runner.StabilityPlan
 }
@@ -55,10 +54,10 @@ type checkOptions struct {
 }
 
 type capacityOptions struct {
-	Command   string `json:"command"`
-	Clients   *int   `json:"clients"`
-	Heartbeat int    `json:"heartbeat_s"`
-	Duration  int    `json:"duration_s"`
+	Command string `json:"command"`
+	Only    string `json:"only"`
+	Family  string `json:"family"`
+	Max     *int   `json:"max"`
 }
 
 type portsOptions struct {
@@ -183,21 +182,21 @@ func (p *plan) prepare(ctx context.Context, raw json.RawMessage, invite string, 
 		if !decodeObject(raw, &in) {
 			return nil, i18n.Errorf("ui.error.body", nil)
 		}
-		var args []option
-		if in.Clients != nil {
-			args = append(args, option{"clients", strconv.Itoa(*in.Clients)})
+		args := []option{{"only", in.Only}, {"family", in.Family}}
+		if in.Max != nil {
+			args = append(args, option{"max", strconv.Itoa(*in.Max)})
 		}
-		if in.Heartbeat != 0 {
-			args = append(args, option{"heartbeat", strconv.Itoa(in.Heartbeat) + "s"})
-		}
-		if in.Duration != 0 {
-			args = append(args, option{"duration", strconv.Itoa(in.Duration) + "s"})
-		}
-		if err := parseOptions(&p.capacity, invite, args...); err != nil {
+		var cfg runner.CapacityConfig
+		if err := parseOptions(&cfg, invite, args...); err != nil {
 			return nil, planError(err, "ui.error.capacity_options")
 		}
-		v.Stress, v.Steps = 1, 1
-		return []result.Message{p.capacity.Notice()}, nil
+		cp, err := cfg.Plan(ctx)
+		if err != nil {
+			return nil, planError(err, "ui.error.capacity_options")
+		}
+		p.capacity = cp
+		v.Stress, v.Steps = cp.Steps(), cp.Steps()
+		return cp.Notice(), nil
 	case "ports":
 		var in portsOptions
 		if !decodeObject(raw, &in) {

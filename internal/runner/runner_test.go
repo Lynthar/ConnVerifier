@@ -17,7 +17,6 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
-	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
 	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
@@ -467,23 +466,6 @@ func TestCheckProgressFullPlan(t *testing.T) {
 	}
 	steps = append(steps, onFamily("", extern.OoklaID), onFamily("ipv4", extern.Iperf3ID), onFamily("ipv6", extern.Iperf3ID))
 	assertSteps(t, checks, events, steps)
-}
-
-func TestCapacityProgress(t *testing.T) {
-	var cfg capacity.Config
-	fs := flag.NewFlagSet("capacity", flag.ContinueOnError)
-	cfg.RegisterFlags(fs)
-	if err := fs.Parse([]string{"-node", invite("192.0.2.10:7443")}); err != nil {
-		t.Fatal(err)
-	}
-	var events []progress.Event
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	c, err := Capacity(progress.With(ctx, func(e progress.Event) { events = append(events, e) }), cfg, "test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertSteps(t, []result.Check{c}, events, []wantStep{onFamily("", capacity.HoldID)})
 }
 
 // With no route to the node on any family the invite has, the node is out of

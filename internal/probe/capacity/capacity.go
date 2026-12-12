@@ -56,18 +56,33 @@ type Config struct {
 	dial              nodeclient.DialFunc // nil: netx
 }
 
-// RegisterFlags binds cfg to fs under the command-line names and defaults.
+// Hold-only defaults; HoldFlagsSet compares against them.
+const (
+	defaultHeartbeat = 30 * time.Second
+	defaultIOTimeout = 5 * time.Second
+)
+
+// RegisterFlags binds the flags only the fixed-count check has; Use sets the rest.
 func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&cfg.node, "node", "", "")
-	fs.IntVar(&cfg.targetConnections, "clients", 1000, "")
-	fs.IntVar(&cfg.startRate, "start-rate", 100, "")
-	fs.DurationVar(&cfg.heartbeat, "heartbeat", 30*time.Second, "")
-	fs.DurationVar(&cfg.dialTimeout, "dial-timeout", 5*time.Second, "")
-	fs.DurationVar(&cfg.ioTimeout, "io-timeout", 5*time.Second, "")
+	fs.DurationVar(&cfg.heartbeat, "heartbeat", defaultHeartbeat, "")
+	fs.DurationVar(&cfg.ioTimeout, "io-timeout", defaultIOTimeout, "")
 	fs.DurationVar(&cfg.minBackoff, "min-backoff", defaultMinBackoff, "")
 	fs.DurationVar(&cfg.maxBackoff, "max-backoff", defaultMaxBackoff, "")
 	fs.DurationVar(&cfg.duration, "duration", 0, "")
 	fs.BoolVar(&cfg.logDrops, "log-drops", false, "")
+}
+
+// Use sets what the fixed-count check shares with the capacity command: the
+// invite (-node), the number of connections (-hold), their pace and dial timeout.
+func (cfg *Config) Use(node string, connections, rate int, dialTimeout time.Duration) {
+	cfg.node, cfg.targetConnections, cfg.startRate, cfg.dialTimeout = node, connections, rate, dialTimeout
+}
+
+// HoldFlagsSet reports whether a flag only the fixed-count check takes differs
+// from its default.
+func (cfg Config) HoldFlagsSet() bool {
+	return cfg.heartbeat != defaultHeartbeat || cfg.ioTimeout != defaultIOTimeout || cfg.duration != 0 ||
+		cfg.minBackoff != defaultMinBackoff || cfg.maxBackoff != defaultMaxBackoff || cfg.logDrops
 }
 
 // invite resolves -node: an invite string, @FILE, or the environment variable.

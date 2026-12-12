@@ -35,7 +35,7 @@ func (r *run) send(e progress.Event) {
 		}
 	case progress.TimelineEvent:
 		e.Timeline.Params = maps.Clone(e.Timeline.Params)
-	case progress.Rate, progress.Hold, progress.Scan:
+	case progress.Rate, progress.Hold, progress.Scan, progress.Wait:
 		i := slices.IndexFunc(r.log, func(prev entry) bool {
 			p := prev.e
 			return p.Kind == e.Kind && p.Check == e.Check && p.Family == e.Family && (e.Kind != progress.Rate || p.Direction == e.Direction)
@@ -98,6 +98,8 @@ func (v entry) view(cat *i18n.Catalog) map[string]any {
 			row["loss_pct"] = *e.LossPct
 		}
 		return row
+	case progress.Wait:
+		row["kind"], row["elapsed_ms"], row["duration_ms"] = "wait", e.Elapsed.Milliseconds(), e.Duration.Milliseconds()
 	case progress.TimelineEvent:
 		ev := e.Timeline
 		if ev.Params == nil {
