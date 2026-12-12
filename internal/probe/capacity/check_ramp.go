@@ -115,7 +115,7 @@ func (s rampSnapshot) limit(k rampKind, asked int, n *result.NodeReport) rampLim
 		return limitNodeRate
 	case s.stop == limitNetwork && s.echoOtherAddr > 0:
 		return limitOtherAddr
-	case s.stop == limitNetwork && n.ListenDrops != nil && *n.ListenDrops > 0:
+	case s.stop == limitNetwork && n.ListenDrops != nil && *n.ListenDrops >= rampConsecutive:
 		return limitNodeDrops
 	case s.stop == limitNetwork && k == tcpKind && n.FDLimit > 0 && uint64(n.LoadStart.Connections)+live+64 >= uint64(n.FDLimit):
 		return limitNodeFD

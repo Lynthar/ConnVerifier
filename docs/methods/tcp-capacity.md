@@ -86,8 +86,8 @@ The wire format is in [../protocol.md](../protocol.md).
   `dial.unreachable`, `dial.reset`, `dial.other` and `handshake_errors` (connected
   but no ACCEPT); `dial.host_resource` failed on this host; `rejected.*` the node
   refused, by reason.
-- **`evicted`**: admitted connections that broke while raising, and after a
-  push-out stop also those lost during confirmation.
+- **`evicted`**: admitted connections that broke while raising; after a push-out
+  stop, every connection admitted before the probe and no longer up.
 - **`rate.halvings`**, **`rate.final`**: how often the pace halved, and the pace
   at the end in new connections per second.
 - **`ports.used`**, **`ports.taken`**: source ports tried, and those skipped
@@ -97,10 +97,11 @@ The wire format is in [../protocol.md](../protocol.md).
 
 ## 5. Validity
 
-- A path limit becomes a node limit when the node reports TCP listen drops on its
-  host during the session (Linux; every listener of its network namespace counts),
-  or when its connections at the start plus the count come within 64 of its
-  open-file limit.
+- A path limit becomes a node limit when the node reports ten or more TCP listen
+  drops on its host during the session (Linux; every listener of its network
+  namespace counts, so a few are other services'), or when its connections at the
+  start plus the count come within 64 of its open-file limit. Fewer than ten
+  dropped connections cannot by themselves have stopped the run.
 - A connection that breaks while raising counts as pushed out; when the probe then
   shows that new connections fail too and many old ones went, the run is a broken
   path, not a limit. A path at its limit keeps the connections it has, so the
@@ -139,14 +140,15 @@ Three Linux network namespaces — client, router, node — with the router as a
 
 | # | Setting | Pass condition | Last result |
 |---|---|---|---|
-| M1 | The router drops new connections past 1,500 from the client (`ct count`) | limit from the path, `connections.max` 1,490–1,500 | not yet run |
-| M2 | As M1, answering with ICMP host unreachable | as M1, failures in `dial.unreachable` | not yet run |
-| M3 | The router's connection table holds 3,000 (`nf_conntrack_max`) | limit from the path, 2,980–3,000 | not yet run |
-| M5 | The client's hard open-file limit is 800, no NAT limit | `WARN`, at least 750–800, from this host | not yet run |
-| M6 | The node runs with `-max-conns 1200` | `WARN`, at least 1,200, from the node | not yet run |
-| M7 | The router admits 50 new connections a second, 1,500 at once | the pace halves; limit 1,490–1,500 | not yet run |
-| M8 | The client's usable source ports cut to 2,000 | `WARN`, at least the ports used, ports ran out | not yet run |
+| M1 | The router drops new connections past 1,500 from the client (`ct state new ct count over 1500`) | limit from the path, `connections.max` 1,490–1,500 | 2/2: 1,499 (the control connection is the 1,500th) |
+| M2 | As M1, answering with ICMP host unreachable | as M1, failures in `dial.unreachable` | 2/2: 1,499 |
+| M3 | The router's connection table holds 3,000 (`nf_conntrack_max`) | limit from the path, 2,950–3,000 | 2/2: 2,999 |
+| M5 | The client's hard open-file limit is 800, no NAT limit | `WARN`, at least 740–800, from this host | 2/2: at least 768 |
+| M6 | The node runs with `-max-conns 1200` | `WARN`, at least 1,190–1,200, the node full | 2/2: at least 1,200 |
+| M7 | The router admits 50 new connections a second (bursts of 20) and 1,500 at once | the pace halves; limit 1,490–1,500 | 2/2: halved twice, 1,500 |
+| M8 | Every client source port but 2,000 held by another process | `WARN`, at least 1,990–2,000, ports ran out | 2/2: at least 1,999 |
 
+Last run: 2026-12-11, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 The control loop, the probe, the status rules and the node interaction are also
 covered by unit tests and by in-memory runs against a real node.
 

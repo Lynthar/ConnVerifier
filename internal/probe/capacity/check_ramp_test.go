@@ -83,7 +83,7 @@ func TestRampNoAdmission(t *testing.T) {
 func TestRampStatusRules(t *testing.T) {
 	cfg := DefaultRamp()
 	cfg.Max = 100
-	zero, drops := uint64(0), uint64(4)
+	zero, few, drops := uint64(0), uint64(9), uint64(10)
 	for _, tt := range []struct {
 		name               string
 		stop               rampLimit
@@ -105,6 +105,7 @@ func TestRampStatusRules(t *testing.T) {
 		{"3 node descriptor boundary", limitNetwork, 50, 50, 0, 100, 126, &zero, limitNodeFD, result.Warn, 50, true},
 		{"3 node drops", limitNetwork, 70, 70, 0, 100, 0, &drops, limitNodeDrops, result.Warn, 70, true},
 		{"3 node drops and fd", limitNetwork, 70, 70, 0, 100, 146, &drops, limitNodeDrops, result.Warn, 70, true},
+		{"6 a few node drops", limitNetwork, 70, 70, 0, 100, 0, &few, limitNetwork, result.Pass, 70, false},
 		{"3 session during confirmation", limitSession, 45, 70, 25, 100, 0, nil, limitSession, result.Warn, 45, true},
 		{"3 interrupted during confirmation", limitInterrupted, 17, 30, 13, 100, 0, nil, limitInterrupted, result.Warn, 17, true},
 		{"4 eviction", limitEviction, 45, 48, 3, 100, 90, &drops, limitEviction, result.Warn, 45, false},

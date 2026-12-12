@@ -91,7 +91,9 @@ Three Linux network namespaces — client, router, node — with the router as a
 
 | # | Setting | Pass condition | Last result |
 |---|---|---|---|
-| M4 | The router drops new UDP flows past 1,500 from the client (`ct count`) | limit from the path, `mappings.max` 1,490–1,500 | not yet run |
+| M4 | The router drops new UDP flows past 1,500 from the client (`ct state new ct count over 1500`) | limit from the path, `mappings.max` 1,490–1,500 | 2/2: 1,500 |
+
+Last run: 2026-12-11, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 
 The control loop, the status rules and the node interaction are also covered by
 unit tests and in-memory runs against a real node, one of them losing 2% of what

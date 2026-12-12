@@ -245,7 +245,7 @@ func (r *ramp) confirm(w waiter) bool {
 	passed := r.s.connects-before >= rampProbeOK
 	switch {
 	case passed && r.s.stop == limitEviction:
-		r.s.evicted += r.s.confirmation.lost
+		r.s.evicted = before - min(before, held) // every unit admitted and no longer up was pushed out
 		r.s.active = int64(held)
 	case passed && r.s.halvings == rampHalvings:
 		r.s.stop = limitRate

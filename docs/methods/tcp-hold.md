@@ -140,7 +140,7 @@ in-memory and loopback runs against a real node.
 | K1 | 20 s, longer than the NAT keeps state | `WARN` with the silent-drop inference; drops all `drops.timeout`, at least two per connection; no `rejected.quota`; no interval heartbeat acknowledged; `dropped_session.mean` within 1 s of 23 s | 3/3: 8 timeouts and nothing else, mean lifetime 23.00 s |
 | K2 | 5 s, shorter than the NAT keeps state | `PASS`; no drop; at least 10 interval heartbeats acknowledged per connection | 3/3: no drop, 52 interval heartbeats acknowledged |
 
-Last run: 2026-12-09, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
+Last run: 2026-12-11, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1.
 
 ## Status rules
 

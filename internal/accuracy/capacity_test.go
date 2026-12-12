@@ -27,8 +27,8 @@ func newNATLab(t *testing.T) *portsLab { return natLab(t, natIdle, 0, false) }
 // kernel's default). It takes no connection up mid-stream and drops what it cannot
 // track, or with reset answers TCP with a reset, on the way through and addressed to
 // itself: otherwise a late packet passes untranslated, or the router's own stack
-// resets it, and a silent NAT reads as one that resets.
-func natLab(t *testing.T, tcp, udp time.Duration, reset bool) *portsLab {
+// resets it, and a silent NAT reads as one that resets. nodeFlags go to serve.
+func natLab(t *testing.T, tcp, udp time.Duration, reset bool, nodeFlags ...string) *portsLab {
 	t.Helper()
 	l := &portsLab{newRoutedLab(t)}
 	sysctl := []string{"ip", "netns", "exec", pRouterNS, "sysctl", "-q", "-w",
@@ -59,7 +59,7 @@ add chain ip path in { type filter hook input priority 0; }
 		t.Fatalf("invite create: %v", err)
 	}
 	l.invite = strings.TrimSpace(string(out))
-	serve := exec.Command("ip", "netns", "exec", pNodeNS, bin, "serve", "-state-dir", state)
+	serve := exec.Command("ip", append([]string{"netns", "exec", pNodeNS, bin, "serve", "-state-dir", state}, nodeFlags...)...)
 	if err := serve.Start(); err != nil {
 		t.Fatal(err)
 	}
