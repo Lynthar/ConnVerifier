@@ -131,6 +131,9 @@ func (s *server) serveSpeed(ctx context.Context, pc net.PacketConn) {
 			}
 			continue
 		}
+		if s.natDatagram(ctx, protocol.NATViaPort, pc, addr, buf[:n]) {
+			continue
+		}
 		at := clock.Now()
 		from := udpAddrPort(addr)
 		s.speedMu.Lock()

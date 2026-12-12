@@ -75,6 +75,7 @@ type session struct {
 	loadAns     *protocol.LoadGrant    // what to answer about load; nil when not asked or not offered
 	ports       *portsState            // nil unless granted port probes
 	speed       *speedState            // nil unless its load is UDP speed tests
+	nat         *natState              // nil unless a nat session granted NAT datagrams
 	listenDrops *uint64                // host counter at the start of tcp-capacity, when known
 }
 
@@ -97,6 +98,7 @@ type store struct {
 	started         time.Time
 	closing         bool // set by close: no new sessions or connections
 	ports           bool // port probes are offered
+	natICMP         bool // nat sessions learn the ICMP too-big their size probes draw
 }
 
 func newStore(maxConns, maxSessions, maxLoadSessions int, now time.Time) *store {
@@ -138,11 +140,15 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 		PortRate:     min(want.PortRate, lim.MaxPortRate),
 	}
 	deriveKey := protocol.StampKey
-	if check == protocol.CheckUDPCapacity {
+	switch check {
+	case protocol.CheckUDPCapacity:
 		// The invite bounds echo traffic through its mapping count and dial rate.
 		g.StampRate = min(want.StampRate, g.Connections/5+3*g.DialRate, protocol.MaxStampRate)
 		deriveKey = protocol.EchoKey
-	} else {
+	case protocol.CheckNAT:
+		g.StampRate = min(want.StampRate, lim.MaxStampRate, natSessionRate)
+		deriveKey = protocol.NATKey
+	default:
 		g.StampRate = min(want.StampRate, lim.MaxStampRate)
 	}
 	if want.DurationS > 0 {
@@ -183,6 +189,9 @@ func (s *store) create(invite string, lim InviteLimits, want protocol.Limits, ip
 	if g.StampRate > 0 {
 		sess.stamp = newStampState(s.freeSSID(), deriveKey(sess.secret), g.StampRate, now)
 		s.bySSID[sess.stamp.ssid] = sess
+		if check == protocol.CheckNAT {
+			sess.nat = newNATState(g.StampRate, s.natICMP, now)
+		}
 	}
 	if want.LoadBytes > 0 && lim.MaxLoadBytes > 0 && s.maxLoadSessions > 0 {
 		s.grantLoad(sess, lim, want, ip, transport == protocol.TransportQUIC, now)

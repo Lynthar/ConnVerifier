@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
+	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -23,6 +24,7 @@ func (s *server) routes() http.Handler {
 	control.HandleFunc("DELETE "+protocol.PathSessions+"/{id}", s.endSession)
 	control.HandleFunc("GET "+protocol.PathSessions+"/{id}"+protocol.PortsSeen, s.portsSeen)
 	control.HandleFunc("GET "+protocol.PathSessions+"/{id}"+protocol.IdlePath, s.idleResults)
+	control.HandleFunc("POST "+protocol.PathSessions+"/{id}"+protocol.CallbackPath, s.callback)
 	limited := s.requests.wrap(control)
 	load := s.loadRoutes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +72,7 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Check {
-	case protocol.CheckBaseline, protocol.CheckLoad, protocol.CheckStability, protocol.CheckUDPCapacity:
+	case protocol.CheckBaseline, protocol.CheckLoad, protocol.CheckStability, protocol.CheckUDPCapacity, protocol.CheckNAT:
 		if !s.udp {
 			req.Want.StampRate = 0
 		}
@@ -133,6 +135,19 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if sess.ports != nil {
 		resp.Ports = &protocol.PortsGrant{Port: s.portsPort, ExcludeTCP: s.portsExTCP, ExcludeUDP: s.portsExUDP}
+	}
+	if sess.nat != nil {
+		g := &protocol.NATGrant{Downs: protocol.MaxNATDowns, Filters: protocol.MaxNATFilters}
+		if s.nat.port != nil {
+			g.Port = s.speedPort
+		}
+		if a := s.nat.alt(sess.ip); a.pc != nil {
+			g.Alt = a.addr.String()
+		}
+		if sock := socketOf(r); s.savesSYN && sock != nil {
+			g.MSS, _ = netx.SYNMSS(sock)
+		}
+		resp.NAT = g
 	}
 	writeJSON(w, http.StatusCreated, resp)
 }

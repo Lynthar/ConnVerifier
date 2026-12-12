@@ -51,17 +51,32 @@ func TestValidateConfig(t *testing.T) {
 		t.Fatalf("valid config rejected: %v", err)
 	}
 	for name, mutate := range map[string]func(*Config){
-		"empty listen":      func(c *Config) { c.listen = "" },
-		"empty state dir":   func(c *Config) { c.stateDir = "" },
-		"zero max conns":    func(c *Config) { c.maxConns = 0 },
-		"huge max conns":    func(c *Config) { c.maxConns = protocol.MaxConnections + 1 },
-		"zero max sessions": func(c *Config) { c.maxSessions = 0 },
+		"empty listen":         func(c *Config) { c.listen = "" },
+		"empty state dir":      func(c *Config) { c.stateDir = "" },
+		"zero max conns":       func(c *Config) { c.maxConns = 0 },
+		"huge max conns":       func(c *Config) { c.maxConns = protocol.MaxConnections + 1 },
+		"zero max sessions":    func(c *Config) { c.maxSessions = 0 },
+		"alt not an address":   func(c *Config) { c.listenAlt = "node.example" },
+		"alt unspecified":      func(c *Config) { c.listenAlt = "0.0.0.0" },
+		"two alts of a family": func(c *Config) { c.listenAlt = "192.0.2.2,198.51.100.2" },
 	} {
 		c := ok
 		mutate(&c)
 		if err := c.Validate(); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func TestAltAddrs(t *testing.T) {
+	c := Config{listen: ":7443", listenAlt: "192.0.2.2, [2001:db8::2]:9000"}
+	got, err := c.altAddrs()
+	if err != nil || strings.Join(got, " ") != "192.0.2.2:7443 [2001:db8::2]:9000" {
+		t.Fatalf("altAddrs = %q, %v", got, err)
+	}
+	c.listenUDP = ":8000"
+	if got, _ := c.altAddrs(); got[0] != "192.0.2.2:8000" {
+		t.Fatalf("an alternate without a port took %q, not the STAMP port", got[0])
 	}
 }
 

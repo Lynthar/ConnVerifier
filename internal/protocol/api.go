@@ -33,6 +33,10 @@ const PortsSeen = "/ports/udp"
 // IdlePath, under PathSessions/{id}, answers GET with an IdleResponse.
 const IdlePath = "/idle"
 
+// CallbackPath, under PathSessions/{id}, takes a nat session's one CallbackRequest
+// by POST and answers a CallbackResponse once the node has called back.
+const CallbackPath = "/callback"
+
 // LoadPhase is the query parameter that names a LoadLarge request's phase: the node
 // adds what the download's connection sent to that phase's SenderCounts. A name is
 // 1 to MaxPhaseName lowercase letters; a session's first MaxPhases names count.
@@ -70,6 +74,7 @@ const (
 	CheckLoad        = "load"     // tcp-load or quic-load: load endpoints, with STAMP and an echo connection beside them
 	CheckPorts       = "ports"    // tcp-ports and udp-ports: a probe to every port
 	CheckStability   = "stability"
+	CheckNAT         = "nat" // pmtu, nat and inbound: NAT datagrams on the STAMP port and a callback
 )
 
 // Transports a load session may ask for; "" is TCP.
@@ -213,7 +218,85 @@ type SessionResponse struct {
 	Stamp        *StampGrant `json:"stamp,omitempty"`
 	Load         *LoadGrant  `json:"load,omitempty"`
 	Ports        *PortsGrant `json:"ports,omitempty"`
+	NAT          *NATGrant   `json:"nat,omitempty"`
 }
+
+// NATGrant is what a nat session may use besides the STAMP port, whose SSID is in
+// the session's StampGrant. Port is a second UDP port on the same host and Alt an
+// "ip:port" on another address of the node, of the session's family; 0 and "" when
+// the node has none. MSS is the MSS option of the SYN of the connection the session
+// was opened on as it reached the node, 0 when unknown. Downs is how many NATSizeDown
+// the node sends, Filters how many NATFilterRequest it answers.
+type NATGrant struct {
+	Port    int    `json:"port,omitempty"`
+	Alt     string `json:"alt,omitempty"`
+	MSS     int    `json:"mss,omitempty"`
+	Downs   int    `json:"downs"`
+	Filters int    `json:"filters"`
+}
+
+func (g *NATGrant) validate() error {
+	if g.Port < 0 || g.Port > 65535 || g.MSS < 0 || g.MSS > 65535 || g.Downs < 0 || g.Downs > MaxNATDowns ||
+		g.Filters < 0 || g.Filters > MaxNATFilters {
+		return errors.New("nat grant out of range")
+	}
+	if g.Alt != "" {
+		if _, err := netip.ParseAddrPort(g.Alt); err != nil {
+			return fmt.Errorf("nat grant: alt: %w", err)
+		}
+	}
+	return nil
+}
+
+// Bounds on a nat session: NATSizeDown datagrams and NATFilterRequests answered.
+const (
+	MaxNATDowns   = 64
+	MaxNATFilters = 4
+)
+
+// CallbackRequest asks the node to open a TCP connection and send UDP to Port on
+// the IP the session was opened from; it carries NATToken on both.
+type CallbackRequest struct {
+	Port int `json:"port"`
+}
+
+func (r *CallbackRequest) Validate() error {
+	if r.Port < 1 || r.Port > 65535 {
+		return errors.New("port must be 1 to 65535")
+	}
+	return nil
+}
+
+// How a callback's TCP connection went at the node.
+const (
+	CallbackConnected   = "connected"   // it connected and sent the token
+	CallbackRefused     = "refused"     // a reset answered the SYN
+	CallbackTimeout     = "timeout"     // nothing answered
+	CallbackUnreachable = "unreachable" // ICMP unreachable answered
+	CallbackFailed      = "failed"      // anything else
+)
+
+// CallbackResponse is what the node did: TCP, one of the Callback outcomes, and
+// UDP, how many token datagrams it sent.
+type CallbackResponse struct {
+	TCP string `json:"tcp"`
+	UDP int    `json:"udp"`
+}
+
+func (r *CallbackResponse) Validate() error {
+	switch r.TCP {
+	case CallbackConnected, CallbackRefused, CallbackTimeout, CallbackUnreachable, CallbackFailed:
+	default:
+		return errors.New("unknown callback outcome")
+	}
+	if r.UDP < 0 || r.UDP > NATCallbackDatagrams {
+		return errors.New("callback udp count out of range")
+	}
+	return nil
+}
+
+// NATCallbackDatagrams is how many UDP datagrams a callback sends.
+const NATCallbackDatagrams = 3
 
 // PortsGrant is where a ports session probes: Port, on the host the session was
 // opened on, takes probes on TCP and UDP, and every other port of those protocols
@@ -350,7 +433,7 @@ type SenderCounts struct {
 	Resent uint64 `json:"resent"`
 }
 
-// StampGrant gives the nonzero SSID for STAMP (RFC 8972) or for udp-capacity echo packets.
+// StampGrant gives the nonzero SSID for STAMP (RFC 8972), udp-capacity echo or nat datagrams.
 type StampGrant struct {
 	SSID uint16 `json:"ssid"`
 }
@@ -452,6 +535,11 @@ func (r *SessionResponse) Validate() error {
 			return err
 		}
 	}
+	if r.NAT != nil {
+		if err := r.NAT.validate(); err != nil {
+			return err
+		}
+	}
 	if r.Ports != nil {
 		if err := r.Ports.validate(); err != nil {
 			return err
@@ -483,7 +571,8 @@ func DecodeID(s string) ([16]byte, error) {
 }
 
 // SessionEnd answers DELETE with the node's current load and the counts for the
-// session's grants. Stamp counts echo requests for udp-capacity.
+// session's grants. Stamp counts echo requests for udp-capacity and NAT requests
+// for nat.
 type SessionEnd struct {
 	Node        NodeInfo     `json:"node"`
 	Stamp       *StampCounts `json:"stamp,omitempty"`

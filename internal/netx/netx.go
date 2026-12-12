@@ -25,9 +25,12 @@ func Dialer(timeout, keepAlive time.Duration) *net.Dialer {
 }
 
 // Listen opens a TCP listener on address. keepAlive is the probe period on accepted
-// connections; keepAlive <= 0 disables keepalive.
+// connections; keepAlive <= 0 disables keepalive. The listener is plain TCP, never
+// Multipath TCP (Go's default on Linux since 1.24), which refuses TCP options such
+// as TCP_SAVE_SYN.
 func Listen(ctx context.Context, address string, keepAlive time.Duration) (net.Listener, error) {
 	lc := net.ListenConfig{KeepAlive: keepAlivePeriod(keepAlive)}
+	lc.SetMultipathTCP(false)
 	return lc.Listen(ctx, "tcp", address)
 }
 

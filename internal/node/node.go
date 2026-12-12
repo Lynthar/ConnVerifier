@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -50,6 +51,7 @@ type Config struct {
 	maxSessions     int
 	maxLoadSessions int
 	logConnections  bool
+	listenAlt       string // the node's other addresses for nat sessions, comma-separated; "" means none
 	listenPorts     string // "" means no port checks
 	portsExclude    string
 	printPortsRules bool
@@ -68,6 +70,7 @@ func (cfg *Config) RegisterFlags(fs *flag.FlagSet) {
 	fs.IntVar(&cfg.maxSessions, "max-sessions", 64, "")
 	fs.IntVar(&cfg.maxLoadSessions, "max-load-sessions", 1, "")
 	fs.BoolVar(&cfg.logConnections, "log-connections", false, "")
+	fs.StringVar(&cfg.listenAlt, "listen-alt", "", "")
 	fs.StringVar(&cfg.listenPorts, "listen-ports", "", "")
 	fs.StringVar(&cfg.portsExclude, "ports-exclude", "22", "")
 	fs.BoolVar(&cfg.printPortsRules, "print-ports-rules", false, "")
@@ -97,6 +100,9 @@ func (cfg Config) Validate() error {
 		return err
 	}
 	if _, err := cfg.speedAddr(); err != nil {
+		return err
+	}
+	if _, err := cfg.altAddrs(); err != nil {
 		return err
 	}
 	if cfg.listenPorts != "" {
@@ -142,6 +148,45 @@ func portOf(address string) int {
 		return 0
 	}
 	return p
+}
+
+// altAddrs are the UDP addresses -listen-alt names: each an IP literal, with the
+// STAMP port unless it gives one; at most one per family.
+func (cfg Config) altAddrs() ([]string, error) {
+	if cfg.listenAlt == "" {
+		return nil, nil
+	}
+	udp := cfg.listenUDP
+	if udp == "" {
+		udp = cfg.listen
+	}
+	var out []string
+	var families [2]bool
+	for _, a := range strings.Split(cfg.listenAlt, ",") {
+		ap, err := netip.ParseAddrPort(strings.TrimSpace(a))
+		if err != nil {
+			ip, ierr := netip.ParseAddr(strings.TrimSpace(a))
+			if ierr != nil || portOf(udp) == 0 {
+				return nil, i18n.Errorf("config.node.listen_alt", map[string]any{"address": a})
+			}
+			ap = netip.AddrPortFrom(ip, uint16(portOf(udp)))
+		}
+		ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+		v6 := b2i(ap.Addr().Is6())
+		if ap.Addr().IsUnspecified() || ap.Port() == 0 || families[v6] {
+			return nil, i18n.Errorf("config.node.listen_alt", map[string]any{"address": a})
+		}
+		families[v6] = true
+		out = append(out, ap.String())
+	}
+	return out, nil
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // quicAddr is the UDP address for HTTP/3, or "" when it is off.
@@ -193,6 +238,8 @@ type server struct {
 	quicPort  int    // the port HTTP/3 grants name; 0 when HTTP/3 is off
 	tcpCC     string // this host's TCP congestion control, "" if unknown
 	quic      quicConns
+	nat       natSockets
+	savesSYN  bool // the TCP listener keeps each SYN for netx.SYNMSS
 	wg        sync.WaitGroup
 
 	speedPort  int // the port UDP speed test grants name; 0 when they are off
@@ -244,6 +291,14 @@ func Serve(ctx context.Context, cfg Config, version string) error {
 			netx.SetReadBuffer(b, speedBuffer)
 		}
 	}
+	alts, _ := cfg.altAddrs()
+	for _, a := range alts {
+		pc, err := netx.ListenPacket(ctx, a)
+		if err != nil {
+			return fail(err)
+		}
+		sk.Alt = append(sk.Alt, pc)
+	}
 	if cfg.listenPorts != "" {
 		if sk.PortsTCP, err = netx.Listen(ctx, cfg.listenPorts, 0); err != nil {
 			return fail(err)
@@ -266,7 +321,8 @@ type Sockets struct {
 	Speed     net.PacketConn // UDP speed tests
 	PortsTCP  net.Listener
 	PortsUDP  net.PacketConn
-	PortsPort int // the port probes are granted at; 0 means PortsTCP's
+	PortsPort int              // the port probes are granted at; 0 means PortsTCP's
+	Alt       []net.PacketConn // the node's other addresses, at most one per family, for nat sessions
 }
 
 func (sk Sockets) close() {
@@ -275,7 +331,7 @@ func (sk Sockets) close() {
 			l.Close()
 		}
 	}
-	for _, c := range []net.PacketConn{sk.STAMP, sk.QUIC, sk.Speed, sk.PortsUDP} {
+	for _, c := range append([]net.PacketConn{sk.STAMP, sk.QUIC, sk.Speed, sk.PortsUDP}, sk.Alt...) {
 		if c != nil {
 			c.Close()
 		}
@@ -320,6 +376,10 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 			s.speedPort = addrPort(sk.Speed.LocalAddr())
 		}
 	}
+	if err := s.natSockets(sk); err != nil {
+		sk.close()
+		return err
+	}
 	if sk.PortsTCP != nil {
 		portsAt = sk.PortsTCP.Addr().String()
 		s.portsPort = sk.PortsPort
@@ -336,8 +396,18 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 		s.portsExTCP, s.portsExUDP = portsExclusions(s.portsPort, []int{addrPort(sk.TCP.Addr())}, udpPorts, ex)
 		s.store.ports = true
 	}
-	log.Printf("node listening on %s udp=%s quic=%s udpstp=%s ports=%s key=%s max_conns=%d max_sessions=%d state=%s",
-		sk.TCP.Addr(), udp, quicAt, speedAt, portsAt, protocol.EncodeID(pin[:]), cfg.maxConns, cfg.maxSessions, cfg.stateDir)
+	alt := "off"
+	var alts []string
+	for _, a := range []altSocket{s.nat.alt4, s.nat.alt6} {
+		if a.pc != nil {
+			alts = append(alts, a.addr.String())
+		}
+	}
+	if len(alts) > 0 {
+		alt = strings.Join(alts, ",")
+	}
+	log.Printf("node listening on %s udp=%s quic=%s udpstp=%s alt=%s ports=%s key=%s max_conns=%d max_sessions=%d state=%s",
+		sk.TCP.Addr(), udp, quicAt, speedAt, alt, portsAt, protocol.EncodeID(pin[:]), cfg.maxConns, cfg.maxSessions, cfg.stateDir)
 	s.serve(ctx, sk)
 	return nil
 }
@@ -401,6 +471,11 @@ func (s *server) serve(ctx context.Context, sk Sockets) {
 		s.wg.Add(1)
 		go func() { defer s.wg.Done(); s.serveSpeed(ctx, sk.Speed) }()
 		go func() { <-ctx.Done(); sk.Speed.Close() }()
+	}
+	for _, pc := range sk.Alt {
+		s.wg.Add(1)
+		go func() { defer s.wg.Done(); s.serveAlt(ctx, pc) }()
+		go func() { <-ctx.Done(); pc.Close() }()
 	}
 	if sk.PortsTCP != nil {
 		s.wg.Add(2)

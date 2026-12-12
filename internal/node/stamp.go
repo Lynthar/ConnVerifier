@@ -60,14 +60,18 @@ func (s *store) stampSession(ssid uint16, now time.Time) *session {
 // the session's source address and its granted rate. Each HOLD reply or probe goes
 // only to the source of an authenticated request. Both protocols reply at request size.
 func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
-	buf := make([]byte, protocol.StampLen+1) // one spare byte exposes oversized packets
+	buf := make([]byte, protocol.NATMaxSize+1) // one spare byte exposes oversized packets
 	for {
 		n, from, err := pc.ReadFrom(buf)
 		if err != nil {
 			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 				return
 			}
-			continue // e.g. Windows reports an ICMP port unreachable here
+			s.noteTooBigs(pc) // Linux fails a read once for each ICMP error kept
+			continue          // e.g. Windows reports an ICMP port unreachable here
+		}
+		if s.natDatagram(ctx, protocol.NATViaMain, pc, from, buf[:n]) {
+			continue
 		}
 		received := time.Now()
 		if ssid, ok := protocol.HoldSSID(buf[:n]); ok {
