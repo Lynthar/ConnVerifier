@@ -26,7 +26,7 @@ document below with that id is the one that version follows.
 | `tcp-idle` | 1 | [tcp-idle.md](tcp-idle.md) |
 | `udp-idle` | 1 | [udp-idle.md](udp-idle.md) |
 | `stability` | 1 | [stability.md](stability.md) |
-| the `uses` of a run | 3 | [uses.md](uses.md) |
+| the `uses` of a run | 4 | [uses.md](uses.md) |
 
 ## What each method document answers
 

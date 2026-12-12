@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
+	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
@@ -49,7 +50,7 @@ func good(family string) map[string]map[string]float64 {
 
 func build(family string, ms map[string]map[string]float64) []result.Check {
 	var cs []result.Check
-	for _, id := range []string{baseline.UDPID, load.TCPID, load.QUICID, idle.TCPID, idle.UDPID} {
+	for _, id := range []string{baseline.UDPID, load.TCPID, load.QUICID, idle.TCPID, idle.UDPID, capacity.TCPID, capacity.UDPID} {
 		if m, ok := ms[id]; ok {
 			cs = append(cs, check(id, result.Pass, family, m))
 		}
@@ -104,6 +105,8 @@ var lineRows = []struct {
 	{BulkDownload, Download, result.UnitMbps, 100, 10, true, load.TCPID, "download.goodput", ""},
 	{LongLived, TCPIdle, result.UnitMs, 1_800_000, 300_000, true, idle.TCPID, "idle.survived", ""},
 	{LongLived, UDPIdle, result.UnitMs, 120_000, 30_000, true, idle.UDPID, "idle.survived", ""},
+	{Many, TCPConns, result.UnitCount, 3000, 1000, true, capacity.TCPID, "connections.max", ""},
+	{Many, UDPMappings, result.UnitCount, 3000, 1000, true, capacity.UDPID, "mappings.max", ""},
 }
 
 func TestLines(t *testing.T) {
@@ -122,8 +125,11 @@ func TestLines(t *testing.T) {
 			{r.good, result.Pass}, {worse(r.good), result.Warn}, {r.bad, result.Warn}, {worse(r.bad), result.Fail},
 		} {
 			ms := good("ipv4")
-			if r.use == LongLived {
+			switch r.use {
+			case LongLived:
 				ms[r.idleCheck] = map[string]float64{"idle.lost": tc.v + step}
+			case Many:
+				ms[r.idleCheck] = map[string]float64{}
 			}
 			ms[r.idleCheck][r.idle] = tc.v
 			c := component(t, cond(t, Uses(build("ipv4", ms)), r.use, "ipv4", Idle), r.component)
@@ -279,6 +285,40 @@ func TestIdleTimeoutRules(t *testing.T) {
 			}
 			if len(c.Components) != 2 || component(t, c, UDPIdle).Status != result.Skip {
 				t.Errorf("unmeasured UDP in %+v", c)
+			}
+		})
+	}
+}
+
+func TestManyConnectionsPaths(t *testing.T) {
+	tcp := check(capacity.TCPID, result.Pass, "ipv4", map[string]float64{"connections.max": 5000})
+	udp := check(capacity.UDPID, result.Warn, "ipv4", map[string]float64{"mappings.max": 1500})
+	bound := check(capacity.TCPID, result.Warn, "ipv4", map[string]float64{"connections.max": 2000})
+	bound.Metrics[0].AtLeast = true
+	above := check(capacity.TCPID, result.Pass, "ipv4", map[string]float64{"connections.max": 20000})
+	above.Metrics[0].AtLeast = true
+	few := check(capacity.UDPID, result.Pass, "ipv4", map[string]float64{"mappings.max": 600})
+	notRun := check(capacity.UDPID, result.Skip, "ipv4", nil)
+	broken := check(capacity.TCPID, result.Invalid, "ipv4", nil)
+	for _, tc := range []struct {
+		name   string
+		checks []result.Check
+		want   result.Status
+	}{
+		{"the worse decides", []result.Check{tcp, udp}, result.Warn},
+		{"a bound past the good line", []result.Check{above, check(capacity.UDPID, result.Pass, "ipv4", map[string]float64{"mappings.max": 4000})}, result.Pass},
+		{"a bound short of the good line", []result.Check{bound, udp}, result.Invalid},
+		{"a failure decides over a bound", []result.Check{bound, few}, result.Fail},
+		{"one of them not run", []result.Check{tcp, notRun}, result.Invalid},
+		{"neither measured", []result.Check{broken, notRun}, result.Invalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uses := Uses(tc.checks)
+			if len(uses) != 1 || uses[0].ID != Many {
+				t.Fatalf("uses %+v", uses)
+			}
+			if c := cond(t, uses, Many, "ipv4", Idle); c.Status != tc.want || len(c.Components) != 2 {
+				t.Errorf("got %+v, want %s", c, tc.want)
 			}
 		})
 	}
@@ -470,16 +510,17 @@ func TestBasisMetricsExist(t *testing.T) {
 		dirs []string
 		want int
 	}{
-		{[]string{"baseline/testdata", "load/testdata"}, 3},
-		{[]string{"idle/testdata"}, 1},
-		{[]string{"ndt7/testdata"}, 1},
-		{[]string{"webload/testdata/cloudflare"}, 1},
-		{[]string{"webload/testdata/librespeed"}, 1},
+		{[]string{"baseline/testdata/run.json", "load/testdata/run.json"}, 3},
+		{[]string{"idle/testdata/run.json"}, 1},
+		{[]string{"capacity/testdata/ramp.json", "capacity/testdata/udp.json"}, 1},
+		{[]string{"ndt7/testdata/run.json"}, 1},
+		{[]string{"webload/testdata/cloudflare/run.json"}, 1},
+		{[]string{"webload/testdata/librespeed/run.json"}, 1},
 	} {
 		t.Run(tc.dirs[0], func(t *testing.T) {
 			var checks []result.Check
 			for _, dir := range tc.dirs {
-				data, err := os.ReadFile("../probe/" + dir + "/run.json")
+				data, err := os.ReadFile("../probe/" + dir)
 				if err != nil {
 					t.Fatal(err)
 				}

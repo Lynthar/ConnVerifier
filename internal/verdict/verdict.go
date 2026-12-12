@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
+	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
@@ -18,7 +19,7 @@ import (
 )
 
 // MethodVersion goes up with any change to a line, a quantity or the rules.
-const MethodVersion = 3
+const MethodVersion = 4
 
 // The uses, conditions and components, as results name them.
 const (
@@ -26,6 +27,7 @@ const (
 	Gaming       = "gaming"
 	BulkDownload = "bulk_download"
 	LongLived    = "long_lived"
+	Many         = "many_connections"
 
 	Idle   = "idle"   // nothing else uses the line
 	Loaded = "loaded" // something else fills it
@@ -37,6 +39,8 @@ const (
 	Upload      = "bandwidth.upload"
 	TCPIdle     = "tcp_idle"
 	UDPIdle     = "udp_idle"
+	TCPConns    = "tcp_connections"
+	UDPMappings = "udp_mappings"
 )
 
 // line is a quantity's two lines: good or better passes, worse than bad fails.
@@ -61,11 +65,13 @@ var (
 	bulkGoodput    = line{100, 10}
 	tcpIdleTimeout = line{1_800_000, 300_000}
 	udpIdleTimeout = line{120_000, 30_000}
+	connections    = line{3000, 1000} // TCP connections and UDP mappings alike
 )
 
 var loadChecks = []string{load.TCPID, load.QUICID}
 var baselineLoadChecks = append([]string{baseline.UDPID}, loadChecks...)
 var idleChecks = []string{idle.TCPID, idle.UDPID}
+var capacityChecks = []string{capacity.TCPID, capacity.UDPID}
 var loadPhases = []string{"download", "upload", "bidirectional"}
 var openChecks = []string{ndt7.ID, webload.CloudflareID, webload.LibreSpeedID}
 
@@ -94,7 +100,7 @@ func Uses(checks []result.Check) []result.Use {
 	var paths []*path
 	for i := range checks {
 		c := &checks[i]
-		if c.Path.Node == "" || (!slices.Contains(baselineLoadChecks, c.ID) && !slices.Contains(idleChecks, c.ID)) {
+		if c.Path.Node == "" || (!slices.Contains(baselineLoadChecks, c.ID) && !slices.Contains(idleChecks, c.ID) && !slices.Contains(capacityChecks, c.ID)) {
 			continue
 		}
 		if c.ID == load.TCPID {
@@ -130,6 +136,13 @@ func Uses(checks []result.Check) []result.Use {
 				p.idleTimeout(UDPIdle, idle.UDPID, udpIdleTimeout),
 			}
 			uses = append(uses, p.use(LongLived, result.Condition{ID: Idle, Status: settle(cs), Components: cs}))
+		}
+		if p.hasAny(capacityChecks) {
+			cs := []result.Component{
+				higher(TCPConns, result.UnitCount, connections, capacity.TCPID, "connections.max", p.checks[capacity.TCPID]),
+				higher(UDPMappings, result.UnitCount, connections, capacity.UDPID, "mappings.max", p.checks[capacity.UDPID]),
+			}
+			uses = append(uses, p.use(Many, result.Condition{ID: Idle, Status: settle(cs), Components: cs}))
 		}
 	}
 	for _, family := range slices.Sorted(maps.Keys(downloads)) {
@@ -206,8 +219,8 @@ func (p *path) idle(u realtime) result.Condition {
 			from = load.QUICID
 		}
 		cs = append(cs,
-			higher(Download, *u.bandwidth, from, downloadGoodput, p.checks[from]),
-			higher(Upload, *u.bandwidth, from, "upload.goodput", p.checks[from]))
+			higher(Download, result.UnitMbps, *u.bandwidth, from, downloadGoodput, p.checks[from]),
+			higher(Upload, result.UnitMbps, *u.bandwidth, from, "upload.goodput", p.checks[from]))
 	}
 	return result.Condition{ID: Idle, Status: settle(cs), Components: cs}
 }
@@ -244,7 +257,7 @@ func (p *path) loaded(u realtime) result.Condition {
 }
 
 func bulk(id string, c *result.Check) result.Condition {
-	down := higher(Download, bulkGoodput, id, downloadGoodput, c)
+	down := higher(Download, result.UnitMbps, bulkGoodput, id, downloadGoodput, c)
 	return result.Condition{ID: Idle, Status: down.Status, Components: []result.Component{down}}
 }
 
@@ -278,10 +291,10 @@ func (p *path) excess(u realtime, check, metric string) result.Component {
 	return c
 }
 
-// higher judges a goodput, where more is better. A lower bound short of the good
-// line tells nothing: the true value may lie above it.
-func higher(id string, l line, checkID, metric string, check *result.Check) result.Component {
-	c := result.Component{ID: id, Unit: result.UnitMbps, Good: l.good, Bad: l.bad, Basis: []result.Ref{{Check: checkID, Metric: metric}}}
+// higher judges a quantity where more is better, a goodput or a count. A lower
+// bound short of the good line tells nothing: the true value may lie above it.
+func higher(id, unit string, l line, checkID, metric string, check *result.Check) result.Component {
+	c := result.Component{ID: id, Unit: unit, Good: l.good, Bad: l.bad, Basis: []result.Ref{{Check: checkID, Metric: metric}}}
 	v, atLeast, st := value(check, metric)
 	if st != "" {
 		c.Status = st
