@@ -131,3 +131,5 @@ func synMSS(c net.Conn) (int, bool) {
 	}
 	return mssOption(buf[:n])
 }
+
+func tooBigVisible(string) bool { return true }

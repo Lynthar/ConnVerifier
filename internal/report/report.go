@@ -464,6 +464,8 @@ func pathText(p result.Path) string {
 func paramText(cat *i18n.Catalog, name string, v any) string {
 	if s, ok := v.(string); ok && strings.HasSuffix(name, "_class") {
 		return cat.Text("class."+s, nil)
+	} else if ok && cat.Has("param."+name+"."+s) {
+		return cat.Text("param."+name+"."+s, nil)
 	}
 	f, ok := number(v)
 	if !ok {
@@ -528,9 +530,10 @@ func formatMs(ms float64) string {
 
 // formatBytes renders a byte count in decimal units (B, kB, MB, GB) with about
 // three significant digits.
+// formatBytes keeps sizes under 10 000 exact: a packet of 1492 bytes is not 1.49 kB.
 func formatBytes(n float64) string {
 	switch {
-	case n < 1e3:
+	case n < 1e4:
 		return strconv.FormatFloat(n, 'f', 0, 64) + " B"
 	case n < 1e6:
 		return sig3(n/1e3) + " kB"

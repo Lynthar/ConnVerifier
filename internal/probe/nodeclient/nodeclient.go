@@ -112,13 +112,15 @@ func refusal(resp *http.Response) *protocol.ErrorResponse {
 	return &e
 }
 
-// Session is a granted session on one node address.
+// Session is a granted session on one node address. Local is this host's end of
+// the connection the session was opened over, zero when it was not a TCP one.
 type Session struct {
 	Addr    string // the invite address that answered
 	Resp    protocol.SessionResponse
 	ID      [16]byte
 	Secret  []byte
 	Created time.Time
+	Local   netip.AddrPort
 	ctl     *controlClient
 }
 
@@ -154,7 +156,17 @@ func Open(ctx context.Context, inv protocol.Invite, dial DialFunc, timeout time.
 	}
 	var last error
 	for _, addr := range inv.Addrs {
-		ctl := newControl(addr, inv, dial, timeout)
+		var local netip.AddrPort
+		ctl := newControl(addr, inv, func(ctx context.Context, network, address string) (net.Conn, error) {
+			c, err := dial(ctx, network, address)
+			if err == nil && !local.IsValid() {
+				if la, ok := c.LocalAddr().(*net.TCPAddr); ok {
+					ap := la.AddrPort()
+					local = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+				}
+			}
+			return c, err
+		}, timeout)
 		created := time.Now()
 		resp, err := ctl.do(ctx, http.MethodPost, protocol.PathSessions, body)
 		if err != nil {
@@ -171,6 +183,7 @@ func Open(ctx context.Context, inv protocol.Invite, dial DialFunc, timeout time.
 			ctl.close()
 			return nil, serr
 		}
+		s.Local = local
 		return s, nil
 	}
 	return nil, &Error{Kind: KindUnreachable, Err: last}
@@ -255,6 +268,23 @@ func (s *Session) Idle(ctx context.Context) (protocol.IdleResponse, error) {
 	}
 	err = protocol.DecodeJSONUpTo(resp.Body, &record, protocol.MaxIdleBody)
 	return record, err
+}
+
+// Callback has the node connect back to this host's address, the one it sees,
+// on port, and send the session's token over TCP and UDP; it answers once it has.
+func (s *Session) Callback(ctx context.Context, port int) (protocol.CallbackResponse, error) {
+	var out protocol.CallbackResponse
+	body, _ := json.Marshal(protocol.CallbackRequest{Port: port})
+	resp, err := s.ctl.do(ctx, http.MethodPost, protocol.PathSessions+"/"+s.Resp.SessionID+protocol.CallbackPath, body)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return out, fmt.Errorf("callback: %s", refusal(resp).Reason)
+	}
+	err = protocol.DecodeJSON(resp.Body, &out)
+	return out, err
 }
 
 // Failed records a check that never got a session: there is no measurement, so

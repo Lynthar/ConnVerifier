@@ -34,3 +34,7 @@ func tooBigs(syscall.Conn) []TooBig { return nil }
 func saveSYN(net.Listener) bool { return false }
 
 func synMSS(net.Conn) (int, bool) { return 0, false }
+
+// tooBigVisible: XNU hands an IPv4 too-big to the connected socket as EMSGSIZE;
+// what IPv6 hands a connected socket is not established.
+func tooBigVisible(family string) bool { return family == "ipv4" }

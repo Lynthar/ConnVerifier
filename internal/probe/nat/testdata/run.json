@@ -1,0 +1,272 @@
+{
+  "schema": "connverifier.result/v0",
+  "tool": {
+    "name": "connverifier",
+    "version": "v0.0.0-test",
+    "go": "go1.x",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "run_id": "TESTRUNID",
+  "started": "2026-01-02T03:04:05Z",
+  "ended": "2026-01-02T03:04:26Z",
+  "elapsed_ms": 21000,
+  "checks": [
+    {
+      "id": "pmtu",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "udp"
+      },
+      "params": {
+        "interface_mtu": 1500
+      },
+      "elapsed_ms": 21000,
+      "metrics": [
+        {
+          "id": "mss.sent",
+          "unit": "B",
+          "value": 1460
+        },
+        {
+          "id": "mss.seen",
+          "unit": "B",
+          "value": 1452
+        },
+        {
+          "id": "pmtu.up",
+          "unit": "B",
+          "value": 1492
+        },
+        {
+          "id": "pmtu.up.too_big",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "pmtu.up.icmp_mtu",
+          "unit": "B",
+          "value": 1492
+        },
+        {
+          "id": "pmtu.down",
+          "unit": "B",
+          "value": 1492
+        },
+        {
+          "id": "pmtu.down.too_big",
+          "unit": "count",
+          "value": 1
+        },
+        {
+          "id": "pmtu.down.icmp_mtu",
+          "unit": "B",
+          "value": 1492
+        }
+      ],
+      "inferences": [
+        {
+          "key": "pmtu.inference.notified",
+          "params": {
+            "direction": "to_node"
+          },
+          "basis": [
+            "pmtu.up",
+            "pmtu.up.too_big"
+          ]
+        },
+        {
+          "key": "pmtu.inference.notified",
+          "params": {
+            "direction": "from_node"
+          },
+          "basis": [
+            "pmtu.down",
+            "pmtu.down.too_big"
+          ]
+        },
+        {
+          "key": "pmtu.inference.mss_clamped",
+          "params": {
+            "seen": 1452,
+            "sent": 1460
+          },
+          "basis": [
+            "mss.sent",
+            "mss.seen"
+          ]
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-test"
+      }
+    },
+    {
+      "id": "nat",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "udp"
+      },
+      "params": {},
+      "elapsed_ms": 21000,
+      "metrics": [
+        {
+          "id": "mapping.sockets",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "mapping.answered",
+          "unit": "count",
+          "value": 2
+        },
+        {
+          "id": "mapping.translated",
+          "unit": "%",
+          "value": 100,
+          "samples": 2
+        },
+        {
+          "id": "mapping.port_preserved",
+          "unit": "%",
+          "value": 100,
+          "samples": 2
+        },
+        {
+          "id": "mapping.varies_by_port",
+          "unit": "%",
+          "value": 0,
+          "samples": 2
+        },
+        {
+          "id": "mapping.varies_by_address",
+          "unit": "%",
+          "value": 0,
+          "samples": 2
+        },
+        {
+          "id": "filter.control",
+          "unit": "count",
+          "value": 3
+        },
+        {
+          "id": "filter.other_port",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "filter.other_address",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "tcp.port_preserved",
+          "unit": "%",
+          "value": 100,
+          "samples": 1
+        }
+      ],
+      "inferences": [
+        {
+          "key": "nat.inference.translated",
+          "basis": [
+            "mapping.translated"
+          ]
+        },
+        {
+          "key": "nat.inference.mapping.independent",
+          "basis": [
+            "mapping.varies_by_port",
+            "mapping.varies_by_address"
+          ]
+        },
+        {
+          "key": "nat.inference.filtering.port",
+          "basis": [
+            "filter.control",
+            "filter.other_port",
+            "filter.other_address"
+          ]
+        },
+        {
+          "key": "nat.inference.p2p.independent_peers",
+          "basis": [
+            "mapping.varies_by_port",
+            "mapping.varies_by_address",
+            "filter.other_port",
+            "filter.other_address"
+          ]
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-test"
+      }
+    },
+    {
+      "id": "inbound",
+      "method_version": 1,
+      "status": "PASS",
+      "path": {
+        "node": "192.0.2.10:7443",
+        "family": "ipv4",
+        "protocol": "tcp+udp"
+      },
+      "params": {
+        "node_tcp": "timeout",
+        "port": 40001
+      },
+      "elapsed_ms": 21000,
+      "metrics": [
+        {
+          "id": "tcp.reached",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "udp.reached",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "udp.sent",
+          "unit": "count",
+          "value": 3
+        }
+      ],
+      "inferences": [
+        {
+          "key": "inbound.inference.blocked_nat",
+          "params": {
+            "port": 40001,
+            "protocol": "TCP"
+          },
+          "basis": [
+            "tcp.reached"
+          ]
+        },
+        {
+          "key": "inbound.inference.blocked_nat",
+          "params": {
+            "port": 40001,
+            "protocol": "UDP"
+          },
+          "basis": [
+            "udp.reached"
+          ]
+        }
+      ],
+      "node": {
+        "label": "tokyo-test",
+        "version": "v0.0.0-test"
+      }
+    }
+  ]
+}

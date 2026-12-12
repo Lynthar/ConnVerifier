@@ -1,0 +1,64 @@
+Largest packet to and from the node: pass (PASS)
+Node: 192.0.2.10:7443 · IPv4 · UDP
+Method version: 1
+Elapsed: 21 s
+Parameters
+  Interface MTU: 1500
+Reported by the node
+  Name: tokyo-test
+  Version: v0.0.0-test
+Observed
+  TCP MSS this host sends: 1460 B
+  TCP MSS as the node received it: 1452 B
+  Largest packet to the node: 1492 B
+  ICMP "too big" seen, to the node: 2
+  MTU named by ICMP, to the node: 1492 B
+  Largest packet from the node: 1492 B
+  ICMP "too big" seen, from the node: 1
+  MTU named by ICMP, from the node: 1492 B
+Inferred
+  - Packets too large for the path draw an ICMP message saying so (to the node): the systems at both ends can learn the right size.
+  - Packets too large for the path draw an ICMP message saying so (from the node): the systems at both ends can learn the right size.
+  - Something on the path lowered the TCP MSS this host sent from 1460 to 1452 bytes, so TCP fits the path even where larger packets would be lost.
+
+NAT behaviour: pass (PASS)
+Node: 192.0.2.10:7443 · IPv4 · UDP
+Method version: 1
+Elapsed: 21 s
+Reported by the node
+  Name: tokyo-test
+  Version: v0.0.0-test
+Observed
+  Ports tested: 2
+  Ports the node answered: 2
+  Ports with their address rewritten: 100% (2 samples)
+  Ports keeping their number outside: 100% (2 samples)
+  Outside port changed for another node port: 0% (2 samples)
+  Outside port changed for another node address: 0% (2 samples)
+  Probes back from the port sent to: 3
+  Probes in from another node port: 0
+  Probes in from another node address: 0
+  TCP keeping its port number outside: 100% (1 samples)
+Inferred
+  - A NAT on the way rewrites this host's address.
+  - Sending from one port to other destinations keeps the same outside port (endpoint-independent mapping).
+  - Packets come in only from the exact address and port a port has sent to (address- and port-dependent filtering).
+  - Direct peer-to-peer connections work when the other side's NAT keeps its outside port too; otherwise they need a relay.
+
+Connections from outside: pass (PASS)
+Node: 192.0.2.10:7443 · IPv4 · TCP+UDP
+Method version: 1
+Elapsed: 21 s
+Parameters
+  The node's TCP connection: no answer
+  Port: 40001
+Reported by the node
+  Name: tokyo-test
+  Version: v0.0.0-test
+Observed
+  TCP connections that arrived: 0
+  UDP datagrams that arrived: 0
+  UDP datagrams the node sent: 3
+Inferred
+  - TCP from outside did not reach port 40001: the router does not forward it to this host, as most home routers do not.
+  - UDP from outside did not reach port 40001: the router does not forward it to this host, as most home routers do not.

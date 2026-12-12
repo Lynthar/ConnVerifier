@@ -21,6 +21,11 @@ type TooBig struct {
 // refused with EMSGSIZE.
 func ProbeMTU(c syscall.Conn) (keepsICMP bool, err error) { return probeMTU(c) }
 
+// TooBigVisible reports whether a socket connected to an address of family
+// ("ipv4" or "ipv6") after ProbeMTU learns of an ICMP too-big it drew: a read or
+// write fails with EMSGSIZE once. Where it does not, no ICMP is no evidence.
+func TooBigVisible(family string) bool { return tooBigVisible(family) }
+
 // TooBigs returns the ICMP too-big messages queued on c since the last call, after
 // ProbeMTU said it keeps them. On Linux an unread one also fails c's next read
 // with EMSGSIZE once; call TooBigs then and read again.
