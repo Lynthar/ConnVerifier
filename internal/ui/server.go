@@ -278,6 +278,8 @@ func (s *server) api(q request) {
 		handle = s.events
 	case "/api/runs":
 		handle = s.list
+	case "/api/compare":
+		handle = s.comparison
 	default:
 		if strings.HasPrefix(q.URL.Path, "/api/runs/") {
 			s.result(q)

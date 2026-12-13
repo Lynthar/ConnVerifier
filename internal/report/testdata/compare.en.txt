@@ -1,0 +1,26 @@
+ConnVerifier · compare by time of day · peak hours: Monday to Friday, 19:00–23:00 local time
+
+Node example, IPv4, Wired · 2026-12-14 to 2026-12-23
+  Runs: 7 at peak hours, 6 at other times
+  Line idle
+    Loss of round trips: 0.2% (n = 7) at peak hours, 0.2% (n = 6) at other times. No difference shown.
+    Round trip p95: 89.8 ms (88–91.5 ms, n = 7) at peak hours, 53 ms (52–54.1 ms, n = 6) at other times. Worse at peak hours, 36.7 ms higher: more than the usual spread.
+      Video call, on this alone: works at other times, marginal at peak hours (good line 70 ms, bad line 200 ms)
+      Online game, on this alone: works at other times, marginal at peak hours (good line 55 ms, bad line 140 ms)
+    Delay above the minimum p95: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown.
+    Delay above the minimum p99: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown.
+    Download bandwidth (QUIC load): 316 Mbit/s (310–322 Mbit/s, n = 6) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: more than the usual spread.
+    Download bandwidth (TCP load): 316 Mbit/s (310–322 Mbit/s, n = 6) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: more than the usual spread.
+    Upload bandwidth (QUIC load): 316 Mbit/s (90–322 Mbit/s, n = 7) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: more than the usual spread.
+  Line loaded (the worst load phase of each run)
+    Loss of round trips: 0.2% (n = 7) at peak hours, 0.2% (n = 6) at other times. No difference shown.
+    Round trip p95: 89.8 ms (88–91.5 ms, n = 7) at peak hours, 53 ms (52–54.1 ms, n = 6) at other times. Worse at peak hours, 36.7 ms higher: more than the usual spread.
+      Video call, on this alone: works at other times, marginal at peak hours (good line 70 ms, bad line 200 ms)
+      Online game, on this alone: works at other times, marginal at peak hours (good line 55 ms, bad line 140 ms)
+    Delay above the minimum p95: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown.
+    Delay above the minimum p99: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown.
+  Left out — lower bounds: 2
+
+To keep in mind
+  - Each path to a node is compared on its own. A difference may arise at home, at the provider or at the node's end; run the same schedule against a second node: when both paths are worse at peak hours, the part they share, this network's access, is the likely cause.
+  - A difference counts when a rank-sum test finds it at 5% with every quantity of the path taken together (Holm). Each group needs at least 5 runs, spread at random times within each period.

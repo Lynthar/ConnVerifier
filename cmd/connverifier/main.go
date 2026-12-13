@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/compare"
 	"github.com/Lynthar/ConnVerifier/internal/i18n"
 	"github.com/Lynthar/ConnVerifier/internal/node"
 	"github.com/Lynthar/ConnVerifier/internal/probe/load"
@@ -243,6 +244,29 @@ func main() {
 		if err := w.Close(); err != nil {
 			log.Fatal(err)
 		}
+	case "compare":
+		var out output
+		var cfg compare.Config
+		parse(cmd, args, func(fs *flag.FlagSet) {
+			cfg.RegisterFlags(fs)
+			fs.StringVar(&out.format, "format", "text", "")
+			fs.StringVar(&out.lang, "lang", "", "")
+		})
+		invalidIf(nil, cfg.Validate())
+		invalidIf(nil, out.resolve())
+		dir, err := store.Dir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		v := compare.Build(loadAll(out.cat, dir), cfg.Options(time.Now()))
+		if out.format == "json" {
+			err = report.CompareJSON(os.Stdout, v)
+		} else {
+			err = report.Compare(os.Stdout, v, out.cat)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
 	case "forget":
 		var out output
 		parse(cmd, args, func(fs *flag.FlagSet) {
@@ -350,6 +374,25 @@ func loadSaved(cat *i18n.Catalog, dir string, files []string) result.Run {
 		log.Fatalf("%s: %v", file, err)
 	}
 	return run
+}
+
+// loadAll reads every result saved in dir. One that cannot be read is said on
+// stderr and left out: it must not keep the others from being compared.
+func loadAll(cat *i18n.Catalog, dir string) []result.Run {
+	saved, err := store.List(dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	var runs []result.Run
+	for _, path := range saved {
+		run, err := store.Load(path)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, cat.Text("compare.unreadable", map[string]any{"file": path, "error": err.Error()}))
+			continue
+		}
+		runs = append(runs, run)
+	}
+	return runs
 }
 
 // listSaved prints the saved results in dir, newest first: file, when the run

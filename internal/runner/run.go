@@ -28,6 +28,7 @@ func NewRunWithID(id string, started, ended time.Time, families []string, versio
 		id = NewRunID()
 	}
 	uses := verdict.Uses(checks)
+	_, offset := started.Zone()
 	return result.Run{
 		Schema: result.Schema,
 		Tool: result.Tool{
@@ -37,14 +38,15 @@ func NewRunWithID(id string, started, ended time.Time, families []string, versio
 			OS:      runtime.GOOS,
 			Arch:    runtime.GOARCH,
 		},
-		RunID:     id,
-		Started:   started.UTC(),
-		Ended:     ended.UTC(),
-		ElapsedMs: ended.Sub(started).Milliseconds(),
-		Host:      netenv.Host(checks, families),
-		Checks:    checks,
-		Uses:      uses,
-		Notes:     verdict.Notes(checks, uses),
+		RunID:      id,
+		Started:    started.UTC(),
+		Ended:      ended.UTC(),
+		UTCOffsetS: &offset,
+		ElapsedMs:  ended.Sub(started).Milliseconds(),
+		Host:       netenv.Host(checks, families),
+		Checks:     checks,
+		Uses:       uses,
+		Notes:      verdict.Notes(checks, uses),
 	}
 }
 

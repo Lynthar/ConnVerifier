@@ -52,15 +52,18 @@ const (
 )
 
 type Run struct {
-	Schema    string    `json:"schema" share:"keep"`
-	Tool      Tool      `json:"tool"`
-	RunID     string    `json:"run_id" share:"keep"`
-	Started   time.Time `json:"started" share:"keep"`
-	Ended     time.Time `json:"ended" share:"keep"`
-	ElapsedMs int64     `json:"elapsed_ms" share:"keep"`
-	Host      *Host     `json:"host,omitempty"`
-	Checks    []Check   `json:"checks"`
-	Uses      []Use     `json:"uses,omitempty"`
+	Schema  string    `json:"schema" share:"keep"`
+	Tool    Tool      `json:"tool"`
+	RunID   string    `json:"run_id" share:"keep"`
+	Started time.Time `json:"started" share:"keep"`
+	Ended   time.Time `json:"ended" share:"keep"`
+	// UTCOffsetS is this host's offset from UTC, in seconds, when the run started:
+	// the local time of day of a run, which a shared copy does not reveal.
+	UTCOffsetS *int    `json:"utc_offset_s,omitempty" share:"drop"`
+	ElapsedMs  int64   `json:"elapsed_ms" share:"keep"`
+	Host       *Host   `json:"host,omitempty"`
+	Checks     []Check `json:"checks"`
+	Uses       []Use   `json:"uses,omitempty"`
 	// Notes are statements about the run as a whole, drawn from its checks and uses.
 	Notes []Message `json:"notes,omitempty"`
 	// Interrupted marks a run a signal ended: its checks hold what was measured

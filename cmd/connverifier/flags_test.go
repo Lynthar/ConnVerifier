@@ -44,7 +44,7 @@ func TestFlagHelp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"check", "capacity", "ports", "stability", "report", "share", "forget", "serve", "invite create", "invite list", "invite revoke", "version"} {
+		for _, name := range []string{"check", "capacity", "ports", "stability", "report", "share", "compare", "forget", "serve", "invite create", "invite list", "invite revoke", "version"} {
 			t.Run(lang+"/"+name, func(t *testing.T) {
 				args := strings.Fields(name)
 				if name == "check" {

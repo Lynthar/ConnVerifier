@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -19,6 +21,10 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
+	"github.com/Lynthar/ConnVerifier/internal/report"
+	"github.com/Lynthar/ConnVerifier/internal/result"
+	"github.com/Lynthar/ConnVerifier/internal/store"
+	"github.com/Lynthar/ConnVerifier/internal/verdict"
 )
 
 type testAPI struct {
@@ -275,4 +281,37 @@ func TestServeLoopbackAndShutdown(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+func TestComparison(t *testing.T) {
+	a := newAPI(t)
+	if v := decoded[report.CompareView](t, a.call("GET", "/api/compare", "", 200)); v.Empty == "" || len(v.Paths) != 0 || v.Header == "" {
+		t.Fatalf("no results: %+v", v)
+	}
+	var checks []result.Check
+	for _, pkg := range []string{"baseline", "load"} {
+		data, err := os.ReadFile(filepath.Join("..", "probe", pkg, "testdata", "run.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r result.Run
+		if err := json.Unmarshal(data, &r); err != nil {
+			t.Fatal(err)
+		}
+		checks = append(checks, r.Checks...)
+	}
+	evening := time.Date(2026, 12, 14, 20, 0, 0, 0, time.FixedZone("UTC+8", 8*3600))
+	for i, started := range []time.Time{evening, evening.Add(-6 * time.Hour)} {
+		_, offset := started.Zone()
+		run := result.Run{Schema: result.Schema, RunID: fmt.Sprintf("cmp%d", i), Started: started.UTC(), UTCOffsetS: &offset,
+			Checks: checks, Uses: verdict.Uses(checks)}
+		if _, err := store.Save(a.resultDir, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v := decoded[report.CompareView](t, a.call("GET", "/api/compare", "", 200))
+	if v.Empty != "" || len(v.Paths) != 1 || !strings.Contains(v.Paths[0].Runs, "1 at peak hours, 1 at other times") || len(v.Paths[0].Sections) == 0 {
+		t.Fatalf("two runs: %+v", v)
+	}
+	a.call("POST", "/api/compare", "", 405)
 }

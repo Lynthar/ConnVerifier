@@ -128,7 +128,7 @@ func TestSummaryGolden(t *testing.T) {
 			if err := Summary(&got, run, cat); err != nil {
 				t.Fatal(err)
 			}
-			compare(t, "summary-"+name+"."+lang+".txt", got.Bytes())
+			golden(t, "summary-"+name+"."+lang+".txt", got.Bytes())
 			noRawText(t, name+" "+lang, got.String())
 		}
 	}
@@ -296,7 +296,7 @@ func TestUsesGolden(t *testing.T) {
 		for name, run := range runs {
 			var b strings.Builder
 			NewDetailView(run, cat).Uses.writeText(&b)
-			compare(t, name+"."+lang+".txt", []byte(b.String()))
+			golden(t, name+"."+lang+".txt", []byte(b.String()))
 			noRawText(t, name+" "+lang, b.String())
 			var full bytes.Buffer
 			if err := Text(&full, run, cat); err != nil {
@@ -325,7 +325,7 @@ func TestHeadlinesNameRealMetrics(t *testing.T) {
 	}
 }
 
-func compare(t *testing.T, name string, got []byte) {
+func golden(t *testing.T, name string, got []byte) {
 	t.Helper()
 	path := filepath.Join("testdata", name)
 	if *update {

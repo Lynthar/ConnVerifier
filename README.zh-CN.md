@@ -313,7 +313,7 @@ TCP 连接上限：通过（PASS）
 `connverifier share` 把一份存下的结果（最近一份，或指定的文件）打印成可以交给别人的样子：节点的地址和名字换成
 `node-1`，节点看到的本机地址去掉，报错文字里的地址、网卡硬件地址和主目录路径里的用户名都拿掉。
 测速服务器的地点、ndt7 的测试 UUID、LibreSpeed 的服务器名和赞助方、Ookla 的结果链接也会去掉。默认打印摘要，
-`-format json` 与 `-o 文件` 得到一份文件。时间和各项测得的值都保留。
+`-format json` 与 `-o 文件` 得到一份文件。时间和各项测得的值都保留；每次开始时相对 UTC 的偏移不保留，时区能缩小本机所在的范围。
 
 全部走旗标。`check`：`-node`、`-only`、`-family`（两族）、`-rate`（50）、`-duration`（20s）、`-dial-timeout`（5s）、
 `-load-interval`（1s）、`-load-time`（20s）、`-load-mb`（25000）、`-mlab`、`-ndt7-server`、`-cloudflare`、`-librespeed`、`-librespeed-server`、
@@ -321,7 +321,7 @@ TCP 连接上限：通过（PASS）
 `-hold`（0＝找上限），以及只配 `-hold` 用的 `-heartbeat`（30s）、`-io-timeout`（5s）、`-min-backoff`（500ms）、`-max-backoff`（1m）、
 `-duration`（0＝直到中断）、`-log-drops`；`-format`（text）、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`ports`：`-node`、`-only`（两项）、
 `-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`stability`：`-node`、`-only`（三项）、
-`-family`（两族）、`-duration`（32m）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`serve`：
+`-family`（两族）、`-duration`（32m）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`compare`：`-node`、`-family`（两族）、`-days`（0＝全部已存结果）、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
 `-quic-port`（经端口映射时）、`-listen-udpstp`（`-listen` 的端口 + 2；`off` 关闭）、`-udpstp-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
@@ -331,6 +331,36 @@ TCP 连接上限：通过（PASS）
 `-max-load-mb`（10000）、`-max-load-mb-per-day`（100000）、`-max-load-connections`（48）、`-max-port-rate`（500）。
 
 两端都不开 TCP keepalive：keepalive 会不断刷新 NAT 映射，那样测出来的结果永远是「NAT 很稳」。
+
+### 高峰对比其他时段
+
+`connverifier compare` 把本机存下的结果并排起来：每条到节点的路径，周一至周五当地时间 19:00–23:00
+开始的那些次（美国、澳大利亚和中国的宽带测量项目都以此为高峰），对比其余所有时段。用途读的每个量
+（丢包、往返时延、高出最小值的时延、上下行带宽，空闲与占满时各一份）都给出两组的中位数和范围、相差多少、
+这个差是否超出每次测量本来就有的起伏，以及差别跨过了哪些用途的好坏线。每组至少要 5 次，十来个量一起比时
+大约要 6 次。经 Wi-Fi 和经网线的分开比，只知道下界的带宽不算。它不发任何流量；方法见
+[docs/methods/compare.md](docs/methods/compare.md)（英文）。
+
+它不替你安排时间。请在每个时段里随机取一个时刻重跑检查，这样一次结果代表的是整个时段，而不是那一分钟。
+只跑基线（`-only udp-baseline`）只有几百 KB；完整的 `check` 要几 GB，还算进邀请串的每日负载额度，一周跑几次即可。
+不在终端里跑时，用 `-yes` 确认负载。下面这个脚本（这里存为 `~/bin/recheck`）先等一段不超过给定秒数的随机时间，再跑检查：
+
+```sh
+#!/bin/sh
+sleep $(( $(od -An -N2 -tu2 /dev/urandom) % ${1:-3300} ))
+exec connverifier check -node @"$HOME/alice.invite" -only udp-baseline -yes >/dev/null
+```
+
+用 cron 的话，工作日晚上两次、白天两次，每次都落在所写时刻之后的一小时里：
+
+```cron
+0 19,21 * * 1-5  $HOME/bin/recheck 3300
+0 10,15 * * *    $HOME/bin/recheck 3300
+```
+
+launchd 用 `StartCalendarInterval` 跑同一个脚本。systemd 的用户定时器不用脚本：`OnCalendar=Mon..Fri 19:00`
+加 `RandomizedDelaySec=3h50m`，检查会在 19:00 到 22:50 之间的任意时刻开始。Windows 任务计划程序里，给触发器设
+「随机延迟任务时间」，运行 `connverifier.exe check -node @%USERPROFILE%\alice.invite -only udp-baseline -yes`。
 
 ### 在浏览器里用
 

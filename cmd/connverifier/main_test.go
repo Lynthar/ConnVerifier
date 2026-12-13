@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/compare"
 	"github.com/Lynthar/ConnVerifier/internal/probe/baseline"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/dns"
@@ -193,6 +194,7 @@ func TestMethodDocumentsNameTheVersions(t *testing.T) {
 		{nat.InboundID + ".md", nat.MethodVersion},
 		{portmap.ID + ".md", portmap.MethodVersion},
 		{"uses.md", verdict.MethodVersion},
+		{"compare.md", compare.MethodVersion},
 	} {
 		doc, err := os.ReadFile("../../docs/methods/" + m.file)
 		if err != nil {
@@ -204,5 +206,61 @@ func TestMethodDocumentsNameTheVersions(t *testing.T) {
 		if want := fmt.Sprintf("| %d | [%s](%s) |", m.version, m.file, m.file); !strings.Contains(string(index), want) {
 			t.Errorf("the index has no row %q", want)
 		}
+	}
+}
+
+func TestCompareCommand(t *testing.T) {
+	root := t.TempDir()
+	for _, key := range []string{"HOME", "XDG_STATE_HOME", "LocalAppData"} {
+		t.Setenv(key, root)
+	}
+	dir, err := store.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checks []result.Check
+	for _, pkg := range []string{"baseline", "load"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "internal", "probe", pkg, "testdata", "run.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r result.Run
+		if err := json.Unmarshal(data, &r); err != nil {
+			t.Fatal(err)
+		}
+		checks = append(checks, r.Checks...)
+	}
+	evening := time.Date(2026, 12, 14, 20, 0, 0, 0, time.FixedZone("UTC+8", 8*3600))
+	for i, started := range []time.Time{evening, evening.Add(-6 * time.Hour)} {
+		_, offset := started.Zone()
+		run := result.Run{Schema: result.Schema, RunID: fmt.Sprintf("cmp%d", i), Started: started.UTC(), UTCOffsetS: &offset,
+			Checks: checks, Uses: verdict.Uses(checks)}
+		if _, err := store.Save(dir, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := filepath.Join(dir, "20260101T000000Z-bad0.json")
+	if err := os.WriteFile(bad, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := runCLI(t, "en", 0, "compare")
+	for _, want := range []string{"compare by time of day", "Node example, IPv4", "Runs: 1 at peak hours, 1 at other times", "Too few runs to tell", "cannot be read, left out"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("compare missing %q:\n%s", want, out)
+		}
+	}
+	if out := runCLI(t, "en", 2, "compare", "-family", "5"); !strings.Contains(out, "-family must be 4 or 6") {
+		t.Errorf("compare -family 5: %s", out)
+	}
+	if out := runCLI(t, "zh-CN", 0, "compare", "-node", "elsewhere"); !strings.Contains(out, "还没有可以比较") {
+		t.Errorf("compare -node elsewhere: %s", out)
+	}
+	if err := os.Remove(bad); err != nil {
+		t.Fatal(err)
+	}
+	var v compare.View
+	if out := runCLI(t, "en", 0, "compare", "-format", "json", "-family", "4", "-days", "0"); json.Unmarshal([]byte(out), &v) != nil ||
+		len(v.Paths) != 1 || v.Paths[0].PeakRuns != 1 || v.Paths[0].OtherRuns != 1 {
+		t.Errorf("compare -format json: %s", out)
 	}
 }

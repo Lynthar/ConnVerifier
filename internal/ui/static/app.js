@@ -142,7 +142,7 @@ function route() {
   return { name: name || 'check', arg: rest.join('/') };
 }
 
-const views = { check: viewCheck, more: viewMore, stability: viewStability, run: viewRun, result: viewResult, history: viewHistory };
+const views = { check: viewCheck, more: viewMore, stability: viewStability, run: viewRun, result: viewResult, history: viewHistory, compare: viewCompare };
 
 let renderSeq = 0;
 
@@ -151,7 +151,7 @@ async function render() {
   const r = route();
   const view = views[r.name] || viewCheck;
   for (const a of document.querySelectorAll('.tabs a')) {
-    a.classList.toggle('on', a.dataset.route === r.name || (r.name === 'result' && a.dataset.route === 'history'));
+    a.classList.toggle('on', a.dataset.route === r.name || ((r.name === 'result' || r.name === 'compare') && a.dataset.route === 'history'));
   }
   if (r.name !== 'run') stopTicker();
   let node;
@@ -1183,7 +1183,9 @@ async function viewHistory() {
   const runs = await api('/api/runs');
   const head = hero(t('ui.history.kicker'), t('ui.history.title'), t('ui.history.lede'));
   if (!runs.length) return page('history', head, h('section', { class: 'panel' }, h('p', { class: 'hint' }, t('ui.history.none'))));
-  return page('history', head, h('ol', { class: 'ledger' }, runs.map((r) =>
+  return page('history', head,
+    h('section', { class: 'actions' }, h('a', { class: 'btn ghost', href: '#/compare' }, t('ui.history.compare'))),
+    h('ol', { class: 'ledger' }, runs.map((r) =>
     h('li', {},
       h('a', { href: '#/result/' + encodeURIComponent(r.id) },
         h('span', { class: 'when' }, r.time),
@@ -1191,6 +1193,36 @@ async function viewHistory() {
         h('span', { class: 'who' }, r.node || t('ui.history.no_node')),
         h('span', { class: 'tally' }, r.counts.map((c) => statusChip(c.status, c.text))),
         r.interrupted ? h('span', { class: 'tag' }, t('ui.history.interrupted')) : null)))));
+}
+
+// ---- compare --------------------------------------------------------------
+
+// viewCompare shows the server's comparison of the saved results; every text in it
+// comes from the server, as the terminal prints it.
+async function viewCompare() {
+  await refreshState();
+  document.title = t('ui.compare.title') + ' · ConnVerifier';
+  const v = await api('/api/compare');
+  const el = page('compare', hero(t('ui.compare.kicker'), t('ui.compare.title'), t('ui.compare.lede')));
+  if (v.empty) add(el, h('section', { class: 'panel' }, h('p', { class: 'hint' }, v.empty)));
+  for (const p of v.paths) {
+    add(el, h('section', { class: 'panel cmp' },
+      h('h2', { class: 'path' }, p.heading),
+      h('p', { class: 'hint' }, p.runs),
+      p.sections.flatMap((s) => [
+        h('div', { class: 'label' }, s.title),
+        h('ul', { class: 'cmp-rows' }, s.rows.map((r) =>
+          h('li', { class: 'v-' + r.verdict },
+            h('i', { 'aria-hidden': 'true' }),
+            h('div', {}, r.text,
+              r.lines ? h('ul', { class: 'cmp-lines' }, r.lines.map((l) => h('li', {}, l))) : null))))]),
+      p.left ? h('p', { class: 'hint' }, p.left) : null));
+  }
+  add(el, h('section', { class: 'panel notes' },
+    h('div', { class: 'label' }, v.notes_title),
+    h('ul', {}, v.notes.map((n) => h('li', {}, n)))));
+  add(el, h('section', { class: 'actions' }, h('a', { class: 'btn ghost', href: '#/history' }, t('ui.compare.back'))));
+  return el;
 }
 
 // ---- start ----------------------------------------------------------------

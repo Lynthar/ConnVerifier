@@ -22,6 +22,9 @@ func TestNewRun(t *testing.T) {
 	if run.Started != started.UTC() || run.Ended != ended.UTC() || run.ElapsedMs != 1500 {
 		t.Errorf("run spans %v to %v, elapsed %d ms", run.Started, run.Ended, run.ElapsedMs)
 	}
+	if run.UTCOffsetS == nil || *run.UTCOffsetS != 8*3600 {
+		t.Errorf("UTC offset %v, want 28800", run.UTCOffsetS)
+	}
 	if run.RunID == "" || run.RunID == NewRun(started, ended, nil, "test").RunID {
 		t.Errorf("expected a distinct ID for each run, got %q", run.RunID)
 	}

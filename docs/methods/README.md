@@ -31,6 +31,7 @@ document below with that id is the one that version follows.
 | `inbound` | 1 | [inbound.md](inbound.md) |
 | `portmap` | 1 | [portmap.md](portmap.md) |
 | the `uses` of a run | 5 | [uses.md](uses.md) |
+| `compare`, saved runs at peak hours and at other times | 1 | [compare.md](compare.md) |
 
 ## What each method document answers
 

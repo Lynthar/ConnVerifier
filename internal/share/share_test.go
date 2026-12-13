@@ -94,8 +94,11 @@ func fill(v reflect.Value) {
 			case "label":
 				f.SetString("alice's node")
 			case "drop":
-				if f.Kind() == reflect.String {
+				switch f.Kind() {
+				case reflect.String:
 					f.SetString("198.51.100.77:51234")
+				case reflect.Pointer:
+					f.Set(reflect.New(f.Type().Elem()))
 				}
 			case "params":
 				f.Set(reflect.ValueOf(map[string]any{
@@ -129,6 +132,9 @@ func TestNoCanarySurvives(t *testing.T) {
 	}
 	if again, _ := json.Marshal(run); !bytes.Equal(again, before) {
 		t.Error("Redact changed the result it was given")
+	}
+	if run.UTCOffsetS == nil || shared.UTCOffsetS != nil {
+		t.Errorf("UTC offset %v, shared %v: the shared copy must not tell the time zone", run.UTCOffsetS, shared.UTCOffsetS)
 	}
 	p := shared.Checks[0].Warnings[0].Params
 	if !shared.Shared || p["count"] != 3.0 || p["phase"] != "download" || p["gateway_class"] != "private" || p["something_new"] != Removed {

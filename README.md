@@ -406,7 +406,8 @@ address the node saw this host at is gone, and addresses, hardware addresses and
 user name in a home path are taken out of error texts, as are speed-test server
 names and places, ndt7 test IDs, LibreSpeed sponsors and Ookla result links. It
 prints the summary by default; `-format json` and `-o FILE` give the copy as a
-file. Times and every measured value stay.
+file. Times and every measured value stay; the offset from UTC each run started at
+does not, since a time zone narrows down where this host is.
 
 Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50), `-duration` (20s),
 `-dial-timeout` (5s), `-load-interval` (1s), `-load-time` (20s), `-load-mb` (25000),
@@ -419,7 +420,7 @@ Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50),
 `-format` (text), `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `ports`: `-node`, `-only` (both), `-family` (both),
 `-ports` (all), `-rate` (400), `-states` (4000), `-dial-timeout` (5s), `-format`,
 `-detail`, `-no-save`, `-fail-on`, `-lang`, `-yes`. `stability`: `-node`, `-only` (all three), `-family` (both),
-`-duration` (32m), `-dial-timeout` (5s), `-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`.
+`-duration` (32m), `-dial-timeout` (5s), `-format`, `-detail`, `-no-save`, `-fail-on`, `-lang`. `report`: `-list`, `-detail`, `-format`, `-lang`. `share`: `-o`, `-detail`, `-format`, `-lang`. `compare`: `-node`, `-family` (both), `-days` (0 = every saved result), `-format`, `-lang`.
 `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-listen-udpstp` (the `-listen` port + 2; `off`),
@@ -435,6 +436,47 @@ with `preferred_lft 0`, so the host keeps sending from its main address). `invit
 
 Neither side enables TCP keepalive: keepalive probes would refresh the NAT
 mapping and quietly turn every result into "the NAT is fine".
+
+### Peak hours against other times
+
+`connverifier compare` sets the results kept on this host side by side: for each
+path to a node, the runs that started between 19:00 and 23:00 local time, Monday
+to Friday (the peak hours of the US, Australian and Chinese broadband measurement
+programmes), against all the others. For each quantity the uses read (loss,
+round trip, delay above the minimum and bandwidth each way, idle and loaded) it
+gives both medians and their range, how far apart they are, whether that is more
+than the spread every measurement has, and the uses whose lines the difference
+crosses. Each group needs at least five runs, about six once a dozen quantities are
+compared together. Runs over Wi-Fi and over a cable are compared apart, and a
+bandwidth known only as a lower bound is left out. It sends nothing; the method is in
+[docs/methods/compare.md](docs/methods/compare.md).
+
+Nothing is scheduled for you. Rerun the check at a random time within each period,
+so that a run stands for the period and not for one minute of it. The baselines
+alone (`-only udp-baseline`) move a few hundred kilobytes; a full check moves
+gigabytes and counts against the invite's daily load allowance, so run that a few
+times a week. Without a terminal, `-yes` confirms the loads. A script, `~/bin/recheck`
+here, that waits up to the number of seconds it is given, then checks:
+
+```sh
+#!/bin/sh
+sleep $(( $(od -An -N2 -tu2 /dev/urandom) % ${1:-3300} ))
+exec connverifier check -node @"$HOME/alice.invite" -only udp-baseline -yes >/dev/null
+```
+
+From cron, twice each weekday evening and twice in the day, each start somewhere in
+the hour after the time given:
+
+```cron
+0 19,21 * * 1-5  $HOME/bin/recheck 3300
+0 10,15 * * *    $HOME/bin/recheck 3300
+```
+
+launchd runs the same script from `StartCalendarInterval` entries. A systemd user
+timer needs no script: `OnCalendar=Mon..Fri 19:00` with `RandomizedDelaySec=3h50m`
+starts the check anywhere from 19:00 to 22:50. In Windows Task Scheduler, give the
+trigger a random delay ("Delay task for up to") and run
+`connverifier.exe check -node @%USERPROFILE%\alice.invite -only udp-baseline -yes`.
 
 ### In a browser
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Lynthar/ConnVerifier/internal/compare"
 	"github.com/Lynthar/ConnVerifier/internal/probe/capacity"
 	"github.com/Lynthar/ConnVerifier/internal/probe/idle"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ports"
@@ -74,6 +75,26 @@ func (s *server) list(q request) {
 			Interrupted: record.Interrupted, Command: command})
 	}
 	q.json(http.StatusOK, items)
+}
+
+// comparison sets the saved results side by side by time of day, as the compare
+// command does with no flags; an interrupted recording is not compared.
+func (s *server) comparison(q request) {
+	runs, err := s.savedRuns()
+	if err != nil {
+		q.fail(http.StatusInternalServerError, "ui.error.read_result")
+		return
+	}
+	var records []result.Run
+	for _, files := range runs {
+		if files.Result == "" {
+			continue
+		}
+		if record, err := store.Load(files.Result); err == nil { // one unreadable file does not hide the others
+			records = append(records, record)
+		}
+	}
+	q.json(http.StatusOK, report.NewCompareView(compare.Build(records, compare.Options{}), q.cat))
 }
 
 func findRun(runs []store.RunFiles, id string) store.RunFiles {

@@ -17,7 +17,7 @@ func TestViewGolden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		compare(t, name, append(data, '\n'))
+		golden(t, name, append(data, '\n'))
 	}
 	for _, lang := range i18n.Supported {
 		cat, err := i18n.Load(lang)

@@ -880,6 +880,43 @@ ol.ledger .cmd { color: var(--ink-3); font-size: 13px; }
 ol.ledger .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ol.ledger .tally { display: flex; flex-wrap: wrap; gap: 12px; }
 
+.history > .actions { margin: 0 0 18px; }
+
+/* ---- compare ---- */
+
+.cmp .label { margin-top: 18px; }
+
+ul.cmp-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+
+ul.cmp-rows > li {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr);
+  gap: 14px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+ul.cmp-rows > li > i { background: var(--s); border-radius: 2px; }
+
+ul.cmp-lines {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+.v-worse { --s: var(--warn); }
+.v-better { --s: var(--pass); }
+.v-same { --s: var(--skip); }
+.v-too_few { --s: var(--invalid); }
+
 /* ---- token ---- */
 
 .hero .meta {
