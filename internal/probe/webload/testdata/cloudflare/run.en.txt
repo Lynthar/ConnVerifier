@@ -1,6 +1,6 @@
 Cloudflare TCP goodput: pass (PASS)
 Node: node.example · IPv4 · TCP
-Method version: 1
+Method version: 2
 Elapsed: 20.2 s
 Parameters
   Server city: Example City

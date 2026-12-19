@@ -128,8 +128,8 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		if sess.speed != nil {
 			g.UDP = &protocol.UDPGrant{Port: s.speedPort, KeyID: int(sess.speed.keyID), Time: now.Unix()}
 		}
-		if len(s.tcpCC) <= 64 {
-			g.TCPCongestion = s.tcpCC
+		if cc := netenv.TCPCongestion(); len(cc) <= 64 { // read now: a connection gets the default at its start
+			g.TCPCongestion = cc
 		}
 		resp.Load = &g
 	}

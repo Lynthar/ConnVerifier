@@ -127,7 +127,7 @@ func runFake(ctx context.Context, p *fakePath, ceiling, rate int) rampSnapshot {
 }
 
 func runFakeOn(ctx context.Context, p *fakePath, ports *portPool, ceiling, rate int, fdLimit uint64, session time.Duration) rampSnapshot {
-	return newRamp(p, ports, ceiling, rate, fdLimit, time.Now().Add(session), "ipv4").run(ctx)
+	return newRamp(p, ports, ceiling, rate, hostLimits{fdLimit: fdLimit}, time.Now().Add(session), "ipv4").run(ctx)
 }
 
 func TestRampStops(t *testing.T) {
@@ -201,6 +201,10 @@ func TestRampHostLimits(t *testing.T) {
 	s = runFakeOn(t.Context(), &fakePath{}, testPool(60000), 1000, 2000, fdReserve+40, time.Minute)
 	if s.stop != limitHostFD || s.active > 40 {
 		t.Fatalf("descriptors: %+v", s)
+	}
+	s = newRamp(&fakePath{}, testPool(60000), 1000, 2000, hostLimits{flowLimit: flowReserve + 40}, time.Now().Add(time.Minute), "ipv4").run(t.Context())
+	if s.stop != limitHostFlows || s.active > 40 {
+		t.Fatalf("flows: %+v", s)
 	}
 }
 

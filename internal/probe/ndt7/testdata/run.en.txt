@@ -1,6 +1,6 @@
 ndt7 single-connection TCP goodput: attention (WARN)
 Node: node.example · IPv4 · TCP
-Method version: 1
+Method version: 2
 Elapsed: 20.3 s
 Parameters
   Server city: Example City

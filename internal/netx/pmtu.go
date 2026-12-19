@@ -15,7 +15,8 @@ type TooBig struct {
 
 // ProbeMTU makes every datagram c sends leave with DF at its full size, whatever
 // path MTU the system has learned, so a probe larger than the path is lost or
-// answered with ICMP rather than split or refused here. Where the system can say
+// answered with ICMP rather than split or refused here — except IPv4 on macOS,
+// which leaves without DF, so a smaller hop may split it. Where the system can say
 // (Linux), it also keeps the ICMP too-big messages c draws for TooBigs; ok
 // reports whether it does. A datagram larger than the interface MTU is still
 // refused with EMSGSIZE.
@@ -30,6 +31,23 @@ func TooBigVisible(family string) bool { return tooBigVisible(family) }
 // ProbeMTU said it keeps them. On Linux an unread one also fails c's next read
 // with EMSGSIZE once; call TooBigs then and read again.
 func TooBigs(c syscall.Conn) []TooBig { return tooBigs(c) }
+
+// SendsDF reports whether a UDP socket of family ("ipv4" or "ipv6") after ProbeMTU
+// sends with DF. IPv4 on macOS does not, so a hop with a smaller MTU splits its
+// datagrams and only the receiver can tell (KeepFragSizes).
+func SendsDF(family string) bool { return sendsDF(family) }
+
+// KeepFragSizes has the system report, for each datagram ReadFrag reads from c that
+// arrived in fragments, the size of its largest fragment. It reports whether it
+// will (Linux 4.10 and later).
+func KeepFragSizes(c syscall.Conn) bool { return keepFragSizes(c) }
+
+// ReadFrag reads one datagram from pc as ReadFrom does. frag is the size of its
+// largest fragment, with IP header, when it arrived in pieces, 0 when it arrived
+// whole, and -1 when pc cannot tell; it is only meaningful after KeepFragSizes.
+func ReadFrag(pc net.PacketConn, b []byte) (n int, from net.Addr, frag int, err error) {
+	return readFrag(pc, b)
+}
 
 // SaveSYN has the kernel keep the SYN of each connection l accepts, for SYNMSS.
 // It reports whether it can (Linux 4.3 and later). Each kept SYN holds about a

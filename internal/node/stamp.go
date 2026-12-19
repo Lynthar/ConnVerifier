@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Lynthar/ConnVerifier/internal/netx"
 	"github.com/Lynthar/ConnVerifier/internal/protocol"
 )
 
@@ -62,7 +63,7 @@ func (s *store) stampSession(ssid uint16, now time.Time) *session {
 func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
 	buf := make([]byte, protocol.NATMaxSize+1) // one spare byte exposes oversized packets
 	for {
-		n, from, err := pc.ReadFrom(buf)
+		n, from, frag, err := netx.ReadFrag(pc, buf)
 		if err != nil {
 			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 				return
@@ -70,7 +71,7 @@ func (s *server) reflect(ctx context.Context, pc net.PacketConn) {
 			s.noteTooBigs(pc) // Linux fails a read once for each ICMP error kept
 			continue          // e.g. Windows reports an ICMP port unreachable here
 		}
-		if s.natDatagram(ctx, protocol.NATViaMain, pc, from, buf[:n]) {
+		if s.natDatagram(ctx, protocol.NATViaMain, pc, from, buf[:n], frag) {
 			continue
 		}
 		received := time.Now()

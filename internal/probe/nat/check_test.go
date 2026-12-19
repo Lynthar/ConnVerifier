@@ -60,6 +60,10 @@ func TestPMTUStatusRules(t *testing.T) {
 			[]string{"pmtu.warning.ipv6_minimum"}, nil},
 		{"6 PPPoE, told by ICMP", "ipv4", dir(1492, 1493, true, 2), dir(1492, 1493, true, 1), 1452, result.Pass, nil, nil},
 		{"6 full size", "ipv4", dir(1500, 0, true, 0), dir(1500, 0, false, 0), 1460, result.Pass, nil, nil},
+		{"3 no black hole when the probes came back split", "ipv4", direction{s: search{Lo: 1492, Hi: 1493}, ok: true, fragmented: 2}, dir(1492, 1493, false, 0), 1452,
+			result.Pass, nil, []string{"pmtu.not_proven.icmp"}},
+		{"6 no size toward the node without DF or a node that tells", "ipv4", direction{blind: true}, dir(1492, 1493, false, 0), 1452,
+			result.Pass, nil, []string{"pmtu.not_proven.no_df", "pmtu.not_proven.icmp"}},
 		{"6 search cut short", "ipv4", direction{s: search{Lo: 1300, Hi: 1500, Stopped: true}, ok: true, visible: true, tooBig: 1}, dir(1500, 0, true, 0), 1460,
 			result.Pass, nil, []string{"pmtu.not_proven.search"}},
 	} {

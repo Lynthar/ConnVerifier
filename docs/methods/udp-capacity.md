@@ -1,6 +1,6 @@
 # `udp-capacity` — how many UDP mappings a path holds
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -54,7 +54,7 @@ The wire format is in [../protocol.md](../protocol.md) (HOLD, kinds 4 and 5).
   `open.unreachable` (ICMP) and `open.other`; `open.host_resource` failed on this
   host.
 - **`evicted`**, **`rate.halvings`**, **`rate.final`**, **`ports.used`**,
-  **`ports.taken`**, **`ramp_ms`**: as in `tcp-capacity`.
+  **`ports.taken`**, **`ramp_ms`**, **`host.*`**: as in `tcp-capacity`.
 - **`echo_rtt`**: from writing an answered echo request to reading its answer.
 
 ## 5. Validity
@@ -119,4 +119,5 @@ cause, and an invite without a UDP port or a node that grants no echo is
 
 | Version | Change |
 |---|---|
+| 2 | On macOS, the run stops 128 below the system's limit on network flows per program and reports a lower bound from this host; it used to reach the limit, where new mappings go unanswered, and report it as the path's. |
 | 1 | First version. |

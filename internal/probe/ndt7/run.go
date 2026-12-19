@@ -19,7 +19,7 @@ import (
 
 const (
 	ID            = "ndt7"
-	MethodVersion = 1
+	MethodVersion = 2
 )
 
 // Config selects M-Lab by default. ServerURL selects a ws or wss origin directly.

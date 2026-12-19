@@ -24,7 +24,7 @@ const ID = "gateway"
 
 // MethodVersion goes up with any change to the probing, a definition, the
 // estimators or the status rules.
-const MethodVersion = 2
+const MethodVersion = 3
 
 const (
 	probes   = 100

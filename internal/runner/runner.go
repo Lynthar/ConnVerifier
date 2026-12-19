@@ -57,7 +57,7 @@ var nodeChecks = []struct {
 }{
 	{baseline.UDPID, "udp", baseline.MethodVersion},
 	{baseline.TCPID, "tcp", baseline.MethodVersion},
-	{nat.PMTUID, "udp", nat.MethodVersion},
+	{nat.PMTUID, "udp", nat.PMTUMethodVersion},
 	{nat.NATID, "udp", nat.MethodVersion},
 	{nat.InboundID, "tcp+udp", nat.MethodVersion},
 	{load.TCPID, "tcp", load.MethodVersion},
@@ -370,9 +370,9 @@ func (p Plan) portmaps() int {
 	return 0
 }
 
-// Notice gives the total traffic and the service and tool disclosures, including
-// the per-family traffic when M-Lab will be contacted, then what inbound and
-// portmap do beyond the node.
+// Notice gives the total traffic, if the plan has any, and the service and tool
+// disclosures, including the per-family traffic when M-Lab will be contacted, then
+// what inbound and portmap do beyond the node.
 func (p Plan) Notice() []result.Message {
 	var asks []result.Message
 	if p.inbounds() > 0 {
@@ -406,9 +406,12 @@ func (p Plan) trafficNotice() []result.Message {
 		}
 	}
 	m.Params["gbit_mb"] = gbit
-	if m.Key == "load.notice_uncapped" {
+	switch {
+	case m.Key == "load.notice_uncapped":
 		delete(m.Params, "mb")
-	} else {
+	case most == 0:
+		return nil // nothing in the plan fills the line
+	default:
 		m.Params["mb"] = most
 	}
 	return append([]result.Message{m}, disclosures...)

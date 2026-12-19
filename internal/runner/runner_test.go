@@ -638,7 +638,7 @@ func TestInboundAndPortmap(t *testing.T) {
 	for _, m := range p.Notice() {
 		keys = append(keys, m.Key)
 	}
-	if p.Stress() != 2 || !slices.Contains(keys, "inbound.notice") || !slices.Contains(keys, "portmap.notice") {
+	if p.Stress() != 2 || !slices.Equal(keys, []string{"inbound.notice", "portmap.notice"}) {
 		t.Fatalf("stress %d, notice %v", p.Stress(), keys)
 	}
 	checks := runWithProgress(t, func(ctx context.Context) ([]result.Check, error) {

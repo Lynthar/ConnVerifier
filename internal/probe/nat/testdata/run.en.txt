@@ -1,6 +1,6 @@
 Largest packet to and from the node: pass (PASS)
 Node: 192.0.2.10:7443 · IPv4 · UDP
-Method version: 1
+Method version: 2
 Elapsed: 21 s
 Parameters
   Interface MTU: 1500

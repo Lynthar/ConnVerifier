@@ -8,9 +8,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// probeMTU sets DF for both families; macOS compares a DF datagram only with the
-// interface MTU. It keeps no ICMP for TooBigs: IPv4 hands a connected socket only
-// EMSGSIZE, without the MTU.
+// probeMTU sets IP_DONTFRAG and IPV6_DONTFRAG: macOS then refuses only datagrams
+// above the interface MTU, but IPv4 ones leave without DF (macOS 26, SIP on), so
+// a smaller hop splits them instead of answering. It keeps no ICMP for TooBigs.
 func probeMTU(c syscall.Conn) (bool, error) {
 	raw, err := c.SyscallConn()
 	if err != nil {
@@ -35,6 +35,6 @@ func saveSYN(net.Listener) bool { return false }
 
 func synMSS(net.Conn) (int, bool) { return 0, false }
 
-// tooBigVisible: XNU hands an IPv4 too-big to the connected socket as EMSGSIZE;
+// tooBigVisible: an IPv4 probe leaves without DF, so no too-big comes back for it;
 // what IPv6 hands a connected socket is not established.
-func tooBigVisible(family string) bool { return family == "ipv4" }
+func tooBigVisible(string) bool { return false }

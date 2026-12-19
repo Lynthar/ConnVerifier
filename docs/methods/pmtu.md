@@ -1,6 +1,6 @@
 # `pmtu` — the largest packet to and from a node
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -27,15 +27,20 @@ One `nat` session per family (see [protocol](../protocol.md)) carries both
 directions over one UDP socket connected to the node's STAMP port.
 
 - **To the node:** this host sends a probe of the size being tried, with DF set,
-  and the node acknowledges it in a 64-byte datagram saying how large it arrived.
+  and the node acknowledges it in a 64-byte datagram saying how large it arrived
+  and, on Linux, whether it arrived in fragments (`IP_RECVFRAGSIZE`). A probe that
+  arrived in fragments did not fit.
 - **From the node:** this host asks, in 64 bytes, for a datagram of the size being
   tried, and the node sends one with DF set. Then one more small request reads
   what the node saw of ICMP toward this host.
 - **Sending at full size:** every probe leaves with DF set whatever path MTU the
-  system has learned (Linux `IP_PMTUDISC_PROBE`, macOS `IP_DONTFRAG`, Windows'
+  system has learned (Linux `IP_PMTUDISC_PROBE`, macOS `IPV6_DONTFRAG`, Windows'
   `IP_MTU_DISCOVER` probe mode), so a probe too large for the path is lost or
-  answered with ICMP, never split or refused on the host. The node's STAMP socket
-  sends the same way.
+  answered with ICMP, never refused on the host. The node's STAMP socket sends the
+  same way. macOS sends IPv4 without DF whatever `IP_DONTFRAG` says (seen on
+  macOS 26): a router splits a probe too large for its link, and only a node that
+  tells fragments can say it did not fit. With a node that cannot, the size toward
+  the node is not reported.
 - **The search** (RFC 8899's packetization-layer search, for which UDP needs the
   far end to acknowledge): the smallest probe first, then the top (this host's
   interface MTU, at most 1500), then 1200 bytes, then halving the interval between
@@ -45,8 +50,8 @@ directions over one UDP socket connected to the node's STAMP port.
   known to get through still does: if that is lost too, the step is repeated, and
   after three such repeats the search stops (RFC 8899 §4.3).
 - **ICMP:** a too-big message toward this host surfaces as `EMSGSIZE` on the
-  connected socket — on Linux, which also keeps its MTU (`IP_RECVERR`), and on
-  macOS for IPv4. Elsewhere it cannot be seen. A Linux node keeps the too-big
+  connected socket on Linux, which also keeps its MTU (`IP_RECVERR`). Elsewhere it
+  cannot be seen. A Linux node keeps the too-big
   messages its probes draw and reports the least MTU they named.
 - **MSS:** a Linux node reads the SYN of the connection the session was opened
   over as it arrived (`TCP_SAVE_SYN`) and reports its MSS option; this host
@@ -58,6 +63,9 @@ directions over one UDP socket connected to the node's STAMP port.
   through to the node and from it. At the top of 1500 it is a lower bound.
 - **Too big seen (`*.too_big`):** ICMP too-big messages seen for that direction;
   present only where they can be seen.
+- **`pmtu.up.fragmented`:** probes the node said arrived in fragments; present
+  when there were any. Something on the path split them instead of dropping them,
+  so the size is known without ICMP and no black hole is judged.
 - **Black hole:** a size larger than the result was lost, and in that direction,
   where ICMP can be seen, no too-big message came.
 - **`mss.sent`, `mss.seen`:** the MSS this host sent and the one the node received.
@@ -75,6 +83,8 @@ lower bound.
 - **A tunnel or VPN** sets its own interface MTU, which is then the top.
 - **A host firewall** that drops ICMP hides too-big messages and makes a size that
   is told look like a black hole.
+- **A router that clears DF** splits probes instead of dropping them; a Linux node
+  tells, and the size is still right.
 
 ## 7. Statistics
 
@@ -114,7 +124,7 @@ for the other node checks (`ERROR`, `UNSUPPORTED`).
 | 3 | In a direction, a black hole | `WARN` |
 | 4 | In a direction, less than QUIC needs (1228 bytes over IPv4, 1248 over IPv6) | `WARN` |
 | 5 | Over IPv6, less than 1280 bytes | `WARN` |
-| 6 | otherwise | `PASS` |
+| 6 | otherwise | `PASS`; with no size toward the node when this host sends without DF and the node cannot tell fragments |
 
 A size under 1500 is not judged by itself. A direction that got no answer, a
 search cut short, or a lost size where ICMP cannot be seen is said as not proven.
@@ -123,4 +133,5 @@ search cut short, or a lost size where ICMP cannot be seen is said as not proven
 
 | Version | Change |
 |---|---|
+| 2 | A probe the node says arrived in fragments counts as too large. macOS sends IPv4 without DF, so its size toward the node read as 1500 through a smaller link; that size is now found from the probes that arrived whole, or not reported when the node cannot tell. |
 | 1 | First version. |

@@ -39,6 +39,10 @@ const (
 	statsInterval    = 10 * time.Second
 )
 
+// flowReserve is the node's sockets besides data-plane connections, at most:
+// unproven and control connections, listeners and UDP sockets.
+const flowReserve = maxPendingTotal + maxHTTPTotal + 128
+
 type Config struct {
 	listen          string
 	listenUDP       string // "" means the same address as listen
@@ -235,9 +239,8 @@ type server struct {
 	httpConns *pending
 	requests  *requestLimiter
 	stats     counters
-	udp       bool   // a STAMP reflector is running
-	quicPort  int    // the port HTTP/3 grants name; 0 when HTTP/3 is off
-	tcpCC     string // this host's TCP congestion control, "" if unknown
+	udp       bool // a STAMP reflector is running
+	quicPort  int  // the port HTTP/3 grants name; 0 when HTTP/3 is off
 	quic      quicConns
 	nat       natSockets
 	savesSYN  bool // the TCP listener keeps each SYN for netx.SYNMSS
@@ -365,6 +368,10 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 			quicPort = addrPort(sk.QUIC.LocalAddr())
 		}
 	}
+	if n, ok := netenv.FlowLimit(); ok && int(n)-flowReserve < cfg.maxConns {
+		cfg.maxConns = max(1, int(n)-flowReserve) // past it, macOS lets new connections hang
+		log.Printf("max_conns lowered to %d: this system lets a program hold %d network flows", cfg.maxConns, n)
+	}
 	s := newServer(cfg, version, cert, sk.STAMP != nil)
 	if err := s.store.keepUsage(filepath.Join(cfg.stateDir, usageFile), time.Now()); err != nil {
 		sk.close()
@@ -416,7 +423,6 @@ func ServeOn(ctx context.Context, sk Sockets, cfg Config, version string) error 
 func newServer(cfg Config, version string, cert tls.Certificate, udp bool) *server {
 	now := time.Now()
 	return &server{
-		tcpCC:        netenv.TCPCongestion(),
 		quic:         quicConns{live: make(map[netip.Addr]int)},
 		speedTable:   udpstp.Table(),
 		speedTests:   make(map[netip.AddrPort]*speedTest),

@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "tcp-hold",
-      "method_version": 5,
+      "method_version": 6,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7443",

@@ -12,7 +12,7 @@ import (
 )
 
 const TCPID = "tcp-capacity"
-const TCPMethodVersion = 6
+const TCPMethodVersion = 7
 
 // RampConfig holds the requested settings of a connection-limit measurement.
 // Use DefaultRamp to supply the required limits and timeout.
@@ -69,6 +69,7 @@ const (
 	limitNetwork      rampLimit = "network"
 	limitCeiling      rampLimit = "ceiling"
 	limitHostFD       rampLimit = "host_fd"
+	limitHostFlows    rampLimit = "host_flows"
 	limitHostResource rampLimit = "host_resource"
 	limitHostPorts    rampLimit = "host_ports"
 	limitNodeBusy     rampLimit = "node_busy"
@@ -220,6 +221,9 @@ func evaluateRamp(c *result.Check, k rampKind, cfg RampConfig, s rampSnapshot, l
 		case limitHostFD:
 			m.Params["limit"] = s.host.fdLimit
 			m.Basis = append(m.Basis, "host.fd_limit")
+		case limitHostFlows:
+			m.Params["limit"] = s.host.flowLimit
+			m.Basis = append(m.Basis, "host.flow_limit")
 		case limitHostResource:
 			m.Basis = append(m.Basis, a+".host_resource")
 		case limitHostPorts:

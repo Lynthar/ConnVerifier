@@ -54,6 +54,16 @@ func loopNode(t *testing.T, alt bool) protocol.Invite {
 	return inv
 }
 
+// sk is a UDP socket of this platform, to ask netx what it can do.
+func sk(t *testing.T) *net.UDPConn {
+	pc, err := netx.ListenPacket(t.Context(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	return pc.(*net.UDPConn)
+}
+
 func metric(c result.Check, id string) (float64, bool) {
 	for _, m := range c.Metrics {
 		if m.ID == id && m.Value != nil {
@@ -77,7 +87,14 @@ func TestRunOverLoopback(t *testing.T) {
 	if pm.Status != result.Pass {
 		t.Fatalf("pmtu = %s %+v %+v", pm.Status, pm.Warnings, pm.NotProven)
 	}
-	for _, id := range []string{"pmtu.up", "pmtu.down"} {
+	ids := []string{"pmtu.up", "pmtu.down"}
+	if !netx.SendsDF("ipv4") && !netx.KeepFragSizes(sk(t)) { // macOS: a split probe would read as fitting
+		if _, ok := metric(pm, "pmtu.up"); ok || !hasKey(pm.NotProven, "pmtu.not_proven.no_df") {
+			t.Errorf("pmtu.up reported without DF or a node that sees fragments: %+v", pm)
+		}
+		ids = ids[1:]
+	}
+	for _, id := range ids {
 		if v, ok := metric(pm, id); !ok || v != sizeTop {
 			t.Errorf("%s = %v, %v; loopback carries 1500 bytes", id, v, ok)
 		}

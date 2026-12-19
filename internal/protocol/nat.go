@@ -22,7 +22,7 @@ const (
 	NATFilterRequest = 3 // to the STAMP port; the node sends NATFilterProbe from each socket
 	NATFilterProbe   = 4 // Via: the socket it left from
 	NATSizeProbe     = 5 // to the STAMP port, Size bytes long, sent with DF
-	NATSizeAck       = 6 // Size: how long the probe arrived
+	NATSizeAck       = 6 // Size: how long the probe arrived; MTU: its largest fragment if it came in pieces
 	NATSizeRequest   = 7 // to the STAMP port: send NATSizeDown with Size bytes
 	NATSizeDown      = 8 // Size bytes, sent with DF; MTU: what the node saw of ICMP toward the session
 )
@@ -34,10 +34,10 @@ const (
 	NATViaAddr = 2 // the node's alternate address
 )
 
-// NATSizeDown.MTU values besides a next-hop MTU from ICMP.
+// NATSizeDown.MTU and NATSizeAck.MTU values besides a size.
 const (
-	NATMTUNone    = 0      // the node has seen no ICMP too-big toward the session
-	NATMTUUnknown = 0xffff // the node cannot see ICMP
+	NATMTUNone    = 0      // no ICMP too-big toward the session; the probe arrived whole
+	NATMTUUnknown = 0xffff // the node cannot see ICMP; it cannot tell a fragmented probe
 )
 
 const natMagic = "CVN1"
@@ -125,7 +125,9 @@ func ParseNAT(b, key []byte) (NAT, error) {
 		ok = p.Via <= NATViaAddr && !size && !mtu && hasAddr
 	case NATFilterProbe:
 		ok = p.Via <= NATViaAddr && !size && !mtu && !hasAddr
-	case NATSizeAck, NATSizeRequest:
+	case NATSizeAck:
+		ok = !via && p.Size >= NATHeaderLen && p.Size <= NATMaxSize && !hasAddr
+	case NATSizeRequest:
 		ok = !via && p.Size >= NATHeaderLen && p.Size <= NATMaxSize && !mtu && !hasAddr
 	case NATSizeProbe:
 		ok = !via && !mtu && !hasAddr

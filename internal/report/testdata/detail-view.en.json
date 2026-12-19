@@ -189,8 +189,8 @@
         {
           "kind": "field",
           "label": "Method version",
-          "value": "2",
-          "text": "Method version: 2"
+          "value": "3",
+          "text": "Method version: 3"
         },
         {
           "kind": "field",
@@ -352,8 +352,8 @@
         {
           "kind": "field",
           "label": "Method version",
-          "value": "2",
-          "text": "Method version: 2"
+          "value": "3",
+          "text": "Method version: 3"
         },
         {
           "kind": "field",

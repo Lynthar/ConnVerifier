@@ -83,7 +83,7 @@ func (p *probe) phase(parent context.Context, abort context.CancelCauseFunc, s s
 	clients := make([]*http.Client, count)
 	for i := range count {
 		var rtt atomic.Int64
-		client := p.client(ctx, &rtt)
+		client := p.client(ctx, p.network, &rtt)
 		clients[i] = client
 		wg.Go(func() {
 			f := &d.flows[i]

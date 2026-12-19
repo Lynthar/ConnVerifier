@@ -1,6 +1,6 @@
 # `tcp-capacity` — how many TCP connections a path holds
 
-Method version **6**.
+Method version **7**.
 
 ## 1. Question
 
@@ -47,7 +47,10 @@ The wire format is in [../protocol.md](../protocol.md).
   - 10 admitted connections broke while raising (pushed out);
   - the aim is held;
   - this host ran out of descriptors, ports or buffers, or holds as many
-    connections as its open-file limit allows less 32;
+    connections as its open-file limit allows less 32, or as many as its limit
+    on network flows per program (`host.flow_limit`, macOS) allows less 128: past
+    that limit macOS lets a connect hang without an error, which reads as the
+    path;
   - every source port has been used;
   - the node refused a connection as full (`busy`) or over the invite's allowance
     (`quota`).
@@ -94,6 +97,10 @@ The wire format is in [../protocol.md](../protocol.md).
   because another socket held them.
 - **`ramp_ms`**: from the first open to the stop.
 - **`echo_rtt`**: heartbeat round trips, measured in the client process.
+- **`host.fd_limit`**, **`host.flow_limit`**, **`host.ephemeral_ports`**: this
+  host's open-file limit, its limit on network flows per program (macOS's
+  `net.necp.max_flows_per_client`) and its ephemeral port count; absent where
+  the platform does not report them.
 
 ## 5. Validity
 
@@ -175,4 +182,5 @@ without changing the status.
 
 | Version | Change |
 |---|---|
+| 7 | On macOS, the run stops 128 below the system's limit on network flows per program and reports a lower bound from this host; it used to reach the limit, where new connections hang, and report it as the path's. |
 | 6 | The check now raises the number of connections until the path stops admitting new ones and reports that number; the former fixed-count check is `tcp-hold`. |

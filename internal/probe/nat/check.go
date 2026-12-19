@@ -42,6 +42,10 @@ func finishPMTU(c *result.Check, p *path, up, down direction, ifMTU int) {
 		dir      direction
 	}{{"pmtu.up", "to_node", up}, {"pmtu.down", "from_node", down}} {
 		id := d.id
+		if d.dir.blind {
+			c.NotProven = append(c.NotProven, msg("pmtu.not_proven.no_df", map[string]any{"direction": d.name}))
+			continue
+		}
 		if !d.dir.ok {
 			c.NotProven = append(c.NotProven, msg("pmtu.not_proven.unanswered", map[string]any{"direction": d.name}))
 			continue
@@ -58,6 +62,9 @@ func finishPMTU(c *result.Check, p *path, up, down direction, ifMTU int) {
 		if d.dir.icmpMTU > 0 {
 			c.Metrics = append(c.Metrics, result.Bytes(id+".icmp_mtu", uint64(d.dir.icmpMTU)))
 		}
+		if d.dir.fragmented > 0 {
+			c.Metrics = append(c.Metrics, result.Count(id+".fragmented", uint64(d.dir.fragmented)))
+		}
 		switch {
 		case s.Stopped && s.Retries >= maxRetries:
 			c.Status = result.Invalid
@@ -68,6 +75,8 @@ func finishPMTU(c *result.Check, p *path, up, down direction, ifMTU int) {
 		}
 		lost := s.Hi != 0
 		switch {
+		case lost && d.dir.fragmented > 0:
+			c.Inferences = append(c.Inferences, msg("pmtu.inference.fragmented", map[string]any{"direction": d.name}, id, id+".fragmented"))
 		case lost && d.dir.visible && d.dir.tooBig == 0:
 			warn = true
 			c.Warnings = append(c.Warnings, msg("pmtu.warning.black_hole", map[string]any{"direction": d.name, "size": s.Hi}, id, id+".too_big"))
@@ -90,7 +99,7 @@ func finishPMTU(c *result.Check, p *path, up, down direction, ifMTU int) {
 	}
 	switch {
 	case c.Status == result.Invalid:
-	case !up.ok:
+	case !up.ok && !up.blind:
 		c.Status = result.Invalid
 		c.Warnings = append(c.Warnings, msg("pmtu.warning.unanswered", nil))
 	case warn:

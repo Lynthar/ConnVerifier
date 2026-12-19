@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
 	"github.com/Lynthar/ConnVerifier/internal/probe/extern"
+	"github.com/Lynthar/ConnVerifier/internal/probe/gateway"
 	"github.com/Lynthar/ConnVerifier/internal/probe/ndt7"
 	"github.com/Lynthar/ConnVerifier/internal/probe/nodeclient"
 	"github.com/Lynthar/ConnVerifier/internal/probe/webload"
@@ -286,6 +288,9 @@ func (p Plan) appendOpen(ctx context.Context, checks []result.Check, version str
 			check, err := c.run(ctx, f, version)
 			if err != nil {
 				return nil, err
+			}
+			if i := slices.IndexFunc(checks, func(g result.Check) bool { return g.ID == gateway.ID && g.Path.Family == f }); i >= 0 {
+				gateway.NoteLocalAnswer(&check, checks[i])
 			}
 			endChecks(ctx, check)
 			checks = append(checks, check)

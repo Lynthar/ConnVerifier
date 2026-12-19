@@ -19,7 +19,7 @@ import (
 )
 
 const UDPID = "udp-capacity"
-const UDPMethodVersion = 1
+const UDPMethodVersion = 2
 
 const (
 	udpReply = 2 * time.Second // each try's wait for an echo
@@ -89,7 +89,7 @@ func RunUDP(ctx context.Context, cfg RampConfig, inv protocol.Invite, version st
 	granted := time.Duration(g.DurationS) * time.Second
 	stopAt := sess.Created.Add(granted - min(sessionMargin, granted/5))
 	addrs := []netip.Addr{sourceAddr(sources.Of(sess.Addr), sess.Addr)}
-	r := newRamp(p, newPortPool(addrs, first, last, known), ceiling, rate, host.fdLimit, stopAt, c.Path.Family)
+	r := newRamp(p, newPortPool(addrs, first, last, known), ceiling, rate, host, stopAt, c.Path.Family)
 	s := r.run(ctx)
 	s.host = host
 	finishRampCheck(&c, udpKind, cfg, s, p.rtt, sess.Resp, sess.End())

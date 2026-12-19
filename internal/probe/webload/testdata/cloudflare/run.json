@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "cloudflare",
-      "method_version": 1,
+      "method_version": 2,
       "status": "PASS",
       "path": {
         "node": "node.example",

@@ -131,7 +131,7 @@ func (s *server) serveSpeed(ctx context.Context, pc net.PacketConn) {
 			}
 			continue
 		}
-		if s.natDatagram(ctx, protocol.NATViaPort, pc, addr, buf[:n]) {
+		if s.natDatagram(ctx, protocol.NATViaPort, pc, addr, buf[:n], -1) {
 			continue
 		}
 		at := clock.Now()

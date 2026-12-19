@@ -102,7 +102,7 @@ func TestMLabOffer(t *testing.T) {
 			assertOpenRows(t, p, ndt7.ID, tt.rows...)
 			if tt.offers {
 				p.DeclineMLab()
-				if p.OffersMLab() || p.NeedsSave() || p.Stress() != tt.stress || len(p.Notice()) != 1 {
+				if p.OffersMLab() || p.NeedsSave() || p.Stress() != tt.stress || len(p.Notice()) != min(tt.stress, 1) {
 					t.Fatal("declined M-Lab still included in the confirmation")
 				}
 				want := slices.Clone(tt.rows)
@@ -175,7 +175,7 @@ func TestOpenDailyLimits(t *testing.T) {
 	p = plan(cfg, false, 0)
 	assertOpenRows(t, p, ndt7.ID, "check.open_daily", "check.open_daily")
 	assertOpenRows(t, p, webload.LibreSpeedID, "check.open_daily", "check.open_daily")
-	if p.NeedsSave() || len(p.Notice()) != 1 || p.Notice()[0].Params["mb"] != int64(0) {
+	if p.NeedsSave() || len(p.Notice()) != 0 {
 		t.Fatal("exhausted limits still require saving or announce public traffic")
 	}
 	unreadable := errors.New("cannot read results directory")

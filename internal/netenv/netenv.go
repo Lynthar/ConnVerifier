@@ -8,6 +8,11 @@ import (
 	"time"
 )
 
+// FlowLimit returns how many network flows (sockets) the system lets this process
+// hold at once besides its open-file limit: macOS's NECP max_flows_per_client.
+// Past it a new connect hangs or a datagram is dropped, with no error.
+func FlowLimit() (limit uint64, ok bool) { return flowLimit() }
+
 // FDLimit returns the process's current open-file limit. The Go runtime raises
 // the soft limit to the hard limit at startup, so this is the effective value.
 func FDLimit() (limit uint64, ok bool) {

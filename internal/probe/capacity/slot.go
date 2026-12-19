@@ -76,6 +76,7 @@ func (e *rejectError) Error() string { return "node rejected the connection: " +
 // means the platform could not report it.
 type hostLimits struct {
 	fdLimit        uint64
+	flowLimit      uint64
 	ephemeralPorts int
 }
 
@@ -83,6 +84,9 @@ func readHostLimits() hostLimits {
 	var h hostLimits
 	if n, ok := netenv.FDLimit(); ok {
 		h.fdLimit = n
+	}
+	if n, ok := netenv.FlowLimit(); ok {
+		h.flowLimit = n
 	}
 	if first, last, ok := netenv.EphemeralRange(); ok {
 		h.ephemeralPorts = last - first + 1

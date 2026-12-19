@@ -8,15 +8,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Windows' own PMTUD_STATE values: DONT and DO are the other way round from Linux.
-const (
-	ipMTUDiscover    = 71 // IP_MTU_DISCOVER and IPV6_MTU_DISCOVER
-	pmtudProbe       = 3  // DF set, refused only above the interface MTU
-	ipv6DontFragment = 14
-)
-
-// probeMTU keeps no ICMP for TooBigs: whether Windows hands a UDP socket ICMP
-// too-big messages is not established.
+// probeMTU sets IP_MTU_DISCOVER to PROBE at both levels, as a dual-stack socket
+// sends either family. It keeps no ICMP for TooBigs: whether Windows hands a UDP
+// socket ICMP too-big messages is not established.
 func probeMTU(c syscall.Conn) (bool, error) {
 	raw, err := c.SyscallConn()
 	if err != nil {
@@ -25,10 +19,8 @@ func probeMTU(c syscall.Conn) (bool, error) {
 	var v4, v6 error
 	if cerr := raw.Control(func(fd uintptr) {
 		h := windows.Handle(fd)
-		v4 = errors.Join(windows.SetsockoptInt(h, windows.IPPROTO_IP, ipMTUDiscover, pmtudProbe),
-			windows.SetsockoptInt(h, windows.IPPROTO_IP, ipDontFragment, 1))
-		v6 = errors.Join(windows.SetsockoptInt(h, windows.IPPROTO_IPV6, ipMTUDiscover, pmtudProbe),
-			windows.SetsockoptInt(h, windows.IPPROTO_IPV6, ipv6DontFragment, 1))
+		v4 = windows.SetsockoptInt(h, windows.IPPROTO_IP, ipMTUDiscover, pmtudProbe)
+		v6 = windows.SetsockoptInt(h, windows.IPPROTO_IPV6, ipMTUDiscover, pmtudProbe)
 	}); cerr != nil {
 		return false, cerr
 	}

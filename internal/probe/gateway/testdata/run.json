@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "gateway",
-      "method_version": 2,
+      "method_version": 3,
       "status": "WARN",
       "path": {
         "node": "",
@@ -123,7 +123,7 @@
     },
     {
       "id": "gateway",
-      "method_version": 2,
+      "method_version": 3,
       "status": "PASS",
       "path": {
         "node": "",

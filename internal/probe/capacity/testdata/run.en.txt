@@ -1,6 +1,6 @@
 TCP long-lived connections (fixed count): attention (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
-Method version: 5
+Method version: 6
 Elapsed: 10 min
 Parameters
   Dial timeout: 1 s

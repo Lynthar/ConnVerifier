@@ -89,6 +89,7 @@ type natSockets struct {
 	main, port net.PacketConn
 	alt4, alt6 altSocket
 	seesICMP   bool // the main socket keeps ICMP too-big for netx.TooBigs
+	seesFrags  bool // the main socket reports fragment sizes to netx.ReadFrag
 }
 
 type altSocket struct {
@@ -115,7 +116,8 @@ func (k *natSockets) via(v byte, ip netip.Addr) net.PacketConn {
 }
 
 // natSockets records where nat datagrams arrive. The STAMP socket sends with DF
-// at full size, so NATSizeDown measures the path, and keeps ICMP where it can.
+// at full size, so NATSizeDown measures the path, keeps ICMP where it can, and
+// tells a NATSizeProbe that arrived in fragments where it can.
 func (s *server) natSockets(sk Sockets) error {
 	s.nat.main, s.nat.port = sk.STAMP, sk.Speed
 	for _, pc := range sk.Alt {
@@ -137,6 +139,7 @@ func (s *server) natSockets(sk Sockets) error {
 			log.Printf("nat: STAMP socket cannot send at full size: %v", err)
 		}
 		s.nat.seesICMP = keeps
+		s.nat.seesFrags = netx.KeepFragSizes(sc)
 	}
 	s.store.natICMP = s.nat.seesICMP
 	s.savesSYN = netx.SaveSYN(sk.TCP)
@@ -154,19 +157,28 @@ func (s *server) serveAlt(ctx context.Context, pc net.PacketConn) {
 			}
 			continue
 		}
-		s.natDatagram(ctx, protocol.NATViaAddr, pc, from, buf[:n])
+		s.natDatagram(ctx, protocol.NATViaAddr, pc, from, buf[:n], -1)
 	}
 }
 
+// fragMTU is NATSizeAck.MTU for a probe netx.ReadFrag said frag of.
+func (k *natSockets) fragMTU(frag int) uint16 {
+	if !k.seesFrags || frag < 0 {
+		return protocol.NATMTUUnknown
+	}
+	return uint16(min(frag, protocol.NATMTUUnknown-1))
+}
+
 // natDatagram hands b to its nat session, reporting whether it was a nat datagram.
-func (s *server) natDatagram(ctx context.Context, via byte, pc net.PacketConn, from net.Addr, b []byte) bool {
+// frag is what netx.ReadFrag said of b.
+func (s *server) natDatagram(ctx context.Context, via byte, pc net.PacketConn, from net.Addr, b []byte, frag int) bool {
 	ssid, ok := protocol.NATSSID(b)
 	if !ok {
 		return false
 	}
 	now := time.Now()
 	if sess := s.store.stampSession(ssid, now); sess != nil && sess.nat != nil {
-		s.handleNAT(ctx, sess, via, pc, from, b, now)
+		s.handleNAT(ctx, sess, via, pc, from, b, frag, now)
 	}
 	return true
 }
@@ -174,7 +186,7 @@ func (s *server) natDatagram(ctx context.Context, via byte, pc net.PacketConn, f
 // handleNAT answers one datagram of a nat session that arrived on socket via.
 // Every reply goes to the datagram's source, which must be on the session's IP;
 // only NATSizeDown is larger than its request, and a session gets few of those.
-func (s *server) handleNAT(ctx context.Context, sess *session, via byte, pc net.PacketConn, from net.Addr, b []byte, now time.Time) {
+func (s *server) handleNAT(ctx context.Context, sess *session, via byte, pc net.PacketConn, from net.Addr, b []byte, frag int, now time.Time) {
 	st, n := sess.stamp, sess.nat
 	p, err := protocol.ParseNAT(b, st.key)
 	if err != nil {
@@ -194,7 +206,7 @@ func (s *server) handleNAT(ctx context.Context, sess *session, via byte, pc net.
 	case p.Kind == protocol.NATMapRequest:
 		reply.Kind, reply.Via, reply.Addr = protocol.NATMapReply, via, addr
 	case p.Kind == protocol.NATSizeProbe && via == protocol.NATViaMain:
-		reply.Kind, reply.Size = protocol.NATSizeAck, uint16(len(b))
+		reply.Kind, reply.Size, reply.MTU = protocol.NATSizeAck, uint16(len(b)), s.nat.fragMTU(frag)
 	case p.Kind == protocol.NATSizeRequest && via == protocol.NATViaMain && n.take(&n.downs):
 		reply.Kind, reply.Size, reply.MTU = protocol.NATSizeDown, p.Size, n.seen()
 	case p.Kind == protocol.NATFilterRequest && via == protocol.NATViaMain && n.take(&n.filters):

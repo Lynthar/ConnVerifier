@@ -28,6 +28,7 @@ type icmpProber struct {
 	proto     int
 	req, resp icmp.Type
 	id        int
+	raw       bool // a raw socket: replies to other programs' echoes arrive too
 
 	mu      sync.Mutex
 	waiting map[int]chan time.Time
@@ -39,14 +40,17 @@ func newICMP(gw netip.Addr) (prober, error) {
 	if !gw.Unmap().Is4() {
 		family, proto, req, resp = "ipv6", 58, ipv6.ICMPTypeEchoRequest, ipv6.ICMPTypeEchoReply
 	}
-	conn, err := netx.ListenICMP(family)
+	conn, raw, err := netx.ListenICMP(family)
 	if err != nil {
 		return nil, err
 	}
 	p := &icmpProber{
-		conn: conn, gw: gw.Unmap().WithZone(""), proto: proto, req: req, resp: resp, id: rand.IntN(1 << 16),
+		conn: conn, gw: gw.Unmap().WithZone(""), proto: proto, req: req, resp: resp, id: rand.IntN(1 << 16), raw: raw,
 		dst:     &net.UDPAddr{IP: gw.Unmap().AsSlice(), Zone: gw.Zone()},
 		waiting: map[int]chan time.Time{}, done: make(chan struct{}),
+	}
+	if raw {
+		p.dst = &net.IPAddr{IP: gw.Unmap().AsSlice(), Zone: gw.Zone()}
 	}
 	go p.read()
 	return p, nil
@@ -66,8 +70,8 @@ func (p *icmpProber) read() {
 			continue
 		}
 		echo, ok := m.Body.(*icmp.Echo)
-		if !ok || !p.from(from) || (runtime.GOOS != "linux" && echo.ID != p.id) {
-			continue // Linux puts its own ID in, and lets only this socket's replies through
+		if !ok || !p.from(from) || ((p.raw || runtime.GOOS != "linux") && echo.ID != p.id) {
+			continue // Linux's unprivileged socket puts its own ID in and lets only its replies through
 		}
 		p.mu.Lock()
 		ch := p.waiting[echo.Seq]
@@ -80,11 +84,14 @@ func (p *icmpProber) read() {
 }
 
 func (p *icmpProber) from(a net.Addr) bool {
-	u, ok := a.(*net.UDPAddr)
-	if !ok {
-		return false
+	var b []byte
+	switch a := a.(type) {
+	case *net.UDPAddr:
+		b = a.IP
+	case *net.IPAddr:
+		b = a.IP
 	}
-	ip, ok := netip.AddrFromSlice(u.IP)
+	ip, ok := netip.AddrFromSlice(b)
 	return ok && ip.Unmap() == p.gw
 }
 

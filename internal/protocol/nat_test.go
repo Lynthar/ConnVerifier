@@ -23,6 +23,7 @@ func TestNATWire(t *testing.T) {
 		{Kind: NATFilterProbe, Via: NATViaPort, SSID: 9, Seq: 3},
 		{Kind: NATSizeProbe, SSID: 9, Seq: 4, Size: 1472},
 		{Kind: NATSizeAck, SSID: 9, Seq: 4, Size: 1464},
+		{Kind: NATSizeAck, SSID: 9, Seq: 4, Size: 1472, MTU: 1492},
 		{Kind: NATSizeRequest, SSID: 9, Seq: 5, Size: 1452},
 		{Kind: NATSizeDown, SSID: 9, Seq: 5, Size: 1452, MTU: 1400},
 		{Kind: NATSizeDown, SSID: 9, Seq: 6, Size: NATHeaderLen, MTU: NATMTUUnknown},
@@ -54,6 +55,7 @@ func TestNATRefusesWhatItsKindDoesNotUse(t *testing.T) {
 		{Kind: NATFilterProbe, Size: 64},
 		{Kind: NATSizeAck, Size: 10},
 		{Kind: NATSizeRequest, Size: NATMaxSize + 1},
+		{Kind: NATSizeRequest, Size: 100, MTU: 1},
 		{Kind: NATSizeProbe, Size: 100, MTU: 1},
 	} {
 		if _, err := ParseNAT(p.Marshal(key), key); !errors.Is(err, ErrMalformed) {

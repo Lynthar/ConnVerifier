@@ -17,9 +17,9 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/result"
 )
 
-// Each flow owns its transport. Its dial follows the flow lifetime even when
-// net/http detaches a pending dial from the request that started it.
-func (p *probe) client(life context.Context, shortest *atomic.Int64) *http.Client {
+// Each flow owns its transport, dialing on network. Its dial follows the flow
+// lifetime even when net/http detaches a pending dial from the request that started it.
+func (p *probe) client(life context.Context, network string, shortest *atomic.Int64) *http.Client {
 	tlsCfg := p.tls.Clone()
 	if tlsCfg == nil {
 		tlsCfg = &tls.Config{}
@@ -28,9 +28,9 @@ func (p *probe) client(life context.Context, shortest *atomic.Int64) *http.Clien
 	tr := &http.Transport{
 		DialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
 			if shortest == nil {
-				return p.dial(life, p.network, addr)
+				return p.dial(life, network, addr)
 			}
-			c, rtt, err := netx.TimedDial(life, p.dial, p.network, addr)
+			c, rtt, err := netx.TimedDial(life, p.dial, network, addr)
 			if err == nil {
 				for old := shortest.Load(); old == 0 || int64(rtt) < old; old = shortest.Load() {
 					if shortest.CompareAndSwap(old, int64(rtt)) {

@@ -412,7 +412,7 @@ followed only in kinds 5 and 8 by zero bytes up to its `size`.
 | 6 | 2 | Session's granted SSID |
 | 8 | 4 | Sequence assigned by the client |
 | 12 | 2 | Size in bytes of UDP payload, kinds 5–8. Zero otherwise |
-| 14 | 2 | MTU, kind 8: the least next-hop MTU of the ICMP too-big messages the node has seen toward the session, 0 for none, 65535 when it cannot see them. Zero otherwise |
+| 14 | 2 | MTU, kind 8: the least next-hop MTU of the ICMP too-big messages the node has seen toward the session, 0 for none, 65535 when it cannot see them. Kind 6: the size with IP header of the probe's largest fragment when it arrived in fragments, 0 when it arrived whole, 65535 when the node cannot tell. Zero otherwise |
 | 16 | 16 | Source IP seen by the node, IPv4 in IPv4-mapped IPv6 form, kind 2 only |
 | 32 | 2 | Source port seen by the node, kind 2 only |
 | 34 | 14 | Reserved, zero |
@@ -429,7 +429,7 @@ is dropped.
 | 3 filter request | client → STAMP port | The node sends three rounds of kind 4, 0.3 s apart, from each of its sockets to the request's source |
 | 4 filter probe | node → the request's source | Via: the socket it left from |
 | 5 size probe | client → STAMP port, `size` bytes, DF | |
-| 6 size acknowledgement | node → the probe's source | `size`: the payload the probe arrived with |
+| 6 size acknowledgement | node → the probe's source | `size`: the payload the probe arrived with; `mtu` as above |
 | 7 size request | client → STAMP port | Asks for kind 8 of `size` bytes |
 | 8 size probe back | node → the request's source, `size` bytes, DF | `mtu` as above |
 
@@ -444,7 +444,8 @@ port. A session gets at most 64 of kind 8 (`nat.downs`) and 4 filter requests
 The node sends from its STAMP socket with DF at full size whatever path MTU its
 host has learned (Linux `IP_PMTUDISC_PROBE`), so kind 8 measures the path; on
 Linux it keeps the ICMP too-big messages those draw (`IP_RECVERR`) for the `mtu`
-field.
+field, and has the kernel report the largest fragment of each datagram it
+reassembles (`IP_RECVFRAGSIZE`, Linux 4.10) for kind 6's.
 
 ## UDP speed tests
 
@@ -524,7 +525,7 @@ probe socket; only new flows addressed to the host match.
 
 | Limit | Default | Set by |
 |---|---|---|
-| Live data-plane connections on the node | 20 000 | `serve -max-conns` |
+| Live data-plane connections on the node | 20 000 (macOS: at most its network flows per program less 1 664) | `serve -max-conns` |
 | Sessions on the node | 64 | `serve -max-sessions` |
 | Sessions per invite | 2 | `invite create -max-sessions` |
 | Live connections per session | 20 000 | `invite create -max-connections` |

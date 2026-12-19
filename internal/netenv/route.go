@@ -27,7 +27,7 @@ const (
 // Route is where traffic to one address leaves this host.
 type Route struct {
 	Family    string // "ipv4" or "ipv6"
-	Interface string // the interface's name, "" when no interface holds the source address
+	Interface string // the interface's name, "" when the system does not say
 	Source    netip.Addr
 	Kind      string
 }
@@ -38,8 +38,9 @@ type Route struct {
 var ErrNoRoute = errors.New("no route from this host")
 
 // RouteTo finds the interface the kernel routes traffic to hostPort by: it connects
-// a UDP socket, which sends nothing, and looks up which interface holds the source
-// address the kernel chose. A host name is resolved first.
+// a UDP socket, which sends nothing, then asks the kernel for the route from the
+// source it chose (Linux) or takes the interface holding that source (elsewhere).
+// A host name is resolved first.
 func RouteTo(ctx context.Context, hostPort string) (Route, error) {
 	c, err := netx.DialUDP(ctx, hostPort)
 	if err != nil {
@@ -58,7 +59,7 @@ func RouteTo(ctx context.Context, hostPort string) (Route, error) {
 	if local.Is4() {
 		r.Family = "ipv4"
 	}
-	if ifi, ok := interfaceWith(local); ok {
+	if ifi, ok := routeInterface(local, remote); ok {
 		r.Interface, r.Kind = ifi.Name, kindOf(ifi)
 	}
 	return r, nil

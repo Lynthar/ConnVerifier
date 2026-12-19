@@ -67,8 +67,12 @@ func serve(t *testing.T, scheme, network string, handler http.HandlerFunc) optio
 		conns.Wait()
 	})
 	o.dial = func(ctx context.Context, n, a string) (net.Conn, error) {
-		if n != network {
-			t.Errorf("dial network %q", n)
+		want := network
+		if host, _, _ := net.SplitHostPort(a); host == "list.example" {
+			want = "tcp" // the public list is read over either family
+		}
+		if n != want {
+			t.Errorf("dial network %q for %s", n, a)
 		}
 		select {
 		case <-ctx.Done():

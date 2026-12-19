@@ -1,6 +1,6 @@
 Default gateway round trip and loss: attention (WARN)
 Path: IPv4 · ICMP
-Method version: 2
+Method version: 3
 Elapsed: 5.1 s
 Parameters
   Gateway address class: private
@@ -26,7 +26,7 @@ Inferred
 
 Default gateway round trip and loss: pass (PASS)
 Path: IPv6 · TCP
-Method version: 2
+Method version: 3
 Elapsed: 10.9 s
 Parameters
   Gateway address class: link-local

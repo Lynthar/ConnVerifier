@@ -73,7 +73,7 @@ func (p *probe) customServer(ctx context.Context, base *url.URL) (server, *resul
 	s := server{host: base.Hostname(), name: base.Hostname()}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	client := p.client(ctx, nil)
+	client := p.client(ctx, p.network, nil)
 	defer client.CloseIdleConnections()
 	suffix := ".php"
 	for {
@@ -130,7 +130,7 @@ func parseList(data []byte) ([]server, error) {
 func (p *probe) serverList(ctx context.Context) ([]server, *result.Message) {
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
-	client := p.client(ctx, nil)
+	client := p.client(ctx, "tcp", nil) // either family: librespeed.org has no IPv6 address
 	defer client.CloseIdleConnections()
 	raw := p.listURL
 	if raw == "" {
@@ -195,7 +195,7 @@ func (p *probe) ping(ctx context.Context, s server) time.Duration {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	client := p.client(ctx, nil)
+	client := p.client(ctx, p.network, nil)
 	defer client.CloseIdleConnections()
 	var best time.Duration
 	for i := 0; i < 3 && ctx.Err() == nil; i++ {

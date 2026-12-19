@@ -6,8 +6,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// dontFragment sets DF on an IPv4 UDP socket: a datagram too large for the path is
-// refused rather than split, so a speed test's packets are the sizes it counts.
+// dontFragment sets IP_DONTFRAG on an IPv4 UDP socket: a datagram larger than the
+// interface MTU is refused rather than split here. macOS 26 (SIP on) still sends
+// it without DF, so a hop with a smaller MTU may split it.
 func dontFragment(network, _ string, c syscall.RawConn) error {
 	if network != "udp4" {
 		return nil
@@ -20,3 +21,6 @@ func dontFragment(network, _ string, c syscall.RawConn) error {
 	}
 	return serr
 }
+
+// sendsDF: macOS 26 sends IPv4 UDP without DF whatever IP_DONTFRAG says (SIP on).
+func sendsDF(family string) bool { return family == "ipv6" }

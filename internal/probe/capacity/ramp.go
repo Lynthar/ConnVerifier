@@ -79,7 +79,7 @@ type ramp struct {
 	ports      *portPool
 	ceiling    int
 	rate       int
-	fdLimit    uint64 // 0: unknown
+	host       hostLimits
 	stopAt     time.Time
 	family     string
 	events     chan rampEvent
@@ -100,9 +100,9 @@ type ramp struct {
 	s rampSnapshot
 }
 
-func newRamp(proto rampProto, ports *portPool, ceiling, rate int, fdLimit uint64, stopAt time.Time, family string) *ramp {
+func newRamp(proto rampProto, ports *portPool, ceiling, rate int, host hostLimits, stopAt time.Time, family string) *ramp {
 	return &ramp{
-		proto: proto, ports: ports, ceiling: ceiling, rate: rate, fdLimit: fdLimit,
+		proto: proto, ports: ports, ceiling: ceiling, rate: rate, host: host,
 		stopAt: stopAt, family: family,
 		events: make(chan rampEvent), done: make(chan struct{}), live: make(map[uint64]unit),
 	}
@@ -199,8 +199,10 @@ func (r *ramp) raise(w waiter) bool {
 		case r.s.stop != "":
 		case len(r.live) >= r.ceiling:
 			r.s.stop = limitCeiling
-		case r.fdLimit > 0 && uint64(len(r.live)+r.inflight)+fdReserve >= r.fdLimit:
+		case r.host.fdLimit > 0 && uint64(len(r.live)+r.inflight)+fdReserve >= r.host.fdLimit:
 			r.s.stop = limitHostFD
+		case r.host.flowLimit > 0 && uint64(len(r.live)+r.inflight)+flowReserve >= r.host.flowLimit:
+			r.s.stop = limitHostFlows
 		}
 		return r.s.stop == ""
 	}

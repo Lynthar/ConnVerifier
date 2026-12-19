@@ -1,6 +1,6 @@
 # `cloudflare` — TCP goodput to Cloudflare
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -60,7 +60,11 @@ unknown. CPU use within half a core of the available cores adds a note.
 
 TCP startup contributes to the average. Anycast routing, the selected data
 center and a terminating proxy can affect the observed rate. Cloudflare's
-reported RTT describes the test connection.
+reported RTT describes the test connection. A proxy on this network that answers the handshake itself, such as one on the
+router, can hide behind the server's own minimum RTT when its exit is near the
+server. When the run measured the gateway on the same family, a shortest handshake
+of at most 2 ms and at most twice the gateway's shortest round trip is taken as
+answered on this network.
 
 ## 7. Statistics
 
@@ -106,10 +110,12 @@ Measurements against Cloudflare's service are pending.
 | Over 5% of host timer wake-ups are more than 10 ms late | `WARN` | Lower bound for that direction |
 | Other host traffic exceeds 10% of the check's own in the loaded direction | `WARN` | Lower bound for that direction |
 | One positive RTT is at least twice the other and the difference exceeds 10 ms | `WARN` | Note possible TCP termination at a proxy. Keep the rate |
+| The run measured the gateway on this family, and the shortest local handshake took at most 2 ms and at most twice the gateway's shortest round trip | `WARN` | Note that a device on this network answered the handshake. Keep the rates |
 | Both rates are available and no warning condition applies | `PASS` | Report both rates |
 
 ## Method version changes
 
 | Version | Change |
 |---|---|
+| 2 | A handshake about as fast as the gateway, measured in the same run, notes that a device on this network answered it, such as a proxy on the router whose exit is near the server, which the server's RTT does not show. |
 | 1 | First version. |

@@ -1,6 +1,6 @@
 # `ndt7` — single-connection TCP goodput
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -95,7 +95,11 @@ TCP startup is part of the measured interval. On a long path one short-lived
 flow may still be accelerating when the server ends the test. The receive
 window, the server's send buffer and other transfers can all limit the rate.
 A proxy that terminates TCP can make the measurement describe the segment from
-the proxy to the server.
+the proxy to the server. A proxy on this network that answers the handshake itself, such as one on the
+router, can hide behind the server's own minimum RTT when its exit is near the
+server. When the run measured the gateway on the same family, a shortest handshake
+of at most 2 ms and at most twice the gateway's shortest round trip is taken as
+answered on this network.
 
 ## 7. Statistics
 
@@ -165,6 +169,7 @@ direction. An unavailable rate is omitted.
 | Download receive-window-limited time exceeds 20% of server TCP elapsed time | `WARN` | Download lower bound |
 | Download send-buffer-limited time exceeds 20% of server TCP elapsed time | `WARN` | Download lower bound |
 | Of the shortest local handshake and the lowest server minimum RTT, one is at least twice the other and the gap exceeds 10 ms | `WARN` | Note possible TCP termination along the path |
+| The run measured the gateway on this family, and the shortest local handshake took at most 2 ms and at most twice the gateway's shortest round trip | `WARN` | Note that a device on this network answered the handshake. Keep the rates |
 | Both directions yield a rate and no warning condition applies | `PASS` | CPU saturation alone adds a note |
 
 ## Method version changes
@@ -174,4 +179,5 @@ increase the method version.
 
 | Version | Change |
 |---|---|
+| 2 | A handshake about as fast as the gateway, measured in the same run, notes that a device on this network answered it, such as a proxy on the router whose exit is near the server, which the server's RTT does not show. |
 | 1 | First version. |

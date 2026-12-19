@@ -1,6 +1,6 @@
 # `librespeed` — TCP goodput to a LibreSpeed server
 
-Method version **1**.
+Method version **2**.
 
 ## 1. Question
 
@@ -35,7 +35,8 @@ selects one.
 ### Measurement
 
 Read the [public server list](https://librespeed.org/backend-servers/servers.php)
-as a JSON array of up to 64 KiB. Resolve each candidate on the requested family.
+over either family as a JSON array of up to 64 KiB. Resolve each candidate on
+the requested family.
 Send three consecutive GET requests to its ping endpoint with a 2 s deadline
 each. Time each request until its response headers arrive. Select the server
 with the shortest successful round trip. Resolve the listed paths relative to
@@ -71,7 +72,11 @@ unknown. CPU use within half a core of all available cores adds a note.
 
 TCP startup, the server's capacity and its upload-size limit can influence
 the average. A short ping selects for response time and says little about the
-capacity of the selected server.
+capacity of the selected server. A proxy on this network that answers the handshake itself, such as one on the
+router, can hide behind the server's own minimum RTT when its exit is near the
+server. When the run measured the gateway on the same family, a shortest handshake
+of at most 2 ms and at most twice the gateway's shortest round trip is taken as
+answered on this network.
 
 ## 7. Statistics
 
@@ -115,10 +120,12 @@ Measurements against live servers are pending.
 | Fewer than six download flows or three upload flows receive a response | `WARN` | Lower bound for the affected direction if measured |
 | Over 5% of host timer wake-ups are more than 10 ms late | `WARN` | Lower bound for that direction |
 | Other host traffic exceeds 10% of the check's own in the loaded direction | `WARN` | Lower bound for that direction |
+| The run measured the gateway on this family, and the shortest local handshake took at most 2 ms and at most twice the gateway's shortest round trip | `WARN` | Note that a device on this network answered the handshake. Keep the rates |
 | Both rates are available and no warning condition applies | `PASS` | Report both rates |
 
 ## Method version changes
 
 | Version | Change |
 |---|---|
+| 2 | A handshake about as fast as the gateway, measured in the same run, notes that a device on this network answered it, such as a proxy on the router whose exit is near the server, which the server's RTT does not show. The public list is read over either family, as its host has no IPv6 address. |
 | 1 | First version. |

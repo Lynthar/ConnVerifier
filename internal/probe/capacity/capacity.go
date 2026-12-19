@@ -36,11 +36,15 @@ const HoldID = "tcp-hold"
 
 // HoldMethodVersion goes up with any change to a rule, a bucket, the heartbeat or
 // the estimator.
-const HoldMethodVersion = 5
+const HoldMethodVersion = 6
 
 // fdReserve is the descriptors a run needs besides its connections: stdio, the
 // runtime's poller and the like.
 const fdReserve = 32
+
+// flowReserve is the flows below the system's flow limit a run stops at: the
+// process's other sockets also count, and Mac runs failed about 70 below it.
+const flowReserve = 128
 
 type Config struct {
 	node              string

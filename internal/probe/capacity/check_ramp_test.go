@@ -97,6 +97,7 @@ func TestRampStatusRules(t *testing.T) {
 	}{
 		{"2 path broke", limitBroken, 89, 100, 11, 100, 165, &drops, limitBroken, result.Invalid, -1, false},
 		{"3 host fd", limitHostFD, 68, 68, 0, 100, 0, nil, limitHostFD, result.Warn, 68, true},
+		{"3 host flows", limitHostFlows, 69, 69, 0, 100, 0, nil, limitHostFlows, result.Warn, 69, true},
 		{"3 host resource", limitHostResource, 72, 72, 0, 100, 0, nil, limitHostResource, result.Warn, 72, true},
 		{"3 host ports", limitHostPorts, 30, 30, 0, 100, 0, nil, limitHostPorts, result.Warn, 30, true},
 		{"3 node busy", limitNodeBusy, 50, 50, 0, 100, 0, nil, limitNodeBusy, result.Warn, 50, true},
@@ -116,7 +117,7 @@ func TestRampStatusRules(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := rampSnapshot{
-				snapshot: snapshot{connects: 100, active: int64(tt.live), host: hostLimits{fdLimit: 100}},
+				snapshot: snapshot{connects: 100, active: int64(tt.live), host: hostLimits{fdLimit: 100, flowLimit: 197}},
 				stop:     tt.stop, peak: 100, evicted: max(11, uint64(tt.lost)),
 				confirmation: rampConfirmation{initial: uint64(tt.before), lost: uint64(tt.lost)},
 			}

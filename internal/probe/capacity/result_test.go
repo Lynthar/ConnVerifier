@@ -67,6 +67,8 @@ func TestEvaluateStatusRules(t *testing.T) {
 			status: result.Invalid, warnings: []string{"warning.host_resource"}},
 		{name: "2 fd limit below target", snap: snapshot{connects: 5, intervalAcks: 4, host: hostLimits{fdLimit: 10}},
 			status: result.Invalid, warnings: []string{"warning.fd_limit"}},
+		{name: "2 flow limit below target", snap: snapshot{connects: 5, intervalAcks: 4, host: hostLimits{fdLimit: 1 << 20, flowLimit: 100}},
+			status: result.Invalid, warnings: []string{"warning.flow_limit"}},
 		{name: "2 port range below target", snap: snapshot{connects: 5, intervalAcks: 4, host: hostLimits{fdLimit: 1 << 20, ephemeralPorts: 3}},
 			status: result.Invalid, warnings: []string{"warning.port_range"}},
 		{name: "2 node full", snap: snapshot{connects: 5, intervalAcks: 4, rejectedBusy: 1, host: roomy},

@@ -1,6 +1,6 @@
 # `gateway` — default gateway round trip and loss
 
-Method version **2**.
+Method version **3**.
 
 ## 1. Question
 
@@ -25,7 +25,10 @@ is the round-trip time and how many probes go unanswered? It needs no node.
   each waiting **900 ms** for its reply, sent without privilege: over an ICMP socket
   on Linux and macOS (Linux grants one only to groups listed in
   `net.ipv4.ping_group_range`), and on Windows through the system's ICMP functions
-  (`IcmpSendEcho2`, `Icmp6SendEcho2`), timed around each call.
+  (`IcmpSendEcho2`, `Icmp6SendEcho2`), timed around each call. Where Linux grants
+  no such socket but the program may open a raw one (root or `CAP_NET_RAW`, as on
+  OpenWrt, whose range is empty), the echoes go over a raw ICMP socket, replies
+  matched by echo identifier.
 - **TCP when ICMP is unavailable or gets no answer at all**: a connection to port
   53, then 80, then 443, one attempt each, until one is answered. A SYN-ACK and a
   reset both answer. The first answer is the first sample; 99 more connections to
@@ -111,4 +114,5 @@ rules change.
 | Version | Change |
 |---|---|
 | 1 | First version. |
+| 3 | Where no unprivileged ICMP socket is granted but a raw one may be opened (root on OpenWrt), the echoes go over the raw socket instead of falling back to TCP. |
 | 2 | Windows sends ICMP echoes too, through the system's ICMP functions, instead of going straight to TCP. On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

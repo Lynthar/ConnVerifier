@@ -83,7 +83,7 @@ func RunTCP(ctx context.Context, cfg RampConfig, inv protocol.Invite, version st
 	granted := time.Duration(g.DurationS) * time.Second
 	stopAt := sess.Created.Add(granted - min(sessionMargin, granted/5))
 	r := newRamp(p, newPortPool(addrs, first, last, known), min(cfg.Max, g.Connections),
-		min(cfg.Rate, g.DialRate), stats.host.fdLimit, stopAt, c.Path.Family)
+		min(cfg.Rate, g.DialRate), stats.host, stopAt, c.Path.Family)
 	s := r.run(ctx)
 	s.host = stats.host
 	end := sess.End() // after every connection is closed: the other order turns its CLOSE into drops

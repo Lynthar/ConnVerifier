@@ -1,6 +1,6 @@
 LibreSpeed TCP goodput: attention (WARN)
 Node: node.example · IPv4 · TCP
-Method version: 1
+Method version: 2
 Elapsed: 20.2 s
 Parameters
   Download connections requested: 6

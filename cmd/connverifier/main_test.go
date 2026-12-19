@@ -189,7 +189,7 @@ func TestMethodDocumentsNameTheVersions(t *testing.T) {
 		{idle.TCPID + ".md", idle.MethodVersion},
 		{idle.UDPID + ".md", idle.MethodVersion},
 		{stability.ID + ".md", stability.MethodVersion},
-		{nat.PMTUID + ".md", nat.MethodVersion},
+		{nat.PMTUID + ".md", nat.PMTUMethodVersion},
 		{nat.NATID + ".md", nat.MethodVersion},
 		{nat.InboundID + ".md", nat.MethodVersion},
 		{portmap.ID + ".md", portmap.MethodVersion},

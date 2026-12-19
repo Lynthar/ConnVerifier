@@ -103,8 +103,10 @@ The programs are not signed by Apple or Microsoft.
   ```
 
 - **Windows**: started from PowerShell or Command Prompt it runs as it is.
-  Double-clicked after a browser download, SmartScreen says "Windows protected
-  your PC": choose More info › Run anyway. With Smart App Control on,
+  Double-clicked after a browser download and extracted with Windows' own Extract
+  All, SmartScreen says "Windows protected your PC": choose More info › Run
+  anyway. Extracted with a tool that does not pass on the download mark, such as
+  7-Zip by default, it starts without asking. With Smart App Control on,
   Windows 11 refuses it; build from source instead.
 
 ### On an OpenWrt router
@@ -424,7 +426,9 @@ Everything is a flag. `check`: `-node`, `-only`, `-family` (both), `-rate` (50),
 `serve`: `-listen` (:7443), `-listen-udp` (the
 `-listen` address), `-listen-quic` (the `-listen` port + 1; `off`), `-quic-port`
 (behind a port mapping), `-listen-udpstp` (the `-listen` port + 2; `off`),
-`-udpstp-port` (behind a port mapping), `-state-dir`, `-max-conns` (20000), `-max-sessions` (64),
+`-udpstp-port` (behind a port mapping), `-state-dir`, `-max-conns` (20000; on macOS
+at most its limit of network flows per program less 1664, 8336 by default),
+`-max-sessions` (64),
 `-max-load-sessions` (1), `-log-connections`, `-listen-ports` (off), `-ports-exclude`
 (22), `-print-ports-rules`, `-listen-alt` (none: another address of this host per
 family for the NAT tests, on the `-listen` port + 3 unless given; add an IPv6 one
@@ -560,8 +564,8 @@ SHELL=/bin/bash
   router and a carrier-grade NAT all count, and RFC 5780 warns that a test shows how
   a NAT behaved then, toward that server. TCP's mapping may differ from UDP's;
   only whether TCP keeps its port is recorded.
-- **An ICMP "too big" can be seen only on some systems.** Linux, and macOS over
-  IPv4, see it; Windows does not yet. Where it cannot be seen, a lost large packet
+- **An ICMP "too big" can be seen only on some systems.** Linux sees it; macOS
+  and Windows do not yet. Where it cannot be seen, a lost large packet
   is reported as not proven rather than as a black hole.
 - **A path that silently drops large packets both ways breaks TCP too.** Unless
   something on it lowers the TCP MSS, the node's TLS connection never completes, and
@@ -611,9 +615,11 @@ SHELL=/bin/bash
   a heartbeat goes unanswered, so those lifetimes are upper bounds.
 - **Host limits bound the result.** One connection is one file descriptor, and one
   source address has about 28,000 ephemeral ports (16,000 on macOS and Windows)
-  per destination. If the client's limit is below the target, or dials fail for
-  lack of either, the result is marked `INVALID` rather than reported as a network
-  limit.
+  per destination. macOS also lets one program hold only so many network flows
+  (10,000 by default, the sysctl `net.necp.max_flows_per_client`), so a Mac counts
+  connections or UDP mappings only up to about 9,870. If the client's limit is
+  below the target, or dials fail for lack of either, the result is marked
+  `INVALID` rather than reported as a network limit.
 - **Other traffic on this machine is counted; other devices' is not.** On Linux,
   macOS and Windows the checks read the byte counters of the interface they leave
   by and report what else crossed it. A load direction where that was more than a

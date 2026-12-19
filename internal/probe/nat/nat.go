@@ -21,7 +21,9 @@ const (
 	PMTUID        = "pmtu"
 	NATID         = "nat"
 	InboundID     = "inbound"
-	MethodVersion = 1
+	MethodVersion = 1 // nat and inbound
+
+	PMTUMethodVersion = 2
 )
 
 const (
@@ -130,8 +132,12 @@ func Run(ctx context.Context, cfg Config, inv protocol.Invite, version string) (
 }
 
 func newCheck(id, node, label string) result.Check {
+	v := MethodVersion
+	if id == PMTUID {
+		v = PMTUMethodVersion
+	}
 	return result.Check{
-		ID: id, MethodVersion: MethodVersion,
+		ID: id, MethodVersion: v,
 		Path:   result.Path{Node: node, Family: nodeclient.Family(node), Protocol: protocolOf(id)},
 		Params: map[string]any{},
 		Node:   &result.NodeReport{Label: label},
@@ -164,6 +170,7 @@ type path struct {
 	local    netip.Addr
 	observed netip.AddrPort // this host's address as the node saw the session's connection
 	family   string
+	sendsDF  bool // this host's UDP probes leave with DF (netx.SendsDF)
 	grant    protocol.NATGrant
 	seq      uint32
 }
@@ -174,6 +181,7 @@ func newPath(sess *nodeclient.Session, main string) *path {
 		main: netip.MustParseAddrPort(main), local: sess.Local.Addr(), family: nodeclient.Family(sess.Addr),
 		grant: *sess.Resp.NAT,
 	}
+	p.sendsDF = netx.SendsDF(p.family)
 	if g := sess.Resp.NAT; g.Port > 0 {
 		p.port = netip.AddrPortFrom(p.main.Addr(), uint16(g.Port))
 	}

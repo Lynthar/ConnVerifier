@@ -81,8 +81,9 @@ Sigstore 公开透明日志里的签名。release 一经发布就不能再改。
   ./connverifier
   ```
 
-- **Windows**：从 PowerShell 或命令提示符启动，直接能跑。浏览器下载后双击，SmartScreen
-  会说「Windows 已保护你的电脑」：点「更多信息 › 仍要运行」。Windows 11 开着智能应用控制时
+- **Windows**：从 PowerShell 或命令提示符启动，直接能跑。浏览器下载、用 Windows 自带的
+  「全部解压缩」解开后双击，SmartScreen 会说「Windows 已保护你的电脑」：点「更多信息 ›
+  仍要运行」。用不传下载标记的工具解压（如默认设置的 7-Zip），双击直接运行、不提示。Windows 11 开着智能应用控制时
   会直接拒绝它，这时请从源码构建。
 
 ### 在 OpenWrt 路由器上
@@ -323,7 +324,7 @@ TCP 连接上限：通过（PASS）
 `-family`（两族）、`-ports`（全部）、`-rate`（400）、`-states`（4000）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`、`-yes`。`stability`：`-node`、`-only`（三项）、
 `-family`（两族）、`-duration`（32m）、`-dial-timeout`（5s）、`-format`、`-detail`、`-no-save`、`-fail-on`、`-lang`。`report`：`-list`、`-detail`、`-format`、`-lang`。`share`：`-o`、`-detail`、`-format`、`-lang`。`compare`：`-node`、`-family`（两族）、`-days`（0＝全部已存结果）、`-format`、`-lang`。`serve`：
 `-listen`（:7443）、`-listen-udp`（同 `-listen`）、`-listen-quic`（`-listen` 的端口 + 1；`off` 关闭）、
-`-quic-port`（经端口映射时）、`-listen-udpstp`（`-listen` 的端口 + 2；`off` 关闭）、`-udpstp-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000）、
+`-quic-port`（经端口映射时）、`-listen-udpstp`（`-listen` 的端口 + 2；`off` 关闭）、`-udpstp-port`（经端口映射时）、`-state-dir`、`-max-conns`（20000；macOS 上至多为它每个程序的网络流上限减 1664，默认 8336）、
 `-max-sessions`（64）、`-max-load-sessions`（1）、`-log-connections`、`-listen-ports`（关）、`-ports-exclude`（22）、
 `-print-ports-rules`、`-listen-alt`（无；本机每个地址族的另一个地址，供 NAT 测试用，端口不写就用 `-listen` 的端口 + 3；IPv6 的那个加地址时带 `preferred_lft 0`，让本机仍从主地址发包）。`invite create`：`-label`、`-addr`（可重复）、
 `-udp-port`（第一个 `-addr` 的端口）、`-max-sessions`（2）、`-max-connections`（20000）、
@@ -427,7 +428,7 @@ Cloudflare 的测速域名在大陆时通时断，LibreSpeed 公共列表上最�
 - **外部工具的数值按原工具转述。** 本工具不验证 Ookla 或 iperf3 的测法，也不用它们判断三种用途。Ookla 自己选地址族，`-family` 对它无效。
 - **NAT 行为是整条路叠加的结果。** 本机防火墙、路由器、运营商的 CGN 都算在内；RFC 5780 也提醒，测试只反映 NAT 当时对那台服务器的表现。
   TCP 的映射可能和 UDP 不同，只记 TCP 是否保持端口号。
-- **ICMP「太大」只在部分系统上看得到。** Linux 和 macOS（IPv4）看得到，Windows 暂时看不到。看不到时，丢掉的大包只记「未能证明」，不判黑洞。
+- **ICMP「太大」只在部分系统上看得到。** Linux 看得到，macOS 与 Windows 暂时看不到。看不到时，丢掉的大包只记「未能证明」，不判黑洞。
 - **两个方向都无声丢大包的路，TCP 也会坏。** 除非路上有设备改小 TCP 的 MSS，到节点的 TLS 连接建不起来，要节点的检查报 `ERROR`，而不是给出一个大小。
 - **UDP 容量是单流、到一个节点的。** `udp-load` 只发一条流，IP 包至多 1250 字节；约 1 Gbit/s 以上本机或节点可能先到头，
   那时报的是下限。它的数值在受控链路上验到 1 Gbit/s，并与参考实现在同一条链路上对过；真实线路只验过一条，在 500 Mbit/s 以下。
@@ -452,7 +453,8 @@ Cloudflare 的测速域名在大陆时通时断，LibreSpeed 公共列表上最�
 - **悄悄的掉线要靠心跳发现。** 关闭和重置一到就能看见，但被 NAT 悄悄遗忘的连接要等心跳
   没有回应才发现，这类掉线的存活时长是上界。
 - **本机上限会框住结果。** 一条连接占一个文件描述符；单个源地址对同一个目标只有约 28000 个
-  临时端口（macOS 与 Windows 约 16000）。客户端上限低于目标，或拨号因此失败，结果会标成
+  临时端口（macOS 与 Windows 约 16000）。macOS 还限制一个程序同时持有的网络流（默认 10000，
+  sysctl `net.necp.max_flows_per_client`），所以在 Mac 上连接数或 UDP 映射只数到约 9870。客户端上限低于目标，或拨号因此失败，结果会标成
   `INVALID`，而不是当成网络的上限报出来。
 - **本机别的流量会算，别的设备的不会。** 在 Linux、macOS 和 Windows 上，检查会读出口网卡的字节计数，
   报出除自己以外还有多少流量经过；负载某个方向上它超过检查自身流量的一成，那个方向的 goodput

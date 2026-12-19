@@ -6,19 +6,19 @@ document below with that id is the one that version follows.
 
 | Check id | Method version | Document |
 |---|---|---|
-| `tcp-hold` | 5 | [tcp-hold.md](tcp-hold.md) |
-| `tcp-capacity` | 6 | [tcp-capacity.md](tcp-capacity.md) |
-| `udp-capacity` | 1 | [udp-capacity.md](udp-capacity.md) |
-| `gateway` | 2 | [gateway.md](gateway.md) |
+| `tcp-hold` | 6 | [tcp-hold.md](tcp-hold.md) |
+| `tcp-capacity` | 7 | [tcp-capacity.md](tcp-capacity.md) |
+| `udp-capacity` | 2 | [udp-capacity.md](udp-capacity.md) |
+| `gateway` | 3 | [gateway.md](gateway.md) |
 | `dns` | 2 | [dns.md](dns.md) |
 | `udp-baseline` | 2 | [udp-baseline.md](udp-baseline.md) |
 | `tcp-baseline` | 2 | [tcp-baseline.md](tcp-baseline.md) |
 | `tcp-load` | 6 | [tcp-load.md](tcp-load.md) |
 | `quic-load` | 6 | [quic-load.md](quic-load.md) |
 | `udp-load` | 1 | [udp-load.md](udp-load.md) |
-| `ndt7` | 1 | [ndt7.md](ndt7.md) |
-| `cloudflare` | 1 | [cloudflare.md](cloudflare.md) |
-| `librespeed` | 1 | [librespeed.md](librespeed.md) |
+| `ndt7` | 2 | [ndt7.md](ndt7.md) |
+| `cloudflare` | 2 | [cloudflare.md](cloudflare.md) |
+| `librespeed` | 2 | [librespeed.md](librespeed.md) |
 | `ookla` | 1 | [ookla.md](ookla.md) |
 | `iperf3` | 1 | [iperf3.md](iperf3.md) |
 | `tcp-ports` | 3 | [tcp-ports.md](tcp-ports.md) |
@@ -26,7 +26,7 @@ document below with that id is the one that version follows.
 | `tcp-idle` | 1 | [tcp-idle.md](tcp-idle.md) |
 | `udp-idle` | 1 | [udp-idle.md](udp-idle.md) |
 | `stability` | 1 | [stability.md](stability.md) |
-| `pmtu` | 1 | [pmtu.md](pmtu.md) |
+| `pmtu` | 2 | [pmtu.md](pmtu.md) |
 | `nat` | 1 | [nat.md](nat.md) |
 | `inbound` | 1 | [inbound.md](inbound.md) |
 | `portmap` | 1 | [portmap.md](portmap.md) |

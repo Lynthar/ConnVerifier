@@ -63,6 +63,9 @@ func addHostMetrics(c *result.Check, h hostLimits) {
 	if h.fdLimit > 0 {
 		c.Metrics = append(c.Metrics, result.Count("host.fd_limit", h.fdLimit))
 	}
+	if h.flowLimit > 0 {
+		c.Metrics = append(c.Metrics, result.Count("host.flow_limit", h.flowLimit))
+	}
 	if h.ephemeralPorts > 0 {
 		c.Metrics = append(c.Metrics, result.Count("host.ephemeral_ports", uint64(h.ephemeralPorts)))
 	}
@@ -189,6 +192,9 @@ func limitWarnings(s snapshot, cfg Config, ri runInfo) []result.Message {
 	}
 	if s.host.fdLimit > 0 && s.host.fdLimit < uint64(target)+fdReserve {
 		w = append(w, msg("tcp_hold.warning.fd_limit", map[string]any{"limit": s.host.fdLimit, "target": target}, "host.fd_limit"))
+	}
+	if s.host.flowLimit > 0 && s.host.flowLimit < uint64(target)+flowReserve {
+		w = append(w, msg("tcp_hold.warning.flow_limit", map[string]any{"limit": s.host.flowLimit, "target": target}, "host.flow_limit"))
 	}
 	if s.host.ephemeralPorts > 0 && s.host.ephemeralPorts < target {
 		w = append(w, msg("tcp_hold.warning.port_range", map[string]any{"ports": s.host.ephemeralPorts, "target": target}, "host.ephemeral_ports"))

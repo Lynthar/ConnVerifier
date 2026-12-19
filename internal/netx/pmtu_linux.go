@@ -133,3 +133,43 @@ func synMSS(c net.Conn) (int, bool) {
 }
 
 func tooBigVisible(string) bool { return true }
+
+func keepFragSizes(c syscall.Conn) bool {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return false
+	}
+	var v4, v6 error
+	if cerr := raw.Control(func(fd uintptr) {
+		v4 = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_RECVFRAGSIZE, 1)
+		v6 = unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_RECVFRAGSIZE, 1)
+	}); cerr != nil {
+		return false
+	}
+	return v4 == nil || v6 == nil
+}
+
+func readFrag(pc net.PacketConn, b []byte) (int, net.Addr, int, error) {
+	uc, ok := pc.(*net.UDPConn)
+	if !ok {
+		n, from, err := pc.ReadFrom(b)
+		return n, from, -1, err
+	}
+	var oob [64]byte
+	n, oobn, _, from, err := uc.ReadMsgUDP(b, oob[:])
+	if err != nil {
+		return n, nil, -1, err
+	}
+	msgs, err := unix.ParseSocketControlMessage(oob[:oobn])
+	if err != nil {
+		return n, from, -1, nil
+	}
+	for _, m := range msgs {
+		v4 := m.Header.Level == unix.IPPROTO_IP && m.Header.Type == unix.IP_RECVFRAGSIZE
+		v6 := m.Header.Level == unix.IPPROTO_IPV6 && m.Header.Type == unix.IPV6_RECVFRAGSIZE
+		if (v4 || v6) && len(m.Data) >= 4 {
+			return n, from, int(binary.NativeEndian.Uint32(m.Data)), nil
+		}
+	}
+	return n, from, 0, nil
+}

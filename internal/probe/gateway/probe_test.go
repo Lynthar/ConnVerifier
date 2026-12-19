@@ -10,7 +10,7 @@ import (
 	"github.com/Lynthar/ConnVerifier/internal/netx"
 )
 
-// Echoes to this host itself are answered wherever unprivileged ICMP exists, and
+// Echoes to this host itself are answered wherever an ICMP socket can be had, and
 // always on Windows; the sequence numbers cross 65535 to show they wrap.
 func TestICMPLoopback(t *testing.T) {
 	for _, a := range []string{"127.0.0.1", "::1"} {
@@ -19,7 +19,7 @@ func TestICMPLoopback(t *testing.T) {
 			t.Fatalf("%s: the ICMP functions failed: %v", a, err)
 		}
 		if err != nil {
-			t.Logf("%s: no unprivileged ICMP here: %v", a, err)
+			t.Logf("%s: no ICMP socket here: %v", a, err)
 			continue
 		}
 		rs := sample(t.Context(), p, 1<<16-2, 4, time.Millisecond)

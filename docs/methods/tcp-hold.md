@@ -1,6 +1,6 @@
 # `tcp-hold` — long-lived TCP connections
 
-Method version **5**.
+Method version **6**.
 
 Up to method version 5 this check was named `tcp-capacity`; that name now belongs to the check that finds how many connections a path holds.
 
@@ -86,7 +86,8 @@ The wire format is in [../protocol.md](../protocol.md).
   up to one `heartbeat_ms` plus `io_timeout_ms`.
 - A result is `INVALID` when something other than the network bounded it: the client
   host (any dial failing for lack of host resources, an open-file limit
-  `host.fd_limit` below the target + 32, or an ephemeral port range
+  `host.fd_limit` below the target + 32, a limit on network flows per program
+  `host.flow_limit` below the target + 128 (macOS), or an ephemeral port range
   `host.ephemeral_ports` below the target) or the node (any `busy` or `quota`
   rejection, or fewer connections granted than asked for). Host values the platform
   does not report are absent, not zero. The Go runtime raises the soft open-file
@@ -97,7 +98,8 @@ The wire format is in [../protocol.md](../protocol.md).
 
 ## 6. Influences
 
-- **Client host:** each connection needs a file descriptor, and one source address
+- **Client host:** each connection needs a file descriptor (and on macOS a network
+  flow, 10,000 per program by default), and one source address
   has a limited number of ephemeral ports per destination address and port (about
   28,000 on Linux and 16,000 on macOS and Windows by default).
 - **Node:** its connection limit and the invite's limits; both are reported.
@@ -159,7 +161,7 @@ none holds the status is `PASS`.
 | # | Condition | Status | Messages |
 |---|---|---|---|
 | 1 | No connection admitted | `ERROR` if tickets were rejected, dials failed (naming the host as the cause when every failure was a host resource error) or no handshake finished; otherwise `INVALID` if the node refused for `busy` or `quota`, else `INVALID` because the run ended first | the cause |
-| 2 | A bound outside the network: a host resource dial error, `host.fd_limit` < target + 32, `host.ephemeral_ports` < target, any `rejected.busy` or `rejected.quota`, or fewer connections granted than asked | `INVALID` | a warning per condition that holds |
+| 2 | A bound outside the network: a host resource dial error, `host.fd_limit` < target + 32, `host.flow_limit` < target + 128, `host.ephemeral_ports` < target, any `rejected.busy` or `rejected.quota`, or fewer connections granted than asked | `INVALID` | a warning per condition that holds |
 | 3 | `drops` > 0 | `WARN` | an inference per non-empty drop bucket; not proven: exact lifetimes, when `drops.timeout` > 0 |
 | 4 | The node granted a lower dial rate, or its session length ended the run | `WARN` | a warning each |
 | 5 | `heartbeats.interval_acked` = 0 | `WARN` | not proven: no connection was seen idle for a full heartbeat interval |
@@ -176,6 +178,7 @@ status rules change.
 
 | Version | Change |
 |---|---|
+| 6 | On macOS, a limit on network flows per program below the target + 128 makes the result `INVALID`: past it new connections hang without an error. |
 | 5 | A CLOSE from the node before ACCEPT is a rejection (`rejected.other`), no longer a handshake error: a run that ended that way before any connection was admitted is `INVALID`, not `ERROR`. A node at the session's connections admits a new one in place of the one it heard from longest ago, so a connection dropped in silence no longer holds its place until the node's idle timeout: the reconnects were refused for `quota`, which made the result `INVALID`. |
 | 4 | On Windows, heartbeat round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
 | 3 | Runs against a node session (protocol v2): rejections and node closes are counted apart from drops; closes are detected on arrival; node limits make the result `INVALID`. |

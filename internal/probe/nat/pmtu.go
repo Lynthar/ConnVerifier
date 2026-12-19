@@ -18,20 +18,23 @@ import (
 // direction is one way's search and what it saw of ICMP too-big: visible says
 // whether such a message would have been seen at all.
 type direction struct {
-	s       search
-	ok      bool
-	visible bool
-	tooBig  int // messages seen
-	icmpMTU int // the least MTU they named, 0 when none named one
+	s          search
+	ok         bool
+	visible    bool
+	tooBig     int  // messages seen
+	icmpMTU    int  // the least MTU they named, 0 when none named one
+	fragmented int  // probes the node said arrived in fragments (up only)
+	blind      bool // up: this host sends without DF and the node cannot tell fragments
 }
 
 // sizer probes one direction over a socket connected to the node's STAMP port.
 type sizer struct {
-	c     *net.UDPConn
-	p     *path
-	wait  time.Duration
-	downs int // NATSizeDown the node will still send
-	icmp  *direction
+	c         *net.UDPConn
+	p         *path
+	wait      time.Duration
+	downs     int // NATSizeDown the node will still send
+	icmp      *direction
+	nodeTells bool // the last size acknowledgement could say whether the probe was split
 }
 
 var errBudget = errors.New("the node's probe budget is spent")
@@ -39,10 +42,21 @@ var errBudget = errors.New("the node's probe budget is spent")
 // minWait is the shortest an answer is waited for, whatever the round trip.
 const minWait = 300 * time.Millisecond
 
-// up sends a size probe and waits for its acknowledgement of the same size.
+// up sends a size probe and waits for its acknowledgement of the same size. A
+// probe the node says arrived in fragments did not fit; nodeTells records whether
+// the node could say.
 func (z *sizer) up(ctx context.Context, size int) (bool, error) {
 	req := protocol.NAT{Kind: protocol.NATSizeProbe, SSID: z.p.ssid, Seq: z.p.next(), Size: uint16(size - z.p.ipOverhead())}
-	return z.exchange(ctx, req, protocol.NATSizeAck, req.Size)
+	ack, ok, err := z.exchange(ctx, req, protocol.NATSizeAck, req.Size)
+	if !ok {
+		return false, err
+	}
+	z.nodeTells = ack.MTU != protocol.NATMTUUnknown
+	if z.nodeTells && ack.MTU != protocol.NATMTUNone {
+		z.icmp.fragmented++
+		return false, nil
+	}
+	return true, nil
 }
 
 // down asks the node for a datagram of size and waits for it.
@@ -52,15 +66,16 @@ func (z *sizer) down(ctx context.Context, size int) (bool, error) {
 	}
 	z.downs--
 	req := protocol.NAT{Kind: protocol.NATSizeRequest, SSID: z.p.ssid, Seq: z.p.next(), Size: uint16(size - z.p.ipOverhead())}
-	return z.exchange(ctx, req, protocol.NATSizeDown, req.Size)
+	_, ok, err := z.exchange(ctx, req, protocol.NATSizeDown, req.Size)
+	return ok, err
 }
 
 // exchange sends req and reads until the answer of kind and size to its sequence
 // or the wait passes. An EMSGSIZE on the socket is an ICMP too-big arriving
-// (Linux, and macOS for IPv4 on a connected socket); the exchange goes on.
-func (z *sizer) exchange(ctx context.Context, req protocol.NAT, kind byte, size uint16) (bool, error) {
+// (Linux); the exchange goes on.
+func (z *sizer) exchange(ctx context.Context, req protocol.NAT, kind byte, size uint16) (protocol.NAT, bool, error) {
 	if ctx.Err() != nil {
-		return false, ctx.Err()
+		return protocol.NAT{}, false, ctx.Err()
 	}
 	deadline := time.Now().Add(z.wait)
 	z.c.SetDeadline(deadline)
@@ -73,7 +88,7 @@ func (z *sizer) exchange(ctx context.Context, req protocol.NAT, kind byte, size 
 			break
 		}
 		if !z.tooBig(err) {
-			return false, err
+			return protocol.NAT{}, false, err
 		}
 	}
 	buf := make([]byte, protocol.NATMaxSize+1)
@@ -84,13 +99,13 @@ func (z *sizer) exchange(ctx context.Context, req protocol.NAT, kind byte, size 
 		case z.tooBig(err):
 			continue
 		case errors.Is(err, os.ErrDeadlineExceeded):
-			return false, nil
+			return protocol.NAT{}, false, nil
 		default:
-			return false, err
+			return protocol.NAT{}, false, err
 		}
 		p, perr := protocol.ParseNAT(buf[:n], z.p.key)
 		if perr == nil && p.Kind == kind && p.Seq == req.Seq && p.Size == size {
-			return true, nil
+			return p, true, nil
 		}
 	}
 }
@@ -132,10 +147,14 @@ func measurePMTU(ctx context.Context, c *result.Check, p *path) {
 	up.visible = netx.TooBigVisible(p.family)
 	z := &sizer{c: conn, p: p, wait: replyWait, downs: p.grant.Downs, icmp: &up}
 	sent := time.Now()
-	if ok, _ := z.up(ctx, small); ok {
+	answered, _ := z.up(ctx, small)
+	if answered {
 		z.wait = min(replyWait, max(minWait, 4*time.Since(sent)))
 	}
-	up.s, up.ok = findPMTU(ctx, z.up, small, top)
+	// Without DF, a probe split on the way arrives whole and would read as fitting.
+	if up.blind = answered && !z.nodeTells && !p.sendsDF; !up.blind {
+		up.s, up.ok = findPMTU(ctx, z.up, small, top)
+	}
 	z.icmp = &down
 	down.s, down.ok = findPMTU(ctx, z.down, small, top)
 	down.visible, down.icmpMTU = nodeICMP(ctx, z, small)

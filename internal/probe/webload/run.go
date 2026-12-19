@@ -21,7 +21,7 @@ import (
 const (
 	CloudflareID  = "cloudflare"
 	LibreSpeedID  = "librespeed"
-	MethodVersion = 1
+	MethodVersion = 2
 	mb            = 1_000_000
 
 	phaseTime   = 10 * time.Second // each direction
