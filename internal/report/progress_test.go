@@ -23,45 +23,45 @@ func TestProgress(t *testing.T) {
 		want       string
 	}{
 		{"redirected English", "en", false,
-			"[1/5] UDP round trip and loss, TCP round trip (IPv4)…\n" +
-				"  UDP round trip and loss (IPv4): pass\n  TCP round trip (IPv4): fail\n" +
-				"[2/5] DNS resolver (IPv6)…\n  DNS resolver (IPv6): pass\n  DNS resolver (IPv6): attention\n" +
-				"[3/5] TCP load (IPv4)…\nlog message\n  TCP load (IPv4): attention\n" +
+			"[1/5] UDP RTT and packet loss, TCP RTT (IPv4)…\n" +
+				"  UDP RTT and packet loss (IPv4): pass\n  TCP RTT (IPv4): fail\n" +
+				"[2/5] DNS resolver (IPv6)…\n  DNS resolver (IPv6): pass\n  DNS resolver (IPv6): warning\n" +
+				"[3/5] TCP load (IPv4)…\nlog message\n  TCP load (IPv4): warning\n" +
 				"[4/5] TCP long-lived connections…\n  TCP long-lived connections (IPv6): pass\n" +
 				"[5/5] TCP ports (IPv6)…\nafter close"},
 		{"redirected Chinese", "zh-CN", false,
-			"[1/5] UDP 往返与丢包、TCP 往返（IPv4）…\n" +
-				"  UDP 往返与丢包（IPv4）：通过\n  TCP 往返（IPv4）：未达标\n" +
-				"[2/5] DNS 解析器（IPv6）…\n  DNS 解析器（IPv6）：通过\n  DNS 解析器（IPv6）：注意\n" +
-				"[3/5] TCP 跑满（IPv4）…\nlog message\n  TCP 跑满（IPv4）：注意\n" +
+			"[1/5] UDP 往返时延与丢包、TCP 往返时延（IPv4）…\n" +
+				"  UDP 往返时延与丢包（IPv4）：通过\n  TCP 往返时延（IPv4）：未达标\n" +
+				"[2/5] DNS 解析器（IPv6）…\n  DNS 解析器（IPv6）：通过\n  DNS 解析器（IPv6）：警告\n" +
+				"[3/5] TCP 负载（IPv4）…\nlog message\n  TCP 负载（IPv4）：警告\n" +
 				"[4/5] TCP 长连接…\n  TCP 长连接（IPv6）：通过\n" +
 				"[5/5] TCP 端口（IPv6）…\nafter close"},
 		{"terminal English", "en", true,
-			"\r[1/5] UDP round trip and loss, TCP round trip (IPv4)…" +
-				erase(53) + "  UDP round trip and loss (IPv4): pass\n\r[1/5] TCP round trip (IPv4)…" +
-				erase(28) + "  TCP round trip (IPv4): fail\n" +
-				"\r[2/5] DNS resolver (IPv6)…" + erase(26) + "  DNS resolver (IPv6): pass\n  DNS resolver (IPv6): attention\n" +
+			"\r[1/5] UDP RTT and packet loss, TCP RTT (IPv4)…" +
+				erase(46) + "  UDP RTT and packet loss (IPv4): pass\n\r[1/5] TCP RTT (IPv4)…" +
+				erase(21) + "  TCP RTT (IPv4): fail\n" +
+				"\r[2/5] DNS resolver (IPv6)…" + erase(26) + "  DNS resolver (IPv6): pass\n  DNS resolver (IPv6): warning\n" +
 				"\r[3/5] TCP load (IPv4)…\r[3/5] TCP load (IPv4): downstream 312 Mbit/s" +
 				"\r[3/5] TCP load (IPv4): downstream 312 · upstream 7 Mbit/s" +
 				erase(57) + "log message\n\r[3/5] TCP load (IPv4): downstream 312 · upstream 7 Mbit/s" +
-				erase(57) + "  TCP load (IPv4): attention\n" +
+				erase(57) + "  TCP load (IPv4): warning\n" +
 				"\r[4/5] TCP long-lived connections…\r[4/5] TCP long-lived connections (IPv6): target 10, active 8, drops 2" +
 				erase(69) + "  TCP long-lived connections (IPv6): pass\n" +
-				"\r[5/5] TCP ports (IPv6)…\r[5/5] TCP ports (IPv6), pass 1: 2/10, reached 1—paused: control down" +
-				"\r[5/5] TCP ports (IPv6), pass 1: 5/10, reached 4" + spaces(21) + erase(47) + "after close"},
+				"\r[5/5] TCP ports (IPv6)…\r[5/5] TCP ports (IPv6), pass 1: 2/10, reached 1—paused: control port not responding" +
+				"\r[5/5] TCP ports (IPv6), pass 1: 5/10, reached 4" + spaces(36) + erase(47) + "after close"},
 		{"terminal Chinese", "zh-CN", true,
-			"\r[1/5] UDP 往返与丢包、TCP 往返（IPv4）…" +
-				erase(39) + "  UDP 往返与丢包（IPv4）：通过\n\r[1/5] TCP 往返（IPv4）…" +
-				erase(23) + "  TCP 往返（IPv4）：未达标\n" +
-				"\r[2/5] DNS 解析器（IPv6）…" + erase(25) + "  DNS 解析器（IPv6）：通过\n  DNS 解析器（IPv6）：注意\n" +
-				"\r[3/5] TCP 跑满（IPv4）…\r[3/5] TCP 跑满（IPv4）：下行 312 Mbit/s" +
-				"\r[3/5] TCP 跑满（IPv4）：下行 312 · 上行 7 Mbit/s" +
-				erase(48) + "log message\n\r[3/5] TCP 跑满（IPv4）：下行 312 · 上行 7 Mbit/s" +
-				erase(48) + "  TCP 跑满（IPv4）：注意\n" +
-				"\r[4/5] TCP 长连接…\r[4/5] TCP 长连接（IPv6）：目标 10，在线 8，掉线 2" +
+			"\r[1/5] UDP 往返时延与丢包、TCP 往返时延（IPv4）…" +
+				erase(47) + "  UDP 往返时延与丢包（IPv4）：通过\n\r[1/5] TCP 往返时延（IPv4）…" +
+				erase(27) + "  TCP 往返时延（IPv4）：未达标\n" +
+				"\r[2/5] DNS 解析器（IPv6）…" + erase(25) + "  DNS 解析器（IPv6）：通过\n  DNS 解析器（IPv6）：警告\n" +
+				"\r[3/5] TCP 负载（IPv4）…\r[3/5] TCP 负载（IPv4）：下行 312 Mbit/s" +
+				"\r[3/5] TCP 负载（IPv4）：下行 312 · 上行 7 Mbit/s" +
+				erase(48) + "log message\n\r[3/5] TCP 负载（IPv4）：下行 312 · 上行 7 Mbit/s" +
+				erase(48) + "  TCP 负载（IPv4）：警告\n" +
+				"\r[4/5] TCP 长连接…\r[4/5] TCP 长连接（IPv6）：目标 10，活动 8，中断 2" +
 				erase(49) + "  TCP 长连接（IPv6）：通过\n" +
-				"\r[5/5] TCP 端口（IPv6）…\r[5/5] TCP 端口（IPv6），第 1 遍：2/10，通 1（暂停，对照端口不通）" +
-				"\r[5/5] TCP 端口（IPv6），第 1 遍：5/10，通 4" + spaces(22) + erase(43) + "after close"},
+				"\r[5/5] TCP 端口（IPv6）…\r[5/5] TCP 端口（IPv6），第 1 遍：2/10，连通 1（暂停，对照端口无应答）" +
+				"\r[5/5] TCP 端口（IPv6），第 1 遍：5/10，连通 4" + spaces(24) + erase(45) + "after close"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cat, err := i18n.Load(tt.lang)
@@ -201,8 +201,8 @@ func TestStabilityProgress(t *testing.T) {
 	p50, loss := 8.5, 2.0
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	for _, tc := range []struct{ lang, elapsed, echo, count, event string }{
-		{"en", "12 s / 2 min 0 s", "round trip 8.5 ms · loss 2%", "events 1", "The public address changed."},
-		{"zh-CN", "已跑 12 秒 / 共 2 分 0 秒", "时延 8.5 ms · 丢包 2%", "事件 1", "公网地址变了。"},
+		{"en", "12 s / 2 min 0 s", "RTT 8.5 ms · loss 2%", "events 1", "The public address changed."},
+		{"zh-CN", "已运行 12 秒 / 共 2 分 0 秒", "时延 8.5 ms · 丢包 2%", "事件 1", "公网地址发生变化。"},
 	} {
 		cat, _ := i18n.Load(tc.lang)
 		tick := progress.Event{Kind: progress.Tick, Check: "stability", Family: "ipv4", Elapsed: 12 * time.Second, Duration: 2 * time.Minute,
@@ -274,7 +274,7 @@ func TestStabilityIntervalProgress(t *testing.T) {
 	e.Timeline.Open, e.Timeline.DurationMs = false, 20000
 	p.Send(e)
 	p.Close()
-	if got := out.String(); !strings.Contains(got, "began") || strings.Count(got, "No echo came back") != 1 {
+	if got := out.String(); !strings.Contains(got, "began") || strings.Count(got, "No echo reply was received") != 1 {
 		t.Fatalf("terminal announcements: %q", got)
 	}
 	if got := ProgressText(cat, e); !strings.Contains(got, "20 s") || strings.Contains(got, "began") {

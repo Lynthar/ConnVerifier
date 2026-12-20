@@ -4,34 +4,34 @@ Method version: 2
 Elapsed: 48 s
 Parameters
   Dial timeout: 5 s
-  Aim (at once): 20000
-  New per second: 200
+  Target (concurrent): 20000
+  Maximum new per second: 200
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-test
-  This host's address as the node saw it: 198.51.100.7:51234
-  Granted: connections 20000 · new per second 200 · length 60 min · idle 1 min · STAMP per second 4600
+  This host's address as seen by the node: 198.51.100.7:51234
+  Granted: connections 20000 · new per second 200 · duration 60 min · idle 1 min · STAMP per second 4600
   Load at start: sessions 1 · connections 12/20000
   Load at end: sessions 0 · connections 12/20000
 Observed
-  Most at once: 1980
+  Maximum concurrent: 1980
   Peak: 1980
   Opened: 2004
   Answered: 1980
-  No answer: 23
+  No response: 23
   Unreachable: 1
   Other failures: 0
   Host resource failures: 0
-  Pushed out: 0
-  Slowdowns: 0
-  Final pace (per second): 200
+  Evicted: 0
+  Rate reductions: 0
+  Final rate (per second): 200
   Source ports used: 2004
-  Ports skipped as taken: 0
-  Ramp time: 15 s
-  Echo round trip p50: 27.3 ms (5940 samples)
-  Echo round trip p95: 36.3 ms (5940 samples)
-  Echo round trip p99: 36.3 ms (5940 samples)
+  Ports skipped (in use): 0
+  Ramp-up time: 15 s
+  Echo RTT p50: 27.3 ms (n = 5940)
+  Echo RTT p95: 36.3 ms (n = 5940)
+  Echo RTT p99: 36.3 ms (n = 5940)
   Host open-file limit: 8192
   Host ephemeral ports: 16384
 Inferred
-  - At 1980 mappings the path stopped admitting new ones while the established ones stayed up: that is how many UDP mappings this path has left for this host now.
+  - At 1980 mappings the path stopped admitting new mappings while established ones remained up. This is the number of UDP mappings currently available to this host on this path.

@@ -1,4 +1,4 @@
-TCP port availability: attention (WARN)
+TCP port availability: warning (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
 Method version: 3
 Elapsed: 2.85 min
@@ -6,42 +6,42 @@ Parameters
   Control port: 7445
   Ports: 1-65535
   Probe packets per second: 400
-  Router states at most: 4000
+  Maximum router states: 4000
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-golden
-  Granted: connections 1 · new per second 1 · length 1440 min · idle 1 s · port probes per second 402
+  Granted: connections 1 · new per second 1 · duration 1440 min · idle 1 s · port probes per second 402
 Observed
   Ports tested: 65531
-  Open: reached the node and came back: 65522
+  Open: reached the node, reply received: 65522
   Reached the node on another port: 1
-  Answered by something other than the node: 1
+  Answered by a device other than the node: 1
   Refused with a reset: 6
   No answer: 1
   Open, reached the node from another address: 2
-  Not sent: this host could not: 0
-  Not tested: the run stopped first: 0
+  Not sent: this host could not send: 0
+  Not tested: the run stopped beforehand: 0
   Not received by the node: its own or excluded ports: 3
   Control port · Probes sent: 1200
   Control port · Lost (no reply in time): 3
-  Control port · Loss: 0.25% (95% interval 0.09–0.73%, samples: 1200)
-  Control port · Round trip p50: 35 ms (1197 samples)
+  Control port · Loss: 0.25% (95% confidence interval 0.09–0.73%, n = 1200)
+  Control port · RTT p50: 35 ms (n = 1197)
   Passes: 3
-  Pauses for the control port: 1
+  Pauses due to the control port: 1
   Probes per second at the end: 200
   Router states allowed at the end: 2000
-  Ports that may only have lost their probes, at most: 0
+  Ports possibly unreached only because of probe loss, at most: 0
 Inferred
-  - Ports with no answer, neither a handshake nor a reset, on any pass, so filtered somewhere between this host and the node: 1 — 25
-  - Ports refused with a reset, which the node never sends to a probe, so something on the path did: 6 — 135–139, 445
-  - Ports where the handshake completed but no answer from the node came, so something on the way answered in its place (a transparent proxy, a firewall, a captive portal): 1 — 80
-  - Ports whose probes reached the node on another port, so something on the path rewrote it: 1 — 8080
-  - Open ports whose connection reached the node from another address than the session's: 2. A proxy or a second exit on the way, such as routing by port, is the usual cause.
+  - Ports with no answer (neither a handshake nor a reset) on any pass, therefore filtered somewhere between this host and the node: 1 — 25
+  - Ports refused with a reset, which the node never sends to a probe, so a device on the path sent it: 6 — 135–139, 445
+  - Ports where the handshake completed but no answer from the node was received, so a device on the path answered in its place (a transparent proxy, a firewall, a captive portal): 1 — 80
+  - Ports whose probes reached the node on another port, so a device on the path rewrote the port: 1 — 8080
+  - Open ports whose connection reached the node from an address other than the session's: 2. The usual cause is a proxy or a second exit on the path, such as port-based routing.
 Not proven
-  - Ports the node does not receive on, its own and those its operator excluded, were not tested: 3 — 22, 7443, 7445
-  - A port not reached is blocked somewhere between this host and the node, the node's own network included: a cloud firewall left closed looks the same. Probes are this tool's own packets, so a filter that looks at content may treat a real application differently.
+  - Ports on which the node does not receive probes (its own and those excluded by its operator) were not tested: 3 — 22, 7443, 7445
+  - An unreached port is blocked somewhere between this host and the node, including the node's own network; a closed cloud firewall produces the same result. Probes are this tool's own packets, so a content-inspecting filter may treat a real application differently.
 
-UDP port availability: attention (WARN)
+UDP port availability: warning (WARN)
 Node: 192.0.2.10:7443 · IPv4 · UDP
 Method version: 3
 Elapsed: 16.9 min
@@ -49,36 +49,36 @@ Parameters
   Control port: 7445
   Ports: 1-65535
   Probe packets per second: 400
-  Router states at most: 4000
+  Maximum router states: 4000
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-golden
-  Granted: connections 1 · new per second 1 · length 1440 min · idle 1 s · port probes per second 402
+  Granted: connections 1 · new per second 1 · duration 1440 min · idle 1 s · port probes per second 402
 Observed
   Ports tested: 65531
-  Open: reached the node and came back: 65527
+  Open: reached the node, reply received: 65527
   Reached the node on another port: 0
-  Answered by something other than the node: 1
+  Answered by a device other than the node: 1
   No answer: the probe never reached the node: 1
-  No answer: the node answered, the answer did not come back: 1
+  No answer: the node replied, but the reply was not received: 1
   Reached the node from another address, not answered: 1
-  Not sent: this host could not: 0
-  Not tested: the run stopped first: 0
+  Not sent: this host could not send: 0
+  Not tested: the run stopped beforehand: 0
   Not received by the node: its own or excluded ports: 4
   Control port · Probes sent: 1200
   Control port · Lost (no reply in time): 3
-  Control port · Loss: 0.25% (95% interval 0.09–0.73%, samples: 1200)
-  Control port · Round trip p50: 35 ms (1197 samples)
+  Control port · Loss: 0.25% (95% confidence interval 0.09–0.73%, n = 1200)
+  Control port · RTT p50: 35 ms (n = 1197)
   Passes: 3
-  Pauses for the control port: 1
+  Pauses due to the control port: 1
   Probes per second at the end: 200
   Router states allowed at the end: 2000
-  Ports that may only have lost their probes, at most: 0
+  Ports possibly unreached only because of probe loss, at most: 0
 Inferred
-  - Ports from which a datagram came back that was not the node's answer, so something on the path answered in its place: 1 — 53
-  - Ports whose probes never reached the node, on any pass, so blocked on the way there: 1 — 1900
-  - Ports whose probes reached the node but whose answers never came back, so blocked on the way back, as filters of replies from some source ports do: 1 — 123
-  - Ports whose probes reached the node from another address than the session's other UDP probes, which it does not answer, so traffic to them leaves by another exit: 1 — 5060
+  - Ports from which a datagram was received that was not the node's answer, so a device on the path answered in its place: 1 — 53
+  - Ports whose probes never reached the node on any pass, therefore blocked on the path to the node: 1 — 1900
+  - Ports whose probes reached the node but whose answers were never received, therefore blocked on the return path, as filters on replies from certain source ports do: 1 — 123
+  - Ports whose probes reached the node from an address other than that of the session's other UDP probes (the node does not answer these), so traffic to them leaves through another exit: 1 — 5060
 Not proven
-  - Ports the node does not receive on, its own and those its operator excluded, were not tested: 4 — 22, 7443–7445
-  - A port not reached is blocked somewhere between this host and the node, the node's own network included: a cloud firewall left closed looks the same. Probes are this tool's own packets, so a filter that looks at content may treat a real application differently.
+  - Ports on which the node does not receive probes (its own and those excluded by its operator) were not tested: 4 — 22, 7443–7445
+  - An unreached port is blocked somewhere between this host and the node, including the node's own network; a closed cloud firewall produces the same result. Probes are this tool's own packets, so a content-inspecting filter may treat a real application differently.

@@ -1,30 +1,30 @@
-ConnVerifier · 2026-01-02 03:04 · took 4 min 12 s
-This run was interrupted; what follows was measured before that.
+ConnVerifier · 2026-01-02 03:04 · duration 4 min 12 s
+This run was interrupted; the results below were measured before the interruption.
 
 IPv4, to the Cloudflare server (Example City)
-  Large download: works (down 100 Mbit/s)
+  Large download: suitable (download 100 Mbit/s)
 
 Checks
-  Default gateway (IPv4): attention, round trip 1.61 ms, loss 4%
-  Default gateway (IPv6): pass, round trip 1.91 ms, loss 0%
-  DNS resolver 1 (IPv4): pass, round trip 3.62 ms, answered: 20 of 20
-  DNS resolver 2 (IPv6): attention, round trip 4.62 ms, answered: 18 of 20
+  Default gateway (IPv4): warning, RTT 1.61 ms, loss 4%
+  Default gateway (IPv6): pass, RTT 1.91 ms, loss 0%
+  DNS resolver 1 (IPv4): pass, RTT 3.62 ms, responses: 20 of 20
+  DNS resolver 2 (IPv6): warning, RTT 4.62 ms, responses: 18 of 20
   DNS resolver (IPv6): skipped. This host has no IPv6 resolver configured.
-  UDP round trip and loss: skipped. Not run: this check needs a node, and no invite was given.
-  TCP round trip: skipped
+  UDP RTT and packet loss: skipped. Not run: this check requires a node, and no invite was provided.
+  TCP RTT: skipped
   TCP load: skipped
   QUIC load: skipped
   UDP load: skipped
-  ndt7 to the M-Lab server in Example City (IPv4): attention, down ≥ 100 Mbit/s, up 42.1 Mbit/s, one connection per direction; the receive window held back the download
-  ndt7 (IPv6): skipped. Not run: this host has no IPv6 route out.
-  To the Cloudflare server in Example City (IPv4): pass, down 100 Mbit/s, up 40 Mbit/s, 4 connections per direction
+  ndt7 to the M-Lab server in Example City (IPv4): warning, download ≥ 100 Mbit/s, upload 42.1 Mbit/s, one connection per direction; the receive window limited the download
+  ndt7 (IPv6): skipped. Not run: this host has no outbound IPv6 route.
+  To the Cloudflare server in Example City (IPv4): pass, download 100 Mbit/s, upload 40 Mbit/s, 4 connections per direction
   Cloudflare (IPv6): skipped
-  To the public LibreSpeed server (Example Server) (IPv4): attention, down 150 Mbit/s over 6 connections, up ≥ 20 Mbit/s over 3 connections; only 2 of 3 connections answered upstream
+  To the public LibreSpeed server (Example Server) (IPv4): warning, download 150 Mbit/s over 6 connections, upload ≥ 20 Mbit/s over 3 connections; only 2 of 3 upstream connections received a response
   LibreSpeed (IPv6): skipped
-  Ookla Speedtest 1.0.0 (IPv4) reports down 250 Mbit/s, up 50 Mbit/s, idle latency 7.06 ms (Ookla's method, unverified by ConnVerifier) [pass]
-  iperf3 3.22 (IPv4) reports down 182 Mbit/s, up 25.1 Mbit/s (iperf3's method, unverified by ConnVerifier) [pass]
+  Ookla Speedtest 1.0.0 (IPv4) reports download 250 Mbit/s, upload 50 Mbit/s, idle latency 7.06 ms (Ookla's method, not verified by ConnVerifier) [pass]
+  iperf3 3.22 (IPv4) reports download 182 Mbit/s, upload 25.1 Mbit/s (iperf3's method, not verified by ConnVerifier) [pass]
 
-To keep in mind
-  - Judging calls and online games requires delay and loss measurements to a node. Run again and paste its invite, or supply it with -node.
+Notes
+  - Assessing video calls and online games requires delay and loss measurements to a node. Run again and paste its invite, or supply it with -node.
   - A bandwidth shown with ≥ is a lower bound: the load stopped before it found the limit, and the true value is no lower.
-  - The IPv4 large-download verdict applies only to the path to the Cloudflare server.
+  - The IPv4 large-download assessment applies only to the path to the Cloudflare server.

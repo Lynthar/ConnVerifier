@@ -1,14 +1,14 @@
-TCP under load: goodput and responsiveness: attention (WARN)
+TCP under load: goodput and responsiveness: warning (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
 Method version: 6
 Elapsed: 52.4 s
 Parameters
-  Most traffic per direction of a phase (MB): 500
+  Maximum traffic per direction per phase (MB): 500
   Interval for adding connections and testing stability: 1 s
   Load connections per direction, max: 16
   Method: draft-ietf-ippm-responsiveness-09
   Moving average (intervals): 4
-  Longest time per phase: 20 s
+  Maximum duration per phase: 20 s
   Responsiveness probe pairs per second, max: 20
   Independent probe packets per second: 50
   Stability tolerance (%): 5
@@ -16,125 +16,125 @@ Parameters
 Reported by the node
   Name: example
   Version: v0.0.0-golden
-  This host's address as the node saw it: 198.51.100.7:51234
-  Granted: connections 1 · new per second 1 · length 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections
+  This host's address as seen by the node: 198.51.100.7:51234
+  Granted: connections 1 · new per second 1 · duration 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections
   Node's TCP congestion control: cubic
   Load traffic: sent 235 MB · received 171 MB · timer more than 10 ms late 3 of 5200 times
   Load at start: sessions 1 · connections 0/20000
   Load at end: sessions 0 · connections 0/20000
 Observed
   Download · Goodput: 93.5 Mbit/s
-  Download · Sender loss (share declared lost or resent): 0.2% (9800000 samples)
+  Download · Sender loss (share declared lost or retransmitted): 0.2% (n = 9800000)
   Download · Other traffic on this host, received: 1.92 Mbit/s
   Download · Other traffic on this host, sent: 0.1 Mbit/s
-  Download · Other traffic on this host, of this check's own in the direction loaded: 2%
+  Download · Other traffic on this host, relative to this check's traffic in the loaded direction: 2%
   Download · Goodput confidence: high
   Download · Load connections: 12
   Download · Load connections that did not open: 0
   Download · Traffic: 131 MB
-  Download · Responsiveness: 812 RPM (160 samples)
+  Download · Responsiveness: 812 RPM (n = 160)
   Download · Responsiveness confidence: high
-  Download · Request on a load connection p50: 137 ms (80 samples)
-  Download · Request on a load connection p95: 164 ms (80 samples)
-  Download · Request on a new connection p50 (connect, TLS and request): 83 ms (80 samples)
-  Download · Request on a new connection p95: 101 ms (80 samples)
+  Download · Request time on a load connection p50: 137 ms (n = 80)
+  Download · Request time on a load connection p95: 164 ms (n = 80)
+  Download · Request time on a new connection p50 (connect, TLS and request): 83 ms (n = 80)
+  Download · Request time on a new connection p95: 101 ms (n = 80)
   Download · Requests on a new connection that did not complete: 0
-  Download · UDP round trip p50: 170 ms (199 samples)
-  Download · UDP round trip p95: 190 ms (199 samples)
-  Download · UDP round trip p99: 190 ms (199 samples)
-  Download · UDP loss: 0.99% (95% interval 0.27–3.55%, samples: 201)
-  Download · UDP round trip p50, above idle: 139 ms (199 samples)
-  Download · UDP round trip p95, above idle: 155 ms (199 samples)
-  Download · TCP round trip p50: 170 ms (199 samples)
-  Download · TCP round trip p95: 190 ms (199 samples)
-  Download · TCP round trip p99: 190 ms (199 samples)
-  Download · TCP round trip p50, above idle: 138 ms (199 samples)
-  Download · TCP round trip p95, above idle: 154 ms (199 samples)
+  Download · UDP RTT p50: 170 ms (n = 199)
+  Download · UDP RTT p95: 190 ms (n = 199)
+  Download · UDP RTT p99: 190 ms (n = 199)
+  Download · UDP loss: 0.99% (95% confidence interval 0.27–3.55%, n = 201)
+  Download · UDP RTT p50, increase over idle: 139 ms (n = 199)
+  Download · UDP RTT p95, increase over idle: 155 ms (n = 199)
+  Download · TCP RTT p50: 170 ms (n = 199)
+  Download · TCP RTT p95: 190 ms (n = 199)
+  Download · TCP RTT p99: 190 ms (n = 199)
+  Download · TCP RTT p50, increase over idle: 138 ms (n = 199)
+  Download · TCP RTT p95, increase over idle: 154 ms (n = 199)
   Upload · Goodput: ≥ 19.9 Mbit/s
-  Upload · Sender loss (share declared lost or resent): 5% (2100000 samples)
+  Upload · Sender loss (share declared lost or retransmitted): 5% (n = 2100000)
   Upload · Other traffic on this host, received: 0.04 Mbit/s
   Upload · Other traffic on this host, sent: 3.12 Mbit/s
-  Upload · Other traffic on this host, of this check's own in the direction loaded: 15%
+  Upload · Other traffic on this host, relative to this check's traffic in the loaded direction: 15%
   Upload · Goodput confidence: high
   Upload · Load connections: 9
   Upload · Load connections that did not open: 0
   Upload · Traffic: 29.9 MB
   Upload · Wait before the phase for the queue to drain: 2.5 s
-  Upload · Responsiveness: 432 RPM (200 samples)
+  Upload · Responsiveness: 432 RPM (n = 200)
   Upload · Responsiveness confidence: high
-  Upload · Request on a load connection p50: 275 ms (100 samples)
-  Upload · Request on a load connection p95: 320 ms (100 samples)
-  Upload · Request on a new connection p50 (connect, TLS and request): 122 ms (100 samples)
-  Upload · Request on a new connection p95: 149 ms (100 samples)
+  Upload · Request time on a load connection p50: 275 ms (n = 100)
+  Upload · Request time on a load connection p95: 320 ms (n = 100)
+  Upload · Request time on a new connection p50 (connect, TLS and request): 122 ms (n = 100)
+  Upload · Request time on a new connection p95: 149 ms (n = 100)
   Upload · Requests on a new connection that did not complete: 0
-  Upload · UDP round trip p50: 170 ms (248 samples)
-  Upload · UDP round trip p95: 190 ms (248 samples)
-  Upload · UDP round trip p99: 190 ms (248 samples)
-  Upload · UDP loss: 1.2% (95% interval 0.41–3.45%, samples: 251)
-  Upload · UDP round trip p50, above idle: 139 ms (248 samples)
-  Upload · UDP round trip p95, above idle: 155 ms (248 samples)
-  Upload · TCP round trip p50: 170 ms (248 samples)
-  Upload · TCP round trip p95: 190 ms (248 samples)
-  Upload · TCP round trip p99: 190 ms (248 samples)
-  Upload · TCP round trip p50, above idle: 138 ms (248 samples)
-  Upload · TCP round trip p95, above idle: 154 ms (248 samples)
+  Upload · UDP RTT p50: 170 ms (n = 248)
+  Upload · UDP RTT p95: 190 ms (n = 248)
+  Upload · UDP RTT p99: 190 ms (n = 248)
+  Upload · UDP loss: 1.2% (95% confidence interval 0.41–3.45%, n = 251)
+  Upload · UDP RTT p50, increase over idle: 139 ms (n = 248)
+  Upload · UDP RTT p95, increase over idle: 155 ms (n = 248)
+  Upload · TCP RTT p50: 170 ms (n = 248)
+  Upload · TCP RTT p95: 190 ms (n = 248)
+  Upload · TCP RTT p99: 190 ms (n = 248)
+  Upload · TCP RTT p50, increase over idle: 138 ms (n = 248)
+  Upload · TCP RTT p95, increase over idle: 154 ms (n = 248)
   Both directions · Goodput, download: 71 Mbit/s
-  Both directions · Sender loss, download: 0.3% (7400000 samples)
+  Both directions · Sender loss, download: 0.3% (n = 7400000)
   Both directions · Goodput, upload: 18.2 Mbit/s
-  Both directions · Sender loss, upload: 0.3% (2900000 samples)
+  Both directions · Sender loss, upload: 0.3% (n = 2900000)
   Both directions · Other traffic on this host, received: 0.71 Mbit/s
   Both directions · Other traffic on this host, sent: 0.36 Mbit/s
-  Both directions · Other traffic on this host, of this check's own, download: 1%
-  Both directions · Other traffic on this host, of this check's own, upload: 2%
+  Both directions · Other traffic on this host, relative to this check's traffic, download: 1%
+  Both directions · Other traffic on this host, relative to this check's traffic, upload: 2%
   Both directions · Goodput confidence: high
   Both directions · Load connections: 26
   Both directions · Load connections that did not open: 2
   Both directions · Traffic: 246 MB
   Both directions · Wait before the phase for the queue to drain: 10 s
-  Both directions · Responsiveness: 248 RPM (220 samples)
+  Both directions · Responsiveness: 248 RPM (n = 220)
   Both directions · Responsiveness confidence: medium
-  Both directions · Request on a load connection p50: 402 ms (110 samples)
-  Both directions · Request on a load connection p95: 474 ms (110 samples)
-  Both directions · Request on a new connection p50 (connect, TLS and request): 196 ms (110 samples)
-  Both directions · Request on a new connection p95: 232 ms (110 samples)
+  Both directions · Request time on a load connection p50: 402 ms (n = 110)
+  Both directions · Request time on a load connection p95: 474 ms (n = 110)
+  Both directions · Request time on a new connection p50 (connect, TLS and request): 196 ms (n = 110)
+  Both directions · Request time on a new connection p95: 232 ms (n = 110)
   Both directions · Requests on a new connection that did not complete: 3
-  Both directions · UDP round trip p50: 170 ms (545 samples)
-  Both directions · UDP round trip p95: 190 ms (545 samples)
-  Both directions · UDP round trip p99: 190 ms (545 samples)
-  Both directions · UDP loss: 1.09% (95% interval 0.5–2.36%, samples: 551)
-  Both directions · UDP round trip p50, above idle: 139 ms (545 samples)
-  Both directions · UDP round trip p95, above idle: 155 ms (545 samples)
-  Both directions · TCP round trip p50: 170 ms (545 samples)
-  Both directions · TCP round trip p95: 190 ms (545 samples)
-  Both directions · TCP round trip p99: 190 ms (545 samples)
-  Both directions · TCP round trip p50, above idle: 138 ms (545 samples)
-  Both directions · TCP round trip p95, above idle: 154 ms (545 samples)
+  Both directions · UDP RTT p50: 170 ms (n = 545)
+  Both directions · UDP RTT p95: 190 ms (n = 545)
+  Both directions · UDP RTT p99: 190 ms (n = 545)
+  Both directions · UDP loss: 1.09% (95% confidence interval 0.5–2.36%, n = 551)
+  Both directions · UDP RTT p50, increase over idle: 139 ms (n = 545)
+  Both directions · UDP RTT p95, increase over idle: 155 ms (n = 545)
+  Both directions · TCP RTT p50: 170 ms (n = 545)
+  Both directions · TCP RTT p95: 190 ms (n = 545)
+  Both directions · TCP RTT p99: 190 ms (n = 545)
+  Both directions · TCP RTT p50, increase over idle: 138 ms (n = 545)
+  Both directions · TCP RTT p95, increase over idle: 154 ms (n = 545)
   This host's 10 ms timer: wake-ups: 3600
   This host's 10 ms timer: wake-ups more than 10 ms late: 3
   Probes sent more than 10 ms late: 0
-  CPU this process used, of what it may use, in the busiest phase: 51%
+  CPU used by this process, as a share of its allowance, in the busiest phase: 51%
 Inferred
-  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's own in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it went to the local network and did not cross the path.
-  - Both directions: 2 load connections did not open within 15 s; the phase went on with the rest. With the path loaded, even opening a connection was this slow.
+  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path.
+  - Both directions: 2 load connections did not open within 15 s; the phase continued with the remaining connections. Under load, opening a connection on this path took this long.
   - Both directions: responsiveness did not settle and may not reflect the full queue.
-  - Both directions: responsiveness 248 RPM, below 300 — round trips above 200 ms while the path is loaded, which the draft calls poor.
+  - Both directions: responsiveness 248 RPM, below 300, i.e. round-trip times above 200 ms while the path is loaded, which the draft classifies as poor.
 Not proven
-  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started on a fuller path.
-  - Both directions: 3 requests on a new connection did not complete and are left out of the responsiveness, which is therefore better than what the path delivered.
-  - Where the bottleneck is — this connection, the networks between, or the node's own uplink — is not determined.
+  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started with a fuller queue on the path.
+  - Both directions: 3 requests on a new connection did not complete and are excluded from the responsiveness, which therefore overstates what the path delivered.
+  - The location of the bottleneck (this connection, the intermediate networks, or the node's own uplink) is not determined.
   - Traffic of other devices on this network during the run was not checked; it shares the bottleneck with the load.
 
-QUIC under load: goodput and responsiveness: attention (WARN)
+QUIC under load: goodput and responsiveness: warning (WARN)
 Node: 192.0.2.10:7444 · IPv4 · QUIC
 Method version: 6
 Elapsed: 52.4 s
 Parameters
-  Most traffic per direction of a phase (MB): 500
+  Maximum traffic per direction per phase (MB): 500
   Interval for adding connections and testing stability: 1 s
   Load connections per direction, max: 16
   Method: draft-ietf-ippm-responsiveness-09 (HTTP/3)
   Moving average (intervals): 4
-  Longest time per phase: 20 s
+  Maximum duration per phase: 20 s
   Responsiveness probe pairs per second, max: 20
   Independent probe packets per second: 50
   QUIC library (quic-go): v0.0.0-golden
@@ -143,8 +143,8 @@ Parameters
 Reported by the node
   Name: example
   Version: v0.0.0-golden
-  This host's address as the node saw it: 198.51.100.7:51234
-  Granted: connections 1 · new per second 1 · length 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections
+  This host's address as seen by the node: 198.51.100.7:51234
+  Granted: connections 1 · new per second 1 · duration 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections
   Node's TCP congestion control: cubic
   Load traffic: sent 235 MB · received 171 MB · timer more than 10 ms late 3 of 5200 times
   Load at start: sessions 1 · connections 0/20000
@@ -153,107 +153,107 @@ Observed
   Host UDP receive buffer: 426 kB
   Host UDP send buffer: 426 kB
   Download · Goodput: ≥ 93.5 Mbit/s
-  Download · Sender loss (share declared lost or resent): 0.2% (9800000 samples)
+  Download · Sender loss (share declared lost or retransmitted): 0.2% (n = 9800000)
   Download · Other traffic on this host, received: 1.92 Mbit/s
   Download · Other traffic on this host, sent: 0.1 Mbit/s
-  Download · Other traffic on this host, of this check's own in the direction loaded: 2%
+  Download · Other traffic on this host, relative to this check's traffic in the loaded direction: 2%
   Download · Goodput confidence: high
   Download · Load connections: 12
   Download · Load connections that did not open: 0
   Download · Traffic: 131 MB
-  Download · Responsiveness: 812 RPM (160 samples)
+  Download · Responsiveness: 812 RPM (n = 160)
   Download · Responsiveness confidence: high
-  Download · Request on a load connection p50: 137 ms (80 samples)
-  Download · Request on a load connection p95: 164 ms (80 samples)
-  Download · Request on a new connection p50 (connect, TLS and request): 83 ms (80 samples)
-  Download · Request on a new connection p95: 101 ms (80 samples)
+  Download · Request time on a load connection p50: 137 ms (n = 80)
+  Download · Request time on a load connection p95: 164 ms (n = 80)
+  Download · Request time on a new connection p50 (connect, TLS and request): 83 ms (n = 80)
+  Download · Request time on a new connection p95: 101 ms (n = 80)
   Download · Requests on a new connection that did not complete: 0
-  Download · UDP round trip p50: 170 ms (199 samples)
-  Download · UDP round trip p95: 190 ms (199 samples)
-  Download · UDP round trip p99: 190 ms (199 samples)
-  Download · UDP loss: 0.99% (95% interval 0.27–3.55%, samples: 201)
-  Download · UDP round trip p50, above idle: 139 ms (199 samples)
-  Download · UDP round trip p95, above idle: 155 ms (199 samples)
-  Download · TCP round trip p50: 170 ms (199 samples)
-  Download · TCP round trip p95: 190 ms (199 samples)
-  Download · TCP round trip p99: 190 ms (199 samples)
-  Download · TCP round trip p50, above idle: 138 ms (199 samples)
-  Download · TCP round trip p95, above idle: 154 ms (199 samples)
+  Download · UDP RTT p50: 170 ms (n = 199)
+  Download · UDP RTT p95: 190 ms (n = 199)
+  Download · UDP RTT p99: 190 ms (n = 199)
+  Download · UDP loss: 0.99% (95% confidence interval 0.27–3.55%, n = 201)
+  Download · UDP RTT p50, increase over idle: 139 ms (n = 199)
+  Download · UDP RTT p95, increase over idle: 155 ms (n = 199)
+  Download · TCP RTT p50: 170 ms (n = 199)
+  Download · TCP RTT p95: 190 ms (n = 199)
+  Download · TCP RTT p99: 190 ms (n = 199)
+  Download · TCP RTT p50, increase over idle: 138 ms (n = 199)
+  Download · TCP RTT p95, increase over idle: 154 ms (n = 199)
   Upload · Goodput: ≥ 19.9 Mbit/s
-  Upload · Sender loss (share declared lost or resent): 5% (2100000 samples)
+  Upload · Sender loss (share declared lost or retransmitted): 5% (n = 2100000)
   Upload · Other traffic on this host, received: 0.04 Mbit/s
   Upload · Other traffic on this host, sent: 3.12 Mbit/s
-  Upload · Other traffic on this host, of this check's own in the direction loaded: 15%
+  Upload · Other traffic on this host, relative to this check's traffic in the loaded direction: 15%
   Upload · Goodput confidence: high
   Upload · Load connections: 9
   Upload · Load connections that did not open: 0
   Upload · Traffic: 29.9 MB
   Upload · Wait before the phase for the queue to drain: 2.5 s
-  Upload · Responsiveness: 432 RPM (200 samples)
+  Upload · Responsiveness: 432 RPM (n = 200)
   Upload · Responsiveness confidence: high
-  Upload · Request on a load connection p50: 275 ms (100 samples)
-  Upload · Request on a load connection p95: 320 ms (100 samples)
-  Upload · Request on a new connection p50 (connect, TLS and request): 122 ms (100 samples)
-  Upload · Request on a new connection p95: 149 ms (100 samples)
+  Upload · Request time on a load connection p50: 275 ms (n = 100)
+  Upload · Request time on a load connection p95: 320 ms (n = 100)
+  Upload · Request time on a new connection p50 (connect, TLS and request): 122 ms (n = 100)
+  Upload · Request time on a new connection p95: 149 ms (n = 100)
   Upload · Requests on a new connection that did not complete: 0
-  Upload · UDP round trip p50: 170 ms (248 samples)
-  Upload · UDP round trip p95: 190 ms (248 samples)
-  Upload · UDP round trip p99: 190 ms (248 samples)
-  Upload · UDP loss: 1.2% (95% interval 0.41–3.45%, samples: 251)
-  Upload · UDP round trip p50, above idle: 139 ms (248 samples)
-  Upload · UDP round trip p95, above idle: 155 ms (248 samples)
-  Upload · TCP round trip p50: 170 ms (248 samples)
-  Upload · TCP round trip p95: 190 ms (248 samples)
-  Upload · TCP round trip p99: 190 ms (248 samples)
-  Upload · TCP round trip p50, above idle: 138 ms (248 samples)
-  Upload · TCP round trip p95, above idle: 154 ms (248 samples)
+  Upload · UDP RTT p50: 170 ms (n = 248)
+  Upload · UDP RTT p95: 190 ms (n = 248)
+  Upload · UDP RTT p99: 190 ms (n = 248)
+  Upload · UDP loss: 1.2% (95% confidence interval 0.41–3.45%, n = 251)
+  Upload · UDP RTT p50, increase over idle: 139 ms (n = 248)
+  Upload · UDP RTT p95, increase over idle: 155 ms (n = 248)
+  Upload · TCP RTT p50: 170 ms (n = 248)
+  Upload · TCP RTT p95: 190 ms (n = 248)
+  Upload · TCP RTT p99: 190 ms (n = 248)
+  Upload · TCP RTT p50, increase over idle: 138 ms (n = 248)
+  Upload · TCP RTT p95, increase over idle: 154 ms (n = 248)
   Both directions · Goodput, download: ≥ 71 Mbit/s
-  Both directions · Sender loss, download: 0.3% (7400000 samples)
+  Both directions · Sender loss, download: 0.3% (n = 7400000)
   Both directions · Goodput, upload: ≥ 18.2 Mbit/s
-  Both directions · Sender loss, upload: 0.3% (2900000 samples)
+  Both directions · Sender loss, upload: 0.3% (n = 2900000)
   Both directions · Other traffic on this host, received: 0.71 Mbit/s
   Both directions · Other traffic on this host, sent: 0.36 Mbit/s
-  Both directions · Other traffic on this host, of this check's own, download: 1%
-  Both directions · Other traffic on this host, of this check's own, upload: 2%
+  Both directions · Other traffic on this host, relative to this check's traffic, download: 1%
+  Both directions · Other traffic on this host, relative to this check's traffic, upload: 2%
   Both directions · Goodput confidence: high
   Both directions · Load connections: 26
   Both directions · Load connections that did not open: 2
   Both directions · Traffic: 246 MB
   Both directions · Wait before the phase for the queue to drain: 10 s
-  Both directions · Responsiveness: 248 RPM (220 samples)
+  Both directions · Responsiveness: 248 RPM (n = 220)
   Both directions · Responsiveness confidence: medium
-  Both directions · Request on a load connection p50: 402 ms (110 samples)
-  Both directions · Request on a load connection p95: 474 ms (110 samples)
-  Both directions · Request on a new connection p50 (connect, TLS and request): 196 ms (110 samples)
-  Both directions · Request on a new connection p95: 232 ms (110 samples)
+  Both directions · Request time on a load connection p50: 402 ms (n = 110)
+  Both directions · Request time on a load connection p95: 474 ms (n = 110)
+  Both directions · Request time on a new connection p50 (connect, TLS and request): 196 ms (n = 110)
+  Both directions · Request time on a new connection p95: 232 ms (n = 110)
   Both directions · Requests on a new connection that did not complete: 3
-  Both directions · UDP round trip p50: 170 ms (545 samples)
-  Both directions · UDP round trip p95: 190 ms (545 samples)
-  Both directions · UDP round trip p99: 190 ms (545 samples)
-  Both directions · UDP loss: 1.09% (95% interval 0.5–2.36%, samples: 551)
-  Both directions · UDP round trip p50, above idle: 139 ms (545 samples)
-  Both directions · UDP round trip p95, above idle: 155 ms (545 samples)
-  Both directions · TCP round trip p50: 170 ms (545 samples)
-  Both directions · TCP round trip p95: 190 ms (545 samples)
-  Both directions · TCP round trip p99: 190 ms (545 samples)
-  Both directions · TCP round trip p50, above idle: 138 ms (545 samples)
-  Both directions · TCP round trip p95, above idle: 154 ms (545 samples)
+  Both directions · UDP RTT p50: 170 ms (n = 545)
+  Both directions · UDP RTT p95: 190 ms (n = 545)
+  Both directions · UDP RTT p99: 190 ms (n = 545)
+  Both directions · UDP loss: 1.09% (95% confidence interval 0.5–2.36%, n = 551)
+  Both directions · UDP RTT p50, increase over idle: 139 ms (n = 545)
+  Both directions · UDP RTT p95, increase over idle: 155 ms (n = 545)
+  Both directions · TCP RTT p50: 170 ms (n = 545)
+  Both directions · TCP RTT p95: 190 ms (n = 545)
+  Both directions · TCP RTT p99: 190 ms (n = 545)
+  Both directions · TCP RTT p50, increase over idle: 138 ms (n = 545)
+  Both directions · TCP RTT p95, increase over idle: 154 ms (n = 545)
   This host's 10 ms timer: wake-ups: 3600
   This host's 10 ms timer: wake-ups more than 10 ms late: 3
   Probes sent more than 10 ms late: 0
-  CPU this process used, of what it may use, in the busiest phase: 51%
+  CPU used by this process, as a share of its allowance, in the busiest phase: 51%
 Inferred
-  - Download: over the same path TCP reached 200 Mbit/s with sender loss 0%, QUIC 93.5 Mbit/s with sender loss 0.2%: under 0.7 of TCP's goodput, with a loss out of line with TCP's (below it, or above 5 times it; a TCP that resent nothing counts as one resent segment). Something held QUIC that did not hold TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path treating UDP apart (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, here and with both directions at once.
-  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's own in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it went to the local network and did not cross the path.
-  - Upload: over the same path TCP reached 40 Mbit/s with sender loss 0.25%, QUIC 19.9 Mbit/s with sender loss 5%: under 0.7 of TCP's goodput, with a loss out of line with TCP's (below it, or above 5 times it; a TCP that resent nothing counts as one resent segment). Something held QUIC that did not hold TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path treating UDP apart (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, here and with both directions at once.
-  - Both directions: 2 load connections did not open within 15 s; the phase went on with the rest. With the path loaded, even opening a connection was this slow.
+  - Download: over the same path, TCP reached 200 Mbit/s with sender loss 0% and QUIC 93.5 Mbit/s with sender loss 0.2%: below 0.7 of TCP's goodput, with loss inconsistent with TCP's (lower, or more than 5 times higher; a TCP flow with no retransmissions counts as one retransmitted segment). QUIC was limited by a factor that did not affect TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path handling UDP differently (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, in this phase and in the bidirectional phase.
+  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path.
+  - Upload: over the same path, TCP reached 40 Mbit/s with sender loss 0.25% and QUIC 19.9 Mbit/s with sender loss 5%: below 0.7 of TCP's goodput, with loss inconsistent with TCP's (lower, or more than 5 times higher; a TCP flow with no retransmissions counts as one retransmitted segment). QUIC was limited by a factor that did not affect TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path handling UDP differently (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, in this phase and in the bidirectional phase.
+  - Both directions: 2 load connections did not open within 15 s; the phase continued with the remaining connections. Under load, opening a connection on this path took this long.
   - Both directions: responsiveness did not settle and may not reflect the full queue.
-  - Both directions: responsiveness 248 RPM, below 300 — round trips above 200 ms while the path is loaded, which the draft calls poor.
+  - Both directions: responsiveness 248 RPM, below 300, i.e. round-trip times above 200 ms while the path is loaded, which the draft classifies as poor.
 Not proven
-  - Download: QUIC moved less than TCP over the same path (93.5 against 200 Mbit/s), yet the round trip under its load rose more (139 ms against 20 ms). A lighter load meeting a deeper queue is not the path's shared bottleneck: the queue QUIC met is at one end — this host or the node — or where the path holds UDP apart, and this phase's round trips under load say more about that queue than about the path. Which one is not determined.
-  - Upload: QUIC moved less than TCP over the same path (19.9 against 40 Mbit/s), yet the round trip under its load rose more (139 ms against 20 ms). A lighter load meeting a deeper queue is not the path's shared bottleneck: the queue QUIC met is at one end — this host or the node — or where the path holds UDP apart, and this phase's round trips under load say more about that queue than about the path. Which one is not determined.
-  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started on a fuller path.
-  - Both directions: 3 requests on a new connection did not complete and are left out of the responsiveness, which is therefore better than what the path delivered.
-  - Where the bottleneck is — this connection, the networks between, or the node's own uplink — is not determined.
+  - Download: QUIC achieved a lower rate than TCP over the same path (93.5 versus 200 Mbit/s), yet the round-trip time under its load rose more (139 ms versus 20 ms). A lighter load encountering a deeper queue means the queue is not at the path's shared bottleneck: the queue QUIC encountered is at one end (this host or the node) or where the path handles UDP separately, and this phase's round-trip times under load reflect that queue more than the path. Which one is not determined.
+  - Upload: QUIC achieved a lower rate than TCP over the same path (19.9 versus 40 Mbit/s), yet the round-trip time under its load rose more (139 ms versus 20 ms). A lighter load encountering a deeper queue means the queue is not at the path's shared bottleneck: the queue QUIC encountered is at one end (this host or the node) or where the path handles UDP separately, and this phase's round-trip times under load reflect that queue more than the path. Which one is not determined.
+  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started with a fuller queue on the path.
+  - Both directions: 3 requests on a new connection did not complete and are excluded from the responsiveness, which therefore overstates what the path delivered.
+  - The location of the bottleneck (this connection, the intermediate networks, or the node's own uplink) is not determined.
   - Traffic of other devices on this network during the run was not checked; it shares the bottleneck with the load.
-  - This host's UDP buffers (see the two observations) are below the 7 MiB quic-go asks for; on a fast or long path QUIC may drop packets on this host and goodput read low. On Linux, raise net.core.rmem_max and net.core.wmem_max with sysctl.
+  - This host's UDP buffers (see the two observed values) are below the 7 MiB that quic-go requests; on a fast or long path QUIC may drop packets on this host, and goodput may read low. On Linux, raise net.core.rmem_max and net.core.wmem_max with sysctl.

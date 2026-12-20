@@ -17,37 +17,37 @@ Observed
   ICMP "too big" seen, from the node: 1
   MTU named by ICMP, from the node: 1492 B
 Inferred
-  - Packets too large for the path draw an ICMP message saying so (to the node): the systems at both ends can learn the right size.
-  - Packets too large for the path draw an ICMP message saying so (from the node): the systems at both ends can learn the right size.
-  - Something on the path lowered the TCP MSS this host sent from 1460 to 1452 bytes, so TCP fits the path even where larger packets would be lost.
+  - Packets too large for the path elicit an ICMP message (to the node): the hosts at both ends can discover the correct size.
+  - Packets too large for the path elicit an ICMP message (from the node): the hosts at both ends can discover the correct size.
+  - A device on the path lowered the TCP MSS this host sent from 1460 to 1452 bytes, so TCP segments fit the path even where larger packets would be lost.
 
 NAT behaviour: pass (PASS)
 Node: 192.0.2.10:7443 · IPv4 · UDP
 Method version: 1
 Elapsed: 21 s
 Parameters
-  Direct P2P: direct P2P works when the other side keeps its outside port too
+  Direct P2P: direct P2P works when the other side also keeps the same external port
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-test
 Observed
   Ports tested: 2
   Ports the node answered: 2
-  Ports with their address rewritten: 100% (2 samples)
-  Ports keeping their number outside: 100% (2 samples)
-  Outside port changed for another node port: 0% (2 samples)
-  Outside port changed for another node address: 0% (2 samples)
-  Probes back from the port sent to: 3
-  Probes in from another node port: 0
-  Probes in from another node address: 0
-  TCP keeping its port number outside: 100% (1 samples)
+  Ports with their address translated: 100% (n = 2)
+  Ports with the port number preserved externally: 100% (n = 2)
+  External port changed for another node port: 0% (n = 2)
+  External port changed for another node address: 0% (n = 2)
+  Probes received from the port sent to: 3
+  Probes received from another node port: 0
+  Probes received from another node address: 0
+  TCP port number preserved externally: 100% (n = 1)
 Inferred
-  - A NAT on the way rewrites this host's address.
-  - Sending from one port to other destinations keeps the same outside port (endpoint-independent mapping).
-  - Packets come in only from the exact address and port a port has sent to (address- and port-dependent filtering).
-  - Direct peer-to-peer connections work when the other side's NAT keeps its outside port too; otherwise they need a relay.
+  - A NAT on the path translates this host's address.
+  - Sending from one port to other destinations keeps the same external port (endpoint-independent mapping).
+  - Packets are admitted only from the exact address and port a port has sent to (address- and port-dependent filtering).
+  - Direct peer-to-peer connections work when the other side's NAT also keeps the same external port; otherwise they require a relay.
 
-Connections from outside: pass (PASS)
+Inbound connections: pass (PASS)
 Node: 192.0.2.10:7443 · IPv4 · TCP+UDP
 Method version: 1
 Elapsed: 21 s
@@ -58,9 +58,9 @@ Reported by the node
   Name: tokyo-test
   Version: v0.0.0-test
 Observed
-  TCP connections that arrived: 0
-  UDP datagrams that arrived: 0
+  TCP connections received: 0
+  UDP datagrams received: 0
   UDP datagrams the node sent: 3
 Inferred
-  - TCP from outside did not reach port 40001: the router does not forward it to this host, as most home routers do not.
-  - UDP from outside did not reach port 40001: the router does not forward it to this host, as most home routers do not.
+  - Inbound TCP did not reach port 40001: the router does not forward it to this host, as is the case with most home routers.
+  - Inbound UDP did not reach port 40001: the router does not forward it to this host, as is the case with most home routers.

@@ -1,7 +1,7 @@
-ConnVerifier · compare by time of day · peak hours: Monday to Friday, 19:00–23:00 local time
+ConnVerifier · time-of-day comparison · peak hours: Monday to Friday, 19:00–23:00 local time
 
-No saved check against a node to compare. Run check against the node at peak hours and at other times, at least 5 runs each.
+No saved check against a node is available for comparison. Run check against the node at peak hours and at other times, at least 5 runs each.
 
-To keep in mind
-  - Each path to a node is compared on its own. A difference may arise at home, at the provider or at the node's end; run the same schedule against a second node: when both paths are worse at peak hours, the part they share, this network's access, is the likely cause.
-  - A difference counts when a rank-sum test finds it at 5% with every quantity of the path taken together (Holm). Each group needs at least 5 runs, spread at random times within each period.
+Notes
+  - Each path to a node is compared separately. A difference may originate in the home network, at the provider or at the node's end; run the same schedule against a second node: if both paths are worse at peak hours, the segment they share, this network's access link, is the likely cause.
+  - A difference is reported when a rank-sum test finds it significant at the 5% level, adjusted across all quantities of the path (Holm). Each group requires at least 5 runs, taken at random times within each period.

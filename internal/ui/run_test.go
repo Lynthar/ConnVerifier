@@ -174,7 +174,7 @@ func TestInviteToSharedResult(t *testing.T) {
 				rows[2].Kind != "end" || rows[2].Status != result.Pass || rows[2].Text != rows[0].Text {
 				t.Fatalf("events %+v", rows)
 			}
-			if tt.update == "rate" && (rows[1].Label != "TCP 跑满（IPv4） · 下行" || rows[1].Value != "312 Mbit/s") {
+			if tt.update == "rate" && (rows[1].Label != "TCP 负载（IPv4） · 下行" || rows[1].Value != "312 Mbit/s") {
 				t.Fatalf("rate %+v", rows[1])
 			}
 			done := rows[3]

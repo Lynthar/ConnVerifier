@@ -1,5 +1,5 @@
 {
-  "header": "ConnVerifier · compare by time of day · peak hours: Monday to Friday, 19:00–23:00 local time",
+  "header": "ConnVerifier · time-of-day comparison · peak hours: Monday to Friday, 19:00–23:00 local time",
   "paths": [
     {
       "heading": "Node example, IPv4, Wired · 2026-12-14 to 2026-12-23",
@@ -10,35 +10,35 @@
           "rows": [
             {
               "verdict": "same",
-              "text": "Loss of round trips: 0.2% (n = 7) at peak hours, 0.2% (n = 6) at other times. No difference shown."
+              "text": "Round-trip loss: 0.2% (n = 7) at peak hours, 0.2% (n = 6) at other times. No significant difference."
             },
             {
               "verdict": "worse",
-              "text": "Round trip p95: 89.8 ms (88–91.5 ms, n = 7) at peak hours, 53 ms (52–54.1 ms, n = 6) at other times. Worse at peak hours, 36.7 ms higher: more than the usual spread.",
+              "text": "RTT p95: 89.8 ms (88–91.5 ms, n = 7) at peak hours, 53 ms (52–54.1 ms, n = 6) at other times. Worse at peak hours, 36.7 ms higher: beyond normal variation.",
               "lines": [
-                "Video call, on this alone: works at other times, marginal at peak hours (good line 70 ms, bad line 200 ms)",
-                "Online game, on this alone: works at other times, marginal at peak hours (good line 55 ms, bad line 140 ms)"
+                "Video call, on this quantity alone: suitable at other times, marginal at peak hours (good threshold 70 ms, poor threshold 200 ms)",
+                "Online game, on this quantity alone: suitable at other times, marginal at peak hours (good threshold 55 ms, poor threshold 140 ms)"
               ]
             },
             {
               "verdict": "same",
-              "text": "Delay above the minimum p95: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown."
+              "text": "Delay above the minimum p95: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No significant difference."
             },
             {
               "verdict": "same",
-              "text": "Delay above the minimum p99: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown."
+              "text": "Delay above the minimum p99: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No significant difference."
             },
             {
               "verdict": "worse",
-              "text": "Download bandwidth (QUIC load): 316 Mbit/s (310–322 Mbit/s, n = 6) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: more than the usual spread."
+              "text": "Download bandwidth (QUIC load): 316 Mbit/s (310–322 Mbit/s, n = 6) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: beyond normal variation."
             },
             {
               "verdict": "worse",
-              "text": "Download bandwidth (TCP load): 316 Mbit/s (310–322 Mbit/s, n = 6) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: more than the usual spread."
+              "text": "Download bandwidth (TCP load): 316 Mbit/s (310–322 Mbit/s, n = 6) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: beyond normal variation."
             },
             {
               "verdict": "worse",
-              "text": "Upload bandwidth (QUIC load): 316 Mbit/s (90–322 Mbit/s, n = 7) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: more than the usual spread."
+              "text": "Upload bandwidth (QUIC load): 316 Mbit/s (90–322 Mbit/s, n = 7) at peak hours, 632 Mbit/s (620–645 Mbit/s, n = 6) at other times. Worse at peak hours, 50% lower: beyond normal variation."
             }
           ]
         },
@@ -47,33 +47,33 @@
           "rows": [
             {
               "verdict": "same",
-              "text": "Loss of round trips: 0.2% (n = 7) at peak hours, 0.2% (n = 6) at other times. No difference shown."
+              "text": "Round-trip loss: 0.2% (n = 7) at peak hours, 0.2% (n = 6) at other times. No significant difference."
             },
             {
               "verdict": "worse",
-              "text": "Round trip p95: 89.8 ms (88–91.5 ms, n = 7) at peak hours, 53 ms (52–54.1 ms, n = 6) at other times. Worse at peak hours, 36.7 ms higher: more than the usual spread.",
+              "text": "RTT p95: 89.8 ms (88–91.5 ms, n = 7) at peak hours, 53 ms (52–54.1 ms, n = 6) at other times. Worse at peak hours, 36.7 ms higher: beyond normal variation.",
               "lines": [
-                "Video call, on this alone: works at other times, marginal at peak hours (good line 70 ms, bad line 200 ms)",
-                "Online game, on this alone: works at other times, marginal at peak hours (good line 55 ms, bad line 140 ms)"
+                "Video call, on this quantity alone: suitable at other times, marginal at peak hours (good threshold 70 ms, poor threshold 200 ms)",
+                "Online game, on this quantity alone: suitable at other times, marginal at peak hours (good threshold 55 ms, poor threshold 140 ms)"
               ]
             },
             {
               "verdict": "same",
-              "text": "Delay above the minimum p95: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown."
+              "text": "Delay above the minimum p95: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No significant difference."
             },
             {
               "verdict": "same",
-              "text": "Delay above the minimum p99: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No difference shown."
+              "text": "Delay above the minimum p99: 12.2 ms (12–90 ms, n = 7) at peak hours, 12.2 ms (12–12.5 ms, n = 6) at other times. No significant difference."
             }
           ]
         }
       ],
-      "left": "Left out — lower bounds: 2"
+      "left": "Excluded — lower bounds: 2"
     }
   ],
-  "notes_title": "To keep in mind",
+  "notes_title": "Notes",
   "notes": [
-    "Each path to a node is compared on its own. A difference may arise at home, at the provider or at the node's end; run the same schedule against a second node: when both paths are worse at peak hours, the part they share, this network's access, is the likely cause.",
-    "A difference counts when a rank-sum test finds it at 5% with every quantity of the path taken together (Holm). Each group needs at least 5 runs, spread at random times within each period."
+    "Each path to a node is compared separately. A difference may originate in the home network, at the provider or at the node's end; run the same schedule against a second node: if both paths are worse at peak hours, the segment they share, this network's access link, is the likely cause.",
+    "A difference is reported when a rank-sum test finds it significant at the 5% level, adjusted across all quantities of the path (Holm). Each group requires at least 5 runs, taken at random times within each period."
   ]
 }

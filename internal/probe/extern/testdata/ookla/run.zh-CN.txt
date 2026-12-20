@@ -10,8 +10,8 @@ Ookla Speedtest CLI 测试结果：通过（PASS）
   外部工具：Ookla Speedtest
   外部工具版本：1.0.0
 观测
-  下行 · goodput：250 Mbit/s
-  上行 · goodput：50 Mbit/s
+  下行 · 有效吞吐量：250 Mbit/s
+  上行 · 有效吞吐量：50 Mbit/s
   空闲时延：7.06 ms
-  空闲时的抖动：4.29 ms
+  空闲抖动：4.29 ms
   丢包率：0%

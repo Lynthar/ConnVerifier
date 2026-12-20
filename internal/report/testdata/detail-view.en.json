@@ -15,7 +15,7 @@
       {
         "kind": "item",
         "indent": "  ",
-        "text": "  - Traffic leaving by Wi-Fi carries the wireless hop's delay and loss into every result."
+        "text": "  - Traffic leaves this host over Wi-Fi, so every result includes the latency and loss of the wireless hop."
       }
     ]
   },
@@ -23,7 +23,7 @@
     "lines": [
       {
         "kind": "section",
-        "text": "Uses"
+        "text": "Use assessment"
       },
       {
         "kind": "section",
@@ -33,115 +33,115 @@
       {
         "kind": "field",
         "indent": "    ",
-        "label": "loss of round trips",
-        "value": "2.1% (good line 1%, bad line 3%; read from udp-baseline loss)",
-        "text": "    loss of round trips: 2.1% (good line 1%, bad line 3%; read from udp-baseline loss)"
+        "label": "round-trip loss",
+        "value": "2.1% (good threshold 1%, poor threshold 3%; source: udp-baseline loss)",
+        "text": "    round-trip loss: 2.1% (good threshold 1%, poor threshold 3%; source: udp-baseline loss)"
       },
       {
         "kind": "field",
         "indent": "    ",
-        "label": "round trip p95",
-        "value": "38 ms (good line 70 ms, bad line 200 ms; read from udp-baseline rtt.p95)",
-        "text": "    round trip p95: 38 ms (good line 70 ms, bad line 200 ms; read from udp-baseline rtt.p95)"
+        "label": "RTT p95",
+        "value": "38 ms (good threshold 70 ms, poor threshold 200 ms; source: udp-baseline rtt.p95)",
+        "text": "    RTT p95: 38 ms (good threshold 70 ms, poor threshold 200 ms; source: udp-baseline rtt.p95)"
       },
       {
         "kind": "field",
         "indent": "    ",
         "label": "delay above the minimum",
-        "value": "8 ms (good line 60 ms, bad line 200 ms; read from udp-baseline pdv.p95)",
-        "text": "    delay above the minimum: 8 ms (good line 60 ms, bad line 200 ms; read from udp-baseline pdv.p95)"
+        "value": "8 ms (good threshold 60 ms, poor threshold 200 ms; source: udp-baseline pdv.p95)",
+        "text": "    delay above the minimum: 8 ms (good threshold 60 ms, poor threshold 200 ms; source: udp-baseline pdv.p95)"
       },
       {
         "kind": "field",
         "indent": "    ",
         "label": "download bandwidth",
-        "value": "≥ 93.5 Mbit/s (good line 4 Mbit/s, bad line 1 Mbit/s; read from quic-load download.goodput)",
-        "text": "    download bandwidth: ≥ 93.5 Mbit/s (good line 4 Mbit/s, bad line 1 Mbit/s; read from quic-load download.goodput)"
+        "value": "≥ 93.5 Mbit/s (good threshold 4 Mbit/s, poor threshold 1 Mbit/s; source: quic-load download.goodput)",
+        "text": "    download bandwidth: ≥ 93.5 Mbit/s (good threshold 4 Mbit/s, poor threshold 1 Mbit/s; source: quic-load download.goodput)"
       },
       {
         "kind": "field",
         "indent": "    ",
         "label": "upload bandwidth",
-        "value": "≥ 19.9 Mbit/s (good line 4 Mbit/s, bad line 1 Mbit/s; read from quic-load upload.goodput)",
-        "text": "    upload bandwidth: ≥ 19.9 Mbit/s (good line 4 Mbit/s, bad line 1 Mbit/s; read from quic-load upload.goodput)"
+        "value": "≥ 19.9 Mbit/s (good threshold 4 Mbit/s, poor threshold 1 Mbit/s; source: quic-load upload.goodput)",
+        "text": "    upload bandwidth: ≥ 19.9 Mbit/s (good threshold 4 Mbit/s, poor threshold 1 Mbit/s; source: quic-load upload.goodput)"
       },
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Video call, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: marginal (WARN, method version 5)"
+        "text": "  Video call, 192.0.2.10:7443 · IPv4, with the line loaded, based on the download phase of the TCP load: marginal (WARN, method version 5)"
       },
       {
         "kind": "field",
         "indent": "    ",
-        "label": "loss of round trips",
-        "value": "0.99% (good line 1%, bad line 3%; read from tcp-load download.udp.loss)",
-        "text": "    loss of round trips: 0.99% (good line 1%, bad line 3%; read from tcp-load download.udp.loss)"
+        "label": "round-trip loss",
+        "value": "0.99% (good threshold 1%, poor threshold 3%; source: tcp-load download.udp.loss)",
+        "text": "    round-trip loss: 0.99% (good threshold 1%, poor threshold 3%; source: tcp-load download.udp.loss)"
       },
       {
         "kind": "field",
         "indent": "    ",
-        "label": "round trip p95",
-        "value": "190 ms (good line 70 ms, bad line 200 ms; read from tcp-load download.udp.rtt.p95)",
-        "text": "    round trip p95: 190 ms (good line 70 ms, bad line 200 ms; read from tcp-load download.udp.rtt.p95)"
+        "label": "RTT p95",
+        "value": "190 ms (good threshold 70 ms, poor threshold 200 ms; source: tcp-load download.udp.rtt.p95)",
+        "text": "    RTT p95: 190 ms (good threshold 70 ms, poor threshold 200 ms; source: tcp-load download.udp.rtt.p95)"
       },
       {
         "kind": "field",
         "indent": "    ",
         "label": "delay above the minimum",
-        "value": "160 ms (good line 60 ms, bad line 200 ms; read from tcp-load download.udp.rtt.p95, udp-baseline rtt.min)",
-        "text": "    delay above the minimum: 160 ms (good line 60 ms, bad line 200 ms; read from tcp-load download.udp.rtt.p95, udp-baseline rtt.min)"
+        "value": "160 ms (good threshold 60 ms, poor threshold 200 ms; source: tcp-load download.udp.rtt.p95, udp-baseline rtt.min)",
+        "text": "    delay above the minimum: 160 ms (good threshold 60 ms, poor threshold 200 ms; source: tcp-load download.udp.rtt.p95, udp-baseline rtt.min)"
       },
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line idle: does not work (FAIL, method version 5)"
+        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line idle: unsuitable (FAIL, method version 5)"
       },
       {
         "kind": "field",
         "indent": "    ",
-        "label": "loss of round trips",
-        "value": "2.1% (good line 0.5%, bad line 2%; read from udp-baseline loss)",
-        "text": "    loss of round trips: 2.1% (good line 0.5%, bad line 2%; read from udp-baseline loss)"
+        "label": "round-trip loss",
+        "value": "2.1% (good threshold 0.5%, poor threshold 2%; source: udp-baseline loss)",
+        "text": "    round-trip loss: 2.1% (good threshold 0.5%, poor threshold 2%; source: udp-baseline loss)"
       },
       {
         "kind": "field",
         "indent": "    ",
-        "label": "round trip p95",
-        "value": "38 ms (good line 55 ms, bad line 140 ms; read from udp-baseline rtt.p95)",
-        "text": "    round trip p95: 38 ms (good line 55 ms, bad line 140 ms; read from udp-baseline rtt.p95)"
+        "label": "RTT p95",
+        "value": "38 ms (good threshold 55 ms, poor threshold 140 ms; source: udp-baseline rtt.p95)",
+        "text": "    RTT p95: 38 ms (good threshold 55 ms, poor threshold 140 ms; source: udp-baseline rtt.p95)"
       },
       {
         "kind": "field",
         "indent": "    ",
         "label": "delay above the minimum",
-        "value": "8 ms (good line 30 ms, bad line 100 ms; read from udp-baseline pdv.p99)",
-        "text": "    delay above the minimum: 8 ms (good line 30 ms, bad line 100 ms; read from udp-baseline pdv.p99)"
+        "value": "8 ms (good threshold 30 ms, poor threshold 100 ms; source: udp-baseline pdv.p99)",
+        "text": "    delay above the minimum: 8 ms (good threshold 30 ms, poor threshold 100 ms; source: udp-baseline pdv.p99)"
       },
       {
         "kind": "section",
         "indent": "  ",
-        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line loaded, read from the download phase of the TCP load: does not work (FAIL, method version 5)"
+        "text": "  Online game, 192.0.2.10:7443 · IPv4, with the line loaded, based on the download phase of the TCP load: unsuitable (FAIL, method version 5)"
       },
       {
         "kind": "field",
         "indent": "    ",
-        "label": "loss of round trips",
-        "value": "0.99% (good line 0.5%, bad line 2%; read from tcp-load download.udp.loss)",
-        "text": "    loss of round trips: 0.99% (good line 0.5%, bad line 2%; read from tcp-load download.udp.loss)"
+        "label": "round-trip loss",
+        "value": "0.99% (good threshold 0.5%, poor threshold 2%; source: tcp-load download.udp.loss)",
+        "text": "    round-trip loss: 0.99% (good threshold 0.5%, poor threshold 2%; source: tcp-load download.udp.loss)"
       },
       {
         "kind": "field",
         "indent": "    ",
-        "label": "round trip p95",
-        "value": "190 ms (good line 55 ms, bad line 140 ms; read from tcp-load download.udp.rtt.p95)",
-        "text": "    round trip p95: 190 ms (good line 55 ms, bad line 140 ms; read from tcp-load download.udp.rtt.p95)"
+        "label": "RTT p95",
+        "value": "190 ms (good threshold 55 ms, poor threshold 140 ms; source: tcp-load download.udp.rtt.p95)",
+        "text": "    RTT p95: 190 ms (good threshold 55 ms, poor threshold 140 ms; source: tcp-load download.udp.rtt.p95)"
       },
       {
         "kind": "field",
         "indent": "    ",
         "label": "delay above the minimum",
-        "value": "160 ms (good line 30 ms, bad line 100 ms; read from tcp-load download.udp.rtt.p99, udp-baseline rtt.min)",
-        "text": "    delay above the minimum: 160 ms (good line 30 ms, bad line 100 ms; read from tcp-load download.udp.rtt.p99, udp-baseline rtt.min)"
+        "value": "160 ms (good threshold 30 ms, poor threshold 100 ms; source: tcp-load download.udp.rtt.p99, udp-baseline rtt.min)",
+        "text": "    delay above the minimum: 160 ms (good threshold 30 ms, poor threshold 100 ms; source: tcp-load download.udp.rtt.p99, udp-baseline rtt.min)"
       },
       {
         "kind": "section",
@@ -152,13 +152,13 @@
         "kind": "field",
         "indent": "    ",
         "label": "download bandwidth",
-        "value": "93.5 Mbit/s (good line 100 Mbit/s, bad line 10 Mbit/s; read from tcp-load download.goodput)",
-        "text": "    download bandwidth: 93.5 Mbit/s (good line 100 Mbit/s, bad line 10 Mbit/s; read from tcp-load download.goodput)"
+        "value": "93.5 Mbit/s (good threshold 100 Mbit/s, poor threshold 10 Mbit/s; source: tcp-load download.goodput)",
+        "text": "    download bandwidth: 93.5 Mbit/s (good threshold 100 Mbit/s, poor threshold 10 Mbit/s; source: tcp-load download.goodput)"
       },
       {
         "kind": "item",
         "indent": "  ",
-        "text": "  - IPv4: the hop to the default gateway alone loses 4%; the answers above include it."
+        "text": "  - IPv4: the hop to the default gateway alone has 4% loss; the assessments above include it."
       },
       {
         "kind": "item",
@@ -168,7 +168,7 @@
       {
         "kind": "item",
         "indent": "  ",
-        "text": "  - Answers based on node checks apply only to the path to that node. A peer at a different distance has a different round trip. This run cannot tell whether loss and excess delay arise at home, at the provider or on the way to the node."
+        "text": "  - Assessments based on node checks apply only to the path to that node. A peer at a different distance has a different round-trip time. This run cannot determine whether loss and excess delay arise in the home network, at the provider or on the path to the node."
       }
     ]
   },
@@ -178,7 +178,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "Default gateway round trip and loss: attention (WARN)"
+          "text": "Default gateway RTT and packet loss: warning (WARN)"
         },
         {
           "kind": "field",
@@ -226,9 +226,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Reply waiting time",
+          "label": "Reply timeout",
           "value": "900 ms",
-          "text": "  Reply waiting time: 900 ms"
+          "text": "  Reply timeout: 900 ms"
         },
         {
           "kind": "section",
@@ -259,71 +259,71 @@
           "kind": "field",
           "indent": "  ",
           "label": "Loss",
-          "value": "4% (95% interval 1.57–9.84%, samples: 100)",
-          "text": "  Loss: 4% (95% interval 1.57–9.84%, samples: 100)"
+          "value": "4% (95% confidence interval 1.57–9.84%, n = 100)",
+          "text": "  Loss: 4% (95% confidence interval 1.57–9.84%, n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip minimum",
-          "value": "1.2 ms (96 samples)",
-          "text": "  Round trip minimum: 1.2 ms (96 samples)"
+          "label": "RTT minimum",
+          "value": "1.2 ms (n = 96)",
+          "text": "  RTT minimum: 1.2 ms (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p50",
-          "value": "1.61 ms (96 samples)",
-          "text": "  Round trip p50: 1.61 ms (96 samples)"
+          "label": "RTT p50",
+          "value": "1.61 ms (n = 96)",
+          "text": "  RTT p50: 1.61 ms (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p95",
-          "value": "2.02 ms (96 samples)",
-          "text": "  Round trip p95: 2.02 ms (96 samples)"
+          "label": "RTT p95",
+          "value": "2.02 ms (n = 96)",
+          "text": "  RTT p95: 2.02 ms (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99",
-          "value": "too few samples (96)",
-          "text": "  Round trip p99: too few samples (96)"
+          "label": "RTT p99",
+          "value": "insufficient samples (n = 96)",
+          "text": "  RTT p99: insufficient samples (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99.9",
-          "value": "too few samples (96)",
-          "text": "  Round trip p99.9: too few samples (96)"
+          "label": "RTT p99.9",
+          "value": "insufficient samples (n = 96)",
+          "text": "  RTT p99.9: insufficient samples (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p50 (above the minimum)",
-          "value": "411 µs (96 samples)",
-          "text": "  Delay variation p50 (above the minimum): 411 µs (96 samples)"
+          "value": "411 µs (n = 96)",
+          "text": "  Delay variation p50 (above the minimum): 411 µs (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p95",
-          "value": "822 µs (96 samples)",
-          "text": "  Delay variation p95: 822 µs (96 samples)"
+          "value": "822 µs (n = 96)",
+          "text": "  Delay variation p95: 822 µs (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99",
-          "value": "too few samples (96)",
-          "text": "  Delay variation p99: too few samples (96)"
+          "value": "insufficient samples (n = 96)",
+          "text": "  Delay variation p99: insufficient samples (n = 96)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99.9",
-          "value": "too few samples (96)",
-          "text": "  Delay variation p99.9: too few samples (96)"
+          "value": "insufficient samples (n = 96)",
+          "text": "  Delay variation p99.9: insufficient samples (n = 96)"
         },
         {
           "kind": "section",
@@ -332,7 +332,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Probes without a reply within 900 ms: 4. A gateway answers ICMP with its own CPU and drops these first when busy, so the loss need not be on the forwarding path."
+          "text": "  - Probes without a reply within 900 ms: 4. A gateway processes ICMP on its own CPU and drops these requests first when busy, so the loss is not necessarily on the forwarding path."
         }
       ]
     },
@@ -341,7 +341,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "Default gateway round trip and loss: pass (PASS)"
+          "text": "Default gateway RTT and packet loss: pass (PASS)"
         },
         {
           "kind": "field",
@@ -389,9 +389,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Reply waiting time",
+          "label": "Reply timeout",
           "value": "900 ms",
-          "text": "  Reply waiting time: 900 ms"
+          "text": "  Reply timeout: 900 ms"
         },
         {
           "kind": "field",
@@ -429,71 +429,71 @@
           "kind": "field",
           "indent": "  ",
           "label": "Loss",
-          "value": "0% (95% interval 0–3.7%, samples: 100)",
-          "text": "  Loss: 0% (95% interval 0–3.7%, samples: 100)"
+          "value": "0% (95% confidence interval 0–3.7%, n = 100)",
+          "text": "  Loss: 0% (95% confidence interval 0–3.7%, n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip minimum",
-          "value": "1.5 ms (100 samples)",
-          "text": "  Round trip minimum: 1.5 ms (100 samples)"
+          "label": "RTT minimum",
+          "value": "1.5 ms (n = 100)",
+          "text": "  RTT minimum: 1.5 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p50",
-          "value": "1.91 ms (100 samples)",
-          "text": "  Round trip p50: 1.91 ms (100 samples)"
+          "label": "RTT p50",
+          "value": "1.91 ms (n = 100)",
+          "text": "  RTT p50: 1.91 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p95",
-          "value": "2.32 ms (100 samples)",
-          "text": "  Round trip p95: 2.32 ms (100 samples)"
+          "label": "RTT p95",
+          "value": "2.32 ms (n = 100)",
+          "text": "  RTT p95: 2.32 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99",
-          "value": "2.32 ms (100 samples)",
-          "text": "  Round trip p99: 2.32 ms (100 samples)"
+          "label": "RTT p99",
+          "value": "2.32 ms (n = 100)",
+          "text": "  RTT p99: 2.32 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99.9",
-          "value": "too few samples (100)",
-          "text": "  Round trip p99.9: too few samples (100)"
+          "label": "RTT p99.9",
+          "value": "insufficient samples (n = 100)",
+          "text": "  RTT p99.9: insufficient samples (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p50 (above the minimum)",
-          "value": "411 µs (100 samples)",
-          "text": "  Delay variation p50 (above the minimum): 411 µs (100 samples)"
+          "value": "411 µs (n = 100)",
+          "text": "  Delay variation p50 (above the minimum): 411 µs (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p95",
-          "value": "822 µs (100 samples)",
-          "text": "  Delay variation p95: 822 µs (100 samples)"
+          "value": "822 µs (n = 100)",
+          "text": "  Delay variation p95: 822 µs (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99",
-          "value": "822 µs (100 samples)",
-          "text": "  Delay variation p99: 822 µs (100 samples)"
+          "value": "822 µs (n = 100)",
+          "text": "  Delay variation p99: 822 µs (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99.9",
-          "value": "too few samples (100)",
-          "text": "  Delay variation p99.9: too few samples (100)"
+          "value": "insufficient samples (n = 100)",
+          "text": "  Delay variation p99.9: insufficient samples (n = 100)"
         },
         {
           "kind": "section",
@@ -502,7 +502,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - The gateway did not answer ICMP echo, so round trips are TCP handshakes on port 53: they include the gateway's connection handling and do not compare directly with ICMP round trips."
+          "text": "  - The gateway did not answer ICMP echo, so RTTs were measured with TCP handshakes on port 53. They include the gateway's connection handling and are not directly comparable with ICMP RTTs."
         }
       ]
     },
@@ -511,7 +511,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "DNS resolver round trip and answers: pass (PASS)"
+          "text": "DNS resolver RTT and responses: pass (PASS)"
         },
         {
           "kind": "field",
@@ -552,9 +552,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Reply waiting time",
+          "label": "Reply timeout",
           "value": "2 s",
-          "text": "  Reply waiting time: 2 s"
+          "text": "  Reply timeout: 2 s"
         },
         {
           "kind": "field",
@@ -599,78 +599,78 @@
           "kind": "field",
           "indent": "  ",
           "label": "Loss",
-          "value": "0% (95% interval 0–16.1%, samples: 20)",
-          "text": "  Loss: 0% (95% interval 0–16.1%, samples: 20)"
+          "value": "0% (95% confidence interval 0–16.1%, n = 20)",
+          "text": "  Loss: 0% (95% confidence interval 0–16.1%, n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Answers with an error code",
+          "label": "Responses with an error code",
           "value": "0",
-          "text": "  Answers with an error code: 0"
+          "text": "  Responses with an error code: 0"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip minimum",
-          "value": "3 ms (20 samples)",
-          "text": "  Round trip minimum: 3 ms (20 samples)"
+          "label": "RTT minimum",
+          "value": "3 ms (n = 20)",
+          "text": "  RTT minimum: 3 ms (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p50",
-          "value": "3.62 ms (20 samples)",
-          "text": "  Round trip p50: 3.62 ms (20 samples)"
+          "label": "RTT p50",
+          "value": "3.62 ms (n = 20)",
+          "text": "  RTT p50: 3.62 ms (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p95",
-          "value": "4.24 ms (20 samples)",
-          "text": "  Round trip p95: 4.24 ms (20 samples)"
+          "label": "RTT p95",
+          "value": "4.24 ms (n = 20)",
+          "text": "  RTT p95: 4.24 ms (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99",
-          "value": "too few samples (20)",
-          "text": "  Round trip p99: too few samples (20)"
+          "label": "RTT p99",
+          "value": "insufficient samples (n = 20)",
+          "text": "  RTT p99: insufficient samples (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99.9",
-          "value": "too few samples (20)",
-          "text": "  Round trip p99.9: too few samples (20)"
+          "label": "RTT p99.9",
+          "value": "insufficient samples (n = 20)",
+          "text": "  RTT p99.9: insufficient samples (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p50 (above the minimum)",
-          "value": "622 µs (20 samples)",
-          "text": "  Delay variation p50 (above the minimum): 622 µs (20 samples)"
+          "value": "622 µs (n = 20)",
+          "text": "  Delay variation p50 (above the minimum): 622 µs (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p95",
-          "value": "1.24 ms (20 samples)",
-          "text": "  Delay variation p95: 1.24 ms (20 samples)"
+          "value": "1.24 ms (n = 20)",
+          "text": "  Delay variation p95: 1.24 ms (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99",
-          "value": "too few samples (20)",
-          "text": "  Delay variation p99: too few samples (20)"
+          "value": "insufficient samples (n = 20)",
+          "text": "  Delay variation p99: insufficient samples (n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99.9",
-          "value": "too few samples (20)",
-          "text": "  Delay variation p99.9: too few samples (20)"
+          "value": "insufficient samples (n = 20)",
+          "text": "  Delay variation p99.9: insufficient samples (n = 20)"
         }
       ]
     },
@@ -679,7 +679,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "DNS resolver round trip and answers: attention (WARN)"
+          "text": "DNS resolver RTT and responses: warning (WARN)"
         },
         {
           "kind": "field",
@@ -720,9 +720,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Reply waiting time",
+          "label": "Reply timeout",
           "value": "2 s",
-          "text": "  Reply waiting time: 2 s"
+          "text": "  Reply timeout: 2 s"
         },
         {
           "kind": "field",
@@ -767,78 +767,78 @@
           "kind": "field",
           "indent": "  ",
           "label": "Loss",
-          "value": "10% (95% interval 2.79–30.1%, samples: 20)",
-          "text": "  Loss: 10% (95% interval 2.79–30.1%, samples: 20)"
+          "value": "10% (95% confidence interval 2.79–30.1%, n = 20)",
+          "text": "  Loss: 10% (95% confidence interval 2.79–30.1%, n = 20)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Answers with an error code",
+          "label": "Responses with an error code",
           "value": "1",
-          "text": "  Answers with an error code: 1"
+          "text": "  Responses with an error code: 1"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip minimum",
-          "value": "4 ms (18 samples)",
-          "text": "  Round trip minimum: 4 ms (18 samples)"
+          "label": "RTT minimum",
+          "value": "4 ms (n = 18)",
+          "text": "  RTT minimum: 4 ms (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p50",
-          "value": "4.62 ms (18 samples)",
-          "text": "  Round trip p50: 4.62 ms (18 samples)"
+          "label": "RTT p50",
+          "value": "4.62 ms (n = 18)",
+          "text": "  RTT p50: 4.62 ms (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p95",
-          "value": "too few samples (18)",
-          "text": "  Round trip p95: too few samples (18)"
+          "label": "RTT p95",
+          "value": "insufficient samples (n = 18)",
+          "text": "  RTT p95: insufficient samples (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99",
-          "value": "too few samples (18)",
-          "text": "  Round trip p99: too few samples (18)"
+          "label": "RTT p99",
+          "value": "insufficient samples (n = 18)",
+          "text": "  RTT p99: insufficient samples (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99.9",
-          "value": "too few samples (18)",
-          "text": "  Round trip p99.9: too few samples (18)"
+          "label": "RTT p99.9",
+          "value": "insufficient samples (n = 18)",
+          "text": "  RTT p99.9: insufficient samples (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p50 (above the minimum)",
-          "value": "622 µs (18 samples)",
-          "text": "  Delay variation p50 (above the minimum): 622 µs (18 samples)"
+          "value": "622 µs (n = 18)",
+          "text": "  Delay variation p50 (above the minimum): 622 µs (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p95",
-          "value": "too few samples (18)",
-          "text": "  Delay variation p95: too few samples (18)"
+          "value": "insufficient samples (n = 18)",
+          "text": "  Delay variation p95: insufficient samples (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99",
-          "value": "too few samples (18)",
-          "text": "  Delay variation p99: too few samples (18)"
+          "value": "insufficient samples (n = 18)",
+          "text": "  Delay variation p99: insufficient samples (n = 18)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99.9",
-          "value": "too few samples (18)",
-          "text": "  Delay variation p99.9: too few samples (18)"
+          "value": "insufficient samples (n = 18)",
+          "text": "  Delay variation p99.9: insufficient samples (n = 18)"
         },
         {
           "kind": "section",
@@ -852,7 +852,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Answers with an error code: 1 (SERVFAIL ×1). The resolver answered but did not give the root zone's NS."
+          "text": "  - Responses with an error code: 1 (SERVFAIL ×1). The resolver responded but did not return the root zone's NS records."
         }
       ]
     },
@@ -861,7 +861,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "UDP round trip and loss: attention (WARN)"
+          "text": "UDP RTT and packet loss: warning (WARN)"
         },
         {
           "kind": "field",
@@ -909,9 +909,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Reply waiting time",
+          "label": "Reply timeout",
           "value": "3 s",
-          "text": "  Reply waiting time: 3 s"
+          "text": "  Reply timeout: 3 s"
         },
         {
           "kind": "section",
@@ -934,16 +934,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "This host's address as the node saw it",
+          "label": "This host's address as seen by the node",
           "value": "198.51.100.7:51234",
-          "text": "  This host's address as the node saw it: 198.51.100.7:51234"
+          "text": "  This host's address as seen by the node: 198.51.100.7:51234"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Granted",
-          "value": "connections 1 · new per second 1 · length 36 s · idle 1 min · STAMP per second 100",
-          "text": "  Granted: connections 1 · new per second 1 · length 36 s · idle 1 min · STAMP per second 100"
+          "value": "connections 1 · new per second 1 · duration 36 s · idle 1 min · STAMP per second 100",
+          "text": "  Granted: connections 1 · new per second 1 · duration 36 s · idle 1 min · STAMP per second 100"
         },
         {
           "kind": "field",
@@ -987,65 +987,65 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Of those, replies that came late",
+          "label": "Of those, replies received late",
           "value": "1",
-          "text": "  Of those, replies that came late: 1"
+          "text": "  Of those, replies received late: 1"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Loss",
-          "value": "2.1% (95% interval 1.38–3.19%, samples: 1000)",
-          "text": "  Loss: 2.1% (95% interval 1.38–3.19%, samples: 1000)"
+          "value": "2.1% (95% confidence interval 1.38–3.19%, n = 1000)",
+          "text": "  Loss: 2.1% (95% confidence interval 1.38–3.19%, n = 1000)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Lost on the way to the node",
+          "label": "Lost on the path to the node",
           "value": "10",
-          "text": "  Lost on the way to the node: 10"
+          "text": "  Lost on the path to the node: 10"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Lost on the way back",
+          "label": "Lost on the return path",
           "value": "11",
-          "text": "  Lost on the way back: 11"
+          "text": "  Lost on the return path: 11"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Loss on the way to the node",
-          "value": "1% (95% interval 0.54–1.83%, samples: 1000)",
-          "text": "  Loss on the way to the node: 1% (95% interval 0.54–1.83%, samples: 1000)"
+          "label": "Loss on the path to the node",
+          "value": "1% (95% confidence interval 0.54–1.83%, n = 1000)",
+          "text": "  Loss on the path to the node: 1% (95% confidence interval 0.54–1.83%, n = 1000)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Loss on the way back",
-          "value": "1.11% (95% interval 0.62–1.98%, samples: 990)",
-          "text": "  Loss on the way back: 1.11% (95% interval 0.62–1.98%, samples: 990)"
+          "label": "Loss on the return path",
+          "value": "1.11% (95% confidence interval 0.62–1.98%, n = 990)",
+          "text": "  Loss on the return path: 1.11% (95% confidence interval 0.62–1.98%, n = 990)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Duplicated on the way to the node",
+          "label": "Duplicated on the path to the node",
           "value": "0",
-          "text": "  Duplicated on the way to the node: 0"
+          "text": "  Duplicated on the path to the node: 0"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Duplicated on the way back",
+          "label": "Duplicated on the return path",
           "value": "1",
-          "text": "  Duplicated on the way back: 1"
+          "text": "  Duplicated on the return path: 1"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Duplication",
-          "value": "0.1% (95% interval 0.02–0.58%, samples: 979)",
-          "text": "  Duplication: 0.1% (95% interval 0.02–0.58%, samples: 979)"
+          "value": "0.1% (95% confidence interval 0.02–0.58%, n = 979)",
+          "text": "  Duplication: 0.1% (95% confidence interval 0.02–0.58%, n = 979)"
         },
         {
           "kind": "field",
@@ -1057,93 +1057,93 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Reordered on the way to the node",
+          "label": "Reordered on the path to the node",
           "value": "0",
-          "text": "  Reordered on the way to the node: 0"
+          "text": "  Reordered on the path to the node: 0"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Reordering",
-          "value": "0.1% (95% interval 0.02–0.58%, samples: 979)",
-          "text": "  Reordering: 0.1% (95% interval 0.02–0.58%, samples: 979)"
+          "value": "0.1% (95% confidence interval 0.02–0.58%, n = 979)",
+          "text": "  Reordering: 0.1% (95% confidence interval 0.02–0.58%, n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip minimum",
-          "value": "30 ms (979 samples)",
-          "text": "  Round trip minimum: 30 ms (979 samples)"
+          "label": "RTT minimum",
+          "value": "30 ms (n = 979)",
+          "text": "  RTT minimum: 30 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p50",
-          "value": "34 ms (979 samples)",
-          "text": "  Round trip p50: 34 ms (979 samples)"
+          "label": "RTT p50",
+          "value": "34 ms (n = 979)",
+          "text": "  RTT p50: 34 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p95",
-          "value": "38 ms (979 samples)",
-          "text": "  Round trip p95: 38 ms (979 samples)"
+          "label": "RTT p95",
+          "value": "38 ms (n = 979)",
+          "text": "  RTT p95: 38 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99",
-          "value": "38 ms (979 samples)",
-          "text": "  Round trip p99: 38 ms (979 samples)"
+          "label": "RTT p99",
+          "value": "38 ms (n = 979)",
+          "text": "  RTT p99: 38 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99.9",
-          "value": "too few samples (979)",
-          "text": "  Round trip p99.9: too few samples (979)"
+          "label": "RTT p99.9",
+          "value": "insufficient samples (n = 979)",
+          "text": "  RTT p99.9: insufficient samples (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p50 (above the minimum)",
-          "value": "4 ms (979 samples)",
-          "text": "  Delay variation p50 (above the minimum): 4 ms (979 samples)"
+          "value": "4 ms (n = 979)",
+          "text": "  Delay variation p50 (above the minimum): 4 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p95",
-          "value": "8 ms (979 samples)",
-          "text": "  Delay variation p95: 8 ms (979 samples)"
+          "value": "8 ms (n = 979)",
+          "text": "  Delay variation p95: 8 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99",
-          "value": "8 ms (979 samples)",
-          "text": "  Delay variation p99: 8 ms (979 samples)"
+          "value": "8 ms (n = 979)",
+          "text": "  Delay variation p99: 8 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99.9",
-          "value": "too few samples (979)",
-          "text": "  Delay variation p99.9: too few samples (979)"
+          "value": "insufficient samples (n = 979)",
+          "text": "  Delay variation p99.9: insufficient samples (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Time the node held a packet, p50",
-          "value": "40 µs (979 samples)",
-          "text": "  Time the node held a packet, p50: 40 µs (979 samples)"
+          "label": "Node residence time p50",
+          "value": "40 µs (n = 979)",
+          "text": "  Node residence time p50: 40 µs (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Time the node held a packet, p99",
-          "value": "40 µs (979 samples)",
-          "text": "  Time the node held a packet, p99: 40 µs (979 samples)"
+          "label": "Node residence time p99",
+          "value": "40 µs (n = 979)",
+          "text": "  Node residence time p99: 40 µs (n = 979)"
         },
         {
           "kind": "field",
@@ -1180,17 +1180,17 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Probes without a reply in time: 21, of which replies that came late: 1."
+          "text": "  - Probes without a reply within the timeout: 21, of which replies received late: 1."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Duplicated packets — on the way to the node: 0; on the way back: 1."
+          "text": "  - Duplicated packets — on the path to the node: 0; on the return path: 1."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Replies that arrived out of order: 1; of them reordered on the way to the node: 0."
+          "text": "  - Replies received out of order: 1; of which reordered on the path to the node: 0."
         },
         {
           "kind": "section",
@@ -1199,17 +1199,17 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - This host's CPU load and the traffic of other devices on its network during the run were not checked; either can add delay that is not the network's."
+          "text": "  - This host's CPU load and the traffic of other devices on its network during the run were not checked; either can add delay not caused by the network."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Return-path loss is measured only on packets that reached the node; with loss on the way there it rests on fewer samples."
+          "text": "  - Return-path loss is measured only on packets that reached the node; with loss on the path to the node, it is based on fewer samples."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Other traffic on this host during the run: 1.2 Mbit/s received, 0.1 Mbit/s sent, up to 12% of the goodput the load measured afterwards in the same direction (above 10%). It may have added delay and loss here, or gone to the local network without crossing the path."
+          "text": "  - Other traffic on this host during the run: 1.2 Mbit/s received, 0.1 Mbit/s sent, up to 12% of the goodput the load measured afterwards in the same direction (above 10%). It may have added delay and loss to this check, or it may have been local-network traffic that did not cross the path."
         }
       ]
     },
@@ -1218,7 +1218,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "TCP round trip: attention (WARN)"
+          "text": "TCP RTT: warning (WARN)"
         },
         {
           "kind": "field",
@@ -1266,9 +1266,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Reply waiting time",
+          "label": "Reply timeout",
           "value": "3 s",
-          "text": "  Reply waiting time: 3 s"
+          "text": "  Reply timeout: 3 s"
         },
         {
           "kind": "section",
@@ -1291,16 +1291,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "This host's address as the node saw it",
+          "label": "This host's address as seen by the node",
           "value": "198.51.100.7:51234",
-          "text": "  This host's address as the node saw it: 198.51.100.7:51234"
+          "text": "  This host's address as seen by the node: 198.51.100.7:51234"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Granted",
-          "value": "connections 1 · new per second 1 · length 36 s · idle 1 min · STAMP per second 100",
-          "text": "  Granted: connections 1 · new per second 1 · length 36 s · idle 1 min · STAMP per second 100"
+          "value": "connections 1 · new per second 1 · duration 36 s · idle 1 min · STAMP per second 100",
+          "text": "  Granted: connections 1 · new per second 1 · duration 36 s · idle 1 min · STAMP per second 100"
         },
         {
           "kind": "field",
@@ -1344,65 +1344,65 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip minimum",
-          "value": "30 ms (979 samples)",
-          "text": "  Round trip minimum: 30 ms (979 samples)"
+          "label": "RTT minimum",
+          "value": "30 ms (n = 979)",
+          "text": "  RTT minimum: 30 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p50",
-          "value": "34 ms (979 samples)",
-          "text": "  Round trip p50: 34 ms (979 samples)"
+          "label": "RTT p50",
+          "value": "34 ms (n = 979)",
+          "text": "  RTT p50: 34 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p95",
-          "value": "38 ms (979 samples)",
-          "text": "  Round trip p95: 38 ms (979 samples)"
+          "label": "RTT p95",
+          "value": "38 ms (n = 979)",
+          "text": "  RTT p95: 38 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99",
-          "value": "38 ms (979 samples)",
-          "text": "  Round trip p99: 38 ms (979 samples)"
+          "label": "RTT p99",
+          "value": "38 ms (n = 979)",
+          "text": "  RTT p99: 38 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Round trip p99.9",
-          "value": "too few samples (979)",
-          "text": "  Round trip p99.9: too few samples (979)"
+          "label": "RTT p99.9",
+          "value": "insufficient samples (n = 979)",
+          "text": "  RTT p99.9: insufficient samples (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p50 (above the minimum)",
-          "value": "4 ms (979 samples)",
-          "text": "  Delay variation p50 (above the minimum): 4 ms (979 samples)"
+          "value": "4 ms (n = 979)",
+          "text": "  Delay variation p50 (above the minimum): 4 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p95",
-          "value": "8 ms (979 samples)",
-          "text": "  Delay variation p95: 8 ms (979 samples)"
+          "value": "8 ms (n = 979)",
+          "text": "  Delay variation p95: 8 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99",
-          "value": "8 ms (979 samples)",
-          "text": "  Delay variation p99: 8 ms (979 samples)"
+          "value": "8 ms (n = 979)",
+          "text": "  Delay variation p99: 8 ms (n = 979)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Delay variation p99.9",
-          "value": "too few samples (979)",
-          "text": "  Delay variation p99.9: too few samples (979)"
+          "value": "insufficient samples (n = 979)",
+          "text": "  Delay variation p99.9: insufficient samples (n = 979)"
         },
         {
           "kind": "field",
@@ -1432,7 +1432,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Echoes that did not come back within the waiting time: 21. On TCP a lost segment shows up as such a delay: the stream waits for its retransmission."
+          "text": "  - Echoes not received within the timeout: 21. On TCP, a lost segment appears as such a delay, because the stream waits for its retransmission."
         },
         {
           "kind": "section",
@@ -1441,12 +1441,12 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - This host's CPU load and the traffic of other devices on its network during the run were not checked; either can add delay that is not the network's."
+          "text": "  - This host's CPU load and the traffic of other devices on its network during the run were not checked; either can add delay not caused by the network."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - The node's own handling time is not separated from the round trip."
+          "text": "  - The node's own handling time is not separated from the round-trip time."
         }
       ]
     },
@@ -1455,7 +1455,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "TCP under load: goodput and responsiveness: attention (WARN)"
+          "text": "TCP under load: goodput and responsiveness: warning (WARN)"
         },
         {
           "kind": "field",
@@ -1482,9 +1482,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Most traffic per direction of a phase (MB)",
+          "label": "Maximum traffic per direction per phase (MB)",
           "value": "500",
-          "text": "  Most traffic per direction of a phase (MB): 500"
+          "text": "  Maximum traffic per direction per phase (MB): 500"
         },
         {
           "kind": "field",
@@ -1517,9 +1517,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Longest time per phase",
+          "label": "Maximum duration per phase",
           "value": "20 s",
-          "text": "  Longest time per phase: 20 s"
+          "text": "  Maximum duration per phase: 20 s"
         },
         {
           "kind": "field",
@@ -1570,16 +1570,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "This host's address as the node saw it",
+          "label": "This host's address as seen by the node",
           "value": "198.51.100.7:51234",
-          "text": "  This host's address as the node saw it: 198.51.100.7:51234"
+          "text": "  This host's address as seen by the node: 198.51.100.7:51234"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Granted",
-          "value": "connections 1 · new per second 1 · length 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections",
-          "text": "  Granted: connections 1 · new per second 1 · length 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections"
+          "value": "connections 1 · new per second 1 · duration 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections",
+          "text": "  Granted: connections 1 · new per second 1 · duration 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections"
         },
         {
           "kind": "field",
@@ -1623,9 +1623,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Sender loss (share declared lost or resent)",
-          "value": "0.2% (9800000 samples)",
-          "text": "  Download · Sender loss (share declared lost or resent): 0.2% (9800000 samples)"
+          "label": "Download · Sender loss (share declared lost or retransmitted)",
+          "value": "0.2% (n = 9800000)",
+          "text": "  Download · Sender loss (share declared lost or retransmitted): 0.2% (n = 9800000)"
         },
         {
           "kind": "field",
@@ -1644,9 +1644,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Other traffic on this host, of this check's own in the direction loaded",
+          "label": "Download · Other traffic on this host, relative to this check's traffic in the loaded direction",
           "value": "2%",
-          "text": "  Download · Other traffic on this host, of this check's own in the direction loaded: 2%"
+          "text": "  Download · Other traffic on this host, relative to this check's traffic in the loaded direction: 2%"
         },
         {
           "kind": "field",
@@ -1680,8 +1680,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Download · Responsiveness",
-          "value": "812 RPM (160 samples)",
-          "text": "  Download · Responsiveness: 812 RPM (160 samples)"
+          "value": "812 RPM (n = 160)",
+          "text": "  Download · Responsiveness: 812 RPM (n = 160)"
         },
         {
           "kind": "field",
@@ -1693,30 +1693,30 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a load connection p50",
-          "value": "137 ms (80 samples)",
-          "text": "  Download · Request on a load connection p50: 137 ms (80 samples)"
+          "label": "Download · Request time on a load connection p50",
+          "value": "137 ms (n = 80)",
+          "text": "  Download · Request time on a load connection p50: 137 ms (n = 80)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a load connection p95",
-          "value": "164 ms (80 samples)",
-          "text": "  Download · Request on a load connection p95: 164 ms (80 samples)"
+          "label": "Download · Request time on a load connection p95",
+          "value": "164 ms (n = 80)",
+          "text": "  Download · Request time on a load connection p95: 164 ms (n = 80)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a new connection p50 (connect, TLS and request)",
-          "value": "83 ms (80 samples)",
-          "text": "  Download · Request on a new connection p50 (connect, TLS and request): 83 ms (80 samples)"
+          "label": "Download · Request time on a new connection p50 (connect, TLS and request)",
+          "value": "83 ms (n = 80)",
+          "text": "  Download · Request time on a new connection p50 (connect, TLS and request): 83 ms (n = 80)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a new connection p95",
-          "value": "101 ms (80 samples)",
-          "text": "  Download · Request on a new connection p95: 101 ms (80 samples)"
+          "label": "Download · Request time on a new connection p95",
+          "value": "101 ms (n = 80)",
+          "text": "  Download · Request time on a new connection p95: 101 ms (n = 80)"
         },
         {
           "kind": "field",
@@ -1728,79 +1728,79 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p50",
-          "value": "170 ms (199 samples)",
-          "text": "  Download · UDP round trip p50: 170 ms (199 samples)"
+          "label": "Download · UDP RTT p50",
+          "value": "170 ms (n = 199)",
+          "text": "  Download · UDP RTT p50: 170 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p95",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · UDP round trip p95: 190 ms (199 samples)"
+          "label": "Download · UDP RTT p95",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · UDP RTT p95: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p99",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · UDP round trip p99: 190 ms (199 samples)"
+          "label": "Download · UDP RTT p99",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · UDP RTT p99: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Download · UDP loss",
-          "value": "0.99% (95% interval 0.27–3.55%, samples: 201)",
-          "text": "  Download · UDP loss: 0.99% (95% interval 0.27–3.55%, samples: 201)"
+          "value": "0.99% (95% confidence interval 0.27–3.55%, n = 201)",
+          "text": "  Download · UDP loss: 0.99% (95% confidence interval 0.27–3.55%, n = 201)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p50, above idle",
-          "value": "139 ms (199 samples)",
-          "text": "  Download · UDP round trip p50, above idle: 139 ms (199 samples)"
+          "label": "Download · UDP RTT p50, increase over idle",
+          "value": "139 ms (n = 199)",
+          "text": "  Download · UDP RTT p50, increase over idle: 139 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p95, above idle",
-          "value": "155 ms (199 samples)",
-          "text": "  Download · UDP round trip p95, above idle: 155 ms (199 samples)"
+          "label": "Download · UDP RTT p95, increase over idle",
+          "value": "155 ms (n = 199)",
+          "text": "  Download · UDP RTT p95, increase over idle: 155 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p50",
-          "value": "170 ms (199 samples)",
-          "text": "  Download · TCP round trip p50: 170 ms (199 samples)"
+          "label": "Download · TCP RTT p50",
+          "value": "170 ms (n = 199)",
+          "text": "  Download · TCP RTT p50: 170 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p95",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · TCP round trip p95: 190 ms (199 samples)"
+          "label": "Download · TCP RTT p95",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · TCP RTT p95: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p99",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · TCP round trip p99: 190 ms (199 samples)"
+          "label": "Download · TCP RTT p99",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · TCP RTT p99: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p50, above idle",
-          "value": "138 ms (199 samples)",
-          "text": "  Download · TCP round trip p50, above idle: 138 ms (199 samples)"
+          "label": "Download · TCP RTT p50, increase over idle",
+          "value": "138 ms (n = 199)",
+          "text": "  Download · TCP RTT p50, increase over idle: 138 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p95, above idle",
-          "value": "154 ms (199 samples)",
-          "text": "  Download · TCP round trip p95, above idle: 154 ms (199 samples)"
+          "label": "Download · TCP RTT p95, increase over idle",
+          "value": "154 ms (n = 199)",
+          "text": "  Download · TCP RTT p95, increase over idle: 154 ms (n = 199)"
         },
         {
           "kind": "field",
@@ -1812,9 +1812,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Sender loss (share declared lost or resent)",
-          "value": "5% (2100000 samples)",
-          "text": "  Upload · Sender loss (share declared lost or resent): 5% (2100000 samples)"
+          "label": "Upload · Sender loss (share declared lost or retransmitted)",
+          "value": "5% (n = 2100000)",
+          "text": "  Upload · Sender loss (share declared lost or retransmitted): 5% (n = 2100000)"
         },
         {
           "kind": "field",
@@ -1833,9 +1833,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Other traffic on this host, of this check's own in the direction loaded",
+          "label": "Upload · Other traffic on this host, relative to this check's traffic in the loaded direction",
           "value": "15%",
-          "text": "  Upload · Other traffic on this host, of this check's own in the direction loaded: 15%"
+          "text": "  Upload · Other traffic on this host, relative to this check's traffic in the loaded direction: 15%"
         },
         {
           "kind": "field",
@@ -1876,8 +1876,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Upload · Responsiveness",
-          "value": "432 RPM (200 samples)",
-          "text": "  Upload · Responsiveness: 432 RPM (200 samples)"
+          "value": "432 RPM (n = 200)",
+          "text": "  Upload · Responsiveness: 432 RPM (n = 200)"
         },
         {
           "kind": "field",
@@ -1889,30 +1889,30 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a load connection p50",
-          "value": "275 ms (100 samples)",
-          "text": "  Upload · Request on a load connection p50: 275 ms (100 samples)"
+          "label": "Upload · Request time on a load connection p50",
+          "value": "275 ms (n = 100)",
+          "text": "  Upload · Request time on a load connection p50: 275 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a load connection p95",
-          "value": "320 ms (100 samples)",
-          "text": "  Upload · Request on a load connection p95: 320 ms (100 samples)"
+          "label": "Upload · Request time on a load connection p95",
+          "value": "320 ms (n = 100)",
+          "text": "  Upload · Request time on a load connection p95: 320 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a new connection p50 (connect, TLS and request)",
-          "value": "122 ms (100 samples)",
-          "text": "  Upload · Request on a new connection p50 (connect, TLS and request): 122 ms (100 samples)"
+          "label": "Upload · Request time on a new connection p50 (connect, TLS and request)",
+          "value": "122 ms (n = 100)",
+          "text": "  Upload · Request time on a new connection p50 (connect, TLS and request): 122 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a new connection p95",
-          "value": "149 ms (100 samples)",
-          "text": "  Upload · Request on a new connection p95: 149 ms (100 samples)"
+          "label": "Upload · Request time on a new connection p95",
+          "value": "149 ms (n = 100)",
+          "text": "  Upload · Request time on a new connection p95: 149 ms (n = 100)"
         },
         {
           "kind": "field",
@@ -1924,79 +1924,79 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p50",
-          "value": "170 ms (248 samples)",
-          "text": "  Upload · UDP round trip p50: 170 ms (248 samples)"
+          "label": "Upload · UDP RTT p50",
+          "value": "170 ms (n = 248)",
+          "text": "  Upload · UDP RTT p50: 170 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p95",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · UDP round trip p95: 190 ms (248 samples)"
+          "label": "Upload · UDP RTT p95",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · UDP RTT p95: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p99",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · UDP round trip p99: 190 ms (248 samples)"
+          "label": "Upload · UDP RTT p99",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · UDP RTT p99: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Upload · UDP loss",
-          "value": "1.2% (95% interval 0.41–3.45%, samples: 251)",
-          "text": "  Upload · UDP loss: 1.2% (95% interval 0.41–3.45%, samples: 251)"
+          "value": "1.2% (95% confidence interval 0.41–3.45%, n = 251)",
+          "text": "  Upload · UDP loss: 1.2% (95% confidence interval 0.41–3.45%, n = 251)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p50, above idle",
-          "value": "139 ms (248 samples)",
-          "text": "  Upload · UDP round trip p50, above idle: 139 ms (248 samples)"
+          "label": "Upload · UDP RTT p50, increase over idle",
+          "value": "139 ms (n = 248)",
+          "text": "  Upload · UDP RTT p50, increase over idle: 139 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p95, above idle",
-          "value": "155 ms (248 samples)",
-          "text": "  Upload · UDP round trip p95, above idle: 155 ms (248 samples)"
+          "label": "Upload · UDP RTT p95, increase over idle",
+          "value": "155 ms (n = 248)",
+          "text": "  Upload · UDP RTT p95, increase over idle: 155 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p50",
-          "value": "170 ms (248 samples)",
-          "text": "  Upload · TCP round trip p50: 170 ms (248 samples)"
+          "label": "Upload · TCP RTT p50",
+          "value": "170 ms (n = 248)",
+          "text": "  Upload · TCP RTT p50: 170 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p95",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · TCP round trip p95: 190 ms (248 samples)"
+          "label": "Upload · TCP RTT p95",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · TCP RTT p95: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p99",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · TCP round trip p99: 190 ms (248 samples)"
+          "label": "Upload · TCP RTT p99",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · TCP RTT p99: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p50, above idle",
-          "value": "138 ms (248 samples)",
-          "text": "  Upload · TCP round trip p50, above idle: 138 ms (248 samples)"
+          "label": "Upload · TCP RTT p50, increase over idle",
+          "value": "138 ms (n = 248)",
+          "text": "  Upload · TCP RTT p50, increase over idle: 138 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p95, above idle",
-          "value": "154 ms (248 samples)",
-          "text": "  Upload · TCP round trip p95, above idle: 154 ms (248 samples)"
+          "label": "Upload · TCP RTT p95, increase over idle",
+          "value": "154 ms (n = 248)",
+          "text": "  Upload · TCP RTT p95, increase over idle: 154 ms (n = 248)"
         },
         {
           "kind": "field",
@@ -2009,8 +2009,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · Sender loss, download",
-          "value": "0.3% (7400000 samples)",
-          "text": "  Both directions · Sender loss, download: 0.3% (7400000 samples)"
+          "value": "0.3% (n = 7400000)",
+          "text": "  Both directions · Sender loss, download: 0.3% (n = 7400000)"
         },
         {
           "kind": "field",
@@ -2023,8 +2023,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · Sender loss, upload",
-          "value": "0.3% (2900000 samples)",
-          "text": "  Both directions · Sender loss, upload: 0.3% (2900000 samples)"
+          "value": "0.3% (n = 2900000)",
+          "text": "  Both directions · Sender loss, upload: 0.3% (n = 2900000)"
         },
         {
           "kind": "field",
@@ -2043,16 +2043,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Other traffic on this host, of this check's own, download",
+          "label": "Both directions · Other traffic on this host, relative to this check's traffic, download",
           "value": "1%",
-          "text": "  Both directions · Other traffic on this host, of this check's own, download: 1%"
+          "text": "  Both directions · Other traffic on this host, relative to this check's traffic, download: 1%"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Other traffic on this host, of this check's own, upload",
+          "label": "Both directions · Other traffic on this host, relative to this check's traffic, upload",
           "value": "2%",
-          "text": "  Both directions · Other traffic on this host, of this check's own, upload: 2%"
+          "text": "  Both directions · Other traffic on this host, relative to this check's traffic, upload: 2%"
         },
         {
           "kind": "field",
@@ -2093,8 +2093,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · Responsiveness",
-          "value": "248 RPM (220 samples)",
-          "text": "  Both directions · Responsiveness: 248 RPM (220 samples)"
+          "value": "248 RPM (n = 220)",
+          "text": "  Both directions · Responsiveness: 248 RPM (n = 220)"
         },
         {
           "kind": "field",
@@ -2106,30 +2106,30 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a load connection p50",
-          "value": "402 ms (110 samples)",
-          "text": "  Both directions · Request on a load connection p50: 402 ms (110 samples)"
+          "label": "Both directions · Request time on a load connection p50",
+          "value": "402 ms (n = 110)",
+          "text": "  Both directions · Request time on a load connection p50: 402 ms (n = 110)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a load connection p95",
-          "value": "474 ms (110 samples)",
-          "text": "  Both directions · Request on a load connection p95: 474 ms (110 samples)"
+          "label": "Both directions · Request time on a load connection p95",
+          "value": "474 ms (n = 110)",
+          "text": "  Both directions · Request time on a load connection p95: 474 ms (n = 110)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a new connection p50 (connect, TLS and request)",
-          "value": "196 ms (110 samples)",
-          "text": "  Both directions · Request on a new connection p50 (connect, TLS and request): 196 ms (110 samples)"
+          "label": "Both directions · Request time on a new connection p50 (connect, TLS and request)",
+          "value": "196 ms (n = 110)",
+          "text": "  Both directions · Request time on a new connection p50 (connect, TLS and request): 196 ms (n = 110)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a new connection p95",
-          "value": "232 ms (110 samples)",
-          "text": "  Both directions · Request on a new connection p95: 232 ms (110 samples)"
+          "label": "Both directions · Request time on a new connection p95",
+          "value": "232 ms (n = 110)",
+          "text": "  Both directions · Request time on a new connection p95: 232 ms (n = 110)"
         },
         {
           "kind": "field",
@@ -2141,79 +2141,79 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p50",
-          "value": "170 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p50: 170 ms (545 samples)"
+          "label": "Both directions · UDP RTT p50",
+          "value": "170 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p50: 170 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p95",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p95: 190 ms (545 samples)"
+          "label": "Both directions · UDP RTT p95",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p95: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p99",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p99: 190 ms (545 samples)"
+          "label": "Both directions · UDP RTT p99",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p99: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · UDP loss",
-          "value": "1.09% (95% interval 0.5–2.36%, samples: 551)",
-          "text": "  Both directions · UDP loss: 1.09% (95% interval 0.5–2.36%, samples: 551)"
+          "value": "1.09% (95% confidence interval 0.5–2.36%, n = 551)",
+          "text": "  Both directions · UDP loss: 1.09% (95% confidence interval 0.5–2.36%, n = 551)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p50, above idle",
-          "value": "139 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p50, above idle: 139 ms (545 samples)"
+          "label": "Both directions · UDP RTT p50, increase over idle",
+          "value": "139 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p50, increase over idle: 139 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p95, above idle",
-          "value": "155 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p95, above idle: 155 ms (545 samples)"
+          "label": "Both directions · UDP RTT p95, increase over idle",
+          "value": "155 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p95, increase over idle: 155 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p50",
-          "value": "170 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p50: 170 ms (545 samples)"
+          "label": "Both directions · TCP RTT p50",
+          "value": "170 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p50: 170 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p95",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p95: 190 ms (545 samples)"
+          "label": "Both directions · TCP RTT p95",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p95: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p99",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p99: 190 ms (545 samples)"
+          "label": "Both directions · TCP RTT p99",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p99: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p50, above idle",
-          "value": "138 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p50, above idle: 138 ms (545 samples)"
+          "label": "Both directions · TCP RTT p50, increase over idle",
+          "value": "138 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p50, increase over idle: 138 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p95, above idle",
-          "value": "154 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p95, above idle: 154 ms (545 samples)"
+          "label": "Both directions · TCP RTT p95, increase over idle",
+          "value": "154 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p95, increase over idle: 154 ms (n = 545)"
         },
         {
           "kind": "field",
@@ -2239,9 +2239,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "CPU this process used, of what it may use, in the busiest phase",
+          "label": "CPU used by this process, as a share of its allowance, in the busiest phase",
           "value": "51%",
-          "text": "  CPU this process used, of what it may use, in the busiest phase: 51%"
+          "text": "  CPU used by this process, as a share of its allowance, in the busiest phase: 51%"
         },
         {
           "kind": "section",
@@ -2250,12 +2250,12 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's own in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it went to the local network and did not cross the path."
+          "text": "  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: 2 load connections did not open within 15 s; the phase went on with the rest. With the path loaded, even opening a connection was this slow."
+          "text": "  - Both directions: 2 load connections did not open within 15 s; the phase continued with the remaining connections. Under load, opening a connection on this path took this long."
         },
         {
           "kind": "item",
@@ -2265,7 +2265,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: responsiveness 248 RPM, below 300 — round trips above 200 ms while the path is loaded, which the draft calls poor."
+          "text": "  - Both directions: responsiveness 248 RPM, below 300, i.e. round-trip times above 200 ms while the path is loaded, which the draft classifies as poor."
         },
         {
           "kind": "section",
@@ -2274,17 +2274,17 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started on a fuller path."
+          "text": "  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started with a fuller queue on the path."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: 3 requests on a new connection did not complete and are left out of the responsiveness, which is therefore better than what the path delivered."
+          "text": "  - Both directions: 3 requests on a new connection did not complete and are excluded from the responsiveness, which therefore overstates what the path delivered."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Where the bottleneck is — this connection, the networks between, or the node's own uplink — is not determined."
+          "text": "  - The location of the bottleneck (this connection, the intermediate networks, or the node's own uplink) is not determined."
         },
         {
           "kind": "item",
@@ -2298,7 +2298,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "QUIC under load: goodput and responsiveness: attention (WARN)"
+          "text": "QUIC under load: goodput and responsiveness: warning (WARN)"
         },
         {
           "kind": "field",
@@ -2325,9 +2325,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Most traffic per direction of a phase (MB)",
+          "label": "Maximum traffic per direction per phase (MB)",
           "value": "500",
-          "text": "  Most traffic per direction of a phase (MB): 500"
+          "text": "  Maximum traffic per direction per phase (MB): 500"
         },
         {
           "kind": "field",
@@ -2360,9 +2360,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Longest time per phase",
+          "label": "Maximum duration per phase",
           "value": "20 s",
-          "text": "  Longest time per phase: 20 s"
+          "text": "  Maximum duration per phase: 20 s"
         },
         {
           "kind": "field",
@@ -2420,16 +2420,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "This host's address as the node saw it",
+          "label": "This host's address as seen by the node",
           "value": "198.51.100.7:51234",
-          "text": "  This host's address as the node saw it: 198.51.100.7:51234"
+          "text": "  This host's address as seen by the node: 198.51.100.7:51234"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Granted",
-          "value": "connections 1 · new per second 1 · length 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections",
-          "text": "  Granted: connections 1 · new per second 1 · length 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections"
+          "value": "connections 1 · new per second 1 · duration 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections",
+          "text": "  Granted: connections 1 · new per second 1 · duration 1.37 min · idle 1 min · STAMP per second 100 · load 1.51 GB over 40 connections"
         },
         {
           "kind": "field",
@@ -2487,9 +2487,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Sender loss (share declared lost or resent)",
-          "value": "0.2% (9800000 samples)",
-          "text": "  Download · Sender loss (share declared lost or resent): 0.2% (9800000 samples)"
+          "label": "Download · Sender loss (share declared lost or retransmitted)",
+          "value": "0.2% (n = 9800000)",
+          "text": "  Download · Sender loss (share declared lost or retransmitted): 0.2% (n = 9800000)"
         },
         {
           "kind": "field",
@@ -2508,9 +2508,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Other traffic on this host, of this check's own in the direction loaded",
+          "label": "Download · Other traffic on this host, relative to this check's traffic in the loaded direction",
           "value": "2%",
-          "text": "  Download · Other traffic on this host, of this check's own in the direction loaded: 2%"
+          "text": "  Download · Other traffic on this host, relative to this check's traffic in the loaded direction: 2%"
         },
         {
           "kind": "field",
@@ -2544,8 +2544,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Download · Responsiveness",
-          "value": "812 RPM (160 samples)",
-          "text": "  Download · Responsiveness: 812 RPM (160 samples)"
+          "value": "812 RPM (n = 160)",
+          "text": "  Download · Responsiveness: 812 RPM (n = 160)"
         },
         {
           "kind": "field",
@@ -2557,30 +2557,30 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a load connection p50",
-          "value": "137 ms (80 samples)",
-          "text": "  Download · Request on a load connection p50: 137 ms (80 samples)"
+          "label": "Download · Request time on a load connection p50",
+          "value": "137 ms (n = 80)",
+          "text": "  Download · Request time on a load connection p50: 137 ms (n = 80)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a load connection p95",
-          "value": "164 ms (80 samples)",
-          "text": "  Download · Request on a load connection p95: 164 ms (80 samples)"
+          "label": "Download · Request time on a load connection p95",
+          "value": "164 ms (n = 80)",
+          "text": "  Download · Request time on a load connection p95: 164 ms (n = 80)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a new connection p50 (connect, TLS and request)",
-          "value": "83 ms (80 samples)",
-          "text": "  Download · Request on a new connection p50 (connect, TLS and request): 83 ms (80 samples)"
+          "label": "Download · Request time on a new connection p50 (connect, TLS and request)",
+          "value": "83 ms (n = 80)",
+          "text": "  Download · Request time on a new connection p50 (connect, TLS and request): 83 ms (n = 80)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Request on a new connection p95",
-          "value": "101 ms (80 samples)",
-          "text": "  Download · Request on a new connection p95: 101 ms (80 samples)"
+          "label": "Download · Request time on a new connection p95",
+          "value": "101 ms (n = 80)",
+          "text": "  Download · Request time on a new connection p95: 101 ms (n = 80)"
         },
         {
           "kind": "field",
@@ -2592,79 +2592,79 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p50",
-          "value": "170 ms (199 samples)",
-          "text": "  Download · UDP round trip p50: 170 ms (199 samples)"
+          "label": "Download · UDP RTT p50",
+          "value": "170 ms (n = 199)",
+          "text": "  Download · UDP RTT p50: 170 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p95",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · UDP round trip p95: 190 ms (199 samples)"
+          "label": "Download · UDP RTT p95",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · UDP RTT p95: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p99",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · UDP round trip p99: 190 ms (199 samples)"
+          "label": "Download · UDP RTT p99",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · UDP RTT p99: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Download · UDP loss",
-          "value": "0.99% (95% interval 0.27–3.55%, samples: 201)",
-          "text": "  Download · UDP loss: 0.99% (95% interval 0.27–3.55%, samples: 201)"
+          "value": "0.99% (95% confidence interval 0.27–3.55%, n = 201)",
+          "text": "  Download · UDP loss: 0.99% (95% confidence interval 0.27–3.55%, n = 201)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p50, above idle",
-          "value": "139 ms (199 samples)",
-          "text": "  Download · UDP round trip p50, above idle: 139 ms (199 samples)"
+          "label": "Download · UDP RTT p50, increase over idle",
+          "value": "139 ms (n = 199)",
+          "text": "  Download · UDP RTT p50, increase over idle: 139 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · UDP round trip p95, above idle",
-          "value": "155 ms (199 samples)",
-          "text": "  Download · UDP round trip p95, above idle: 155 ms (199 samples)"
+          "label": "Download · UDP RTT p95, increase over idle",
+          "value": "155 ms (n = 199)",
+          "text": "  Download · UDP RTT p95, increase over idle: 155 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p50",
-          "value": "170 ms (199 samples)",
-          "text": "  Download · TCP round trip p50: 170 ms (199 samples)"
+          "label": "Download · TCP RTT p50",
+          "value": "170 ms (n = 199)",
+          "text": "  Download · TCP RTT p50: 170 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p95",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · TCP round trip p95: 190 ms (199 samples)"
+          "label": "Download · TCP RTT p95",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · TCP RTT p95: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p99",
-          "value": "190 ms (199 samples)",
-          "text": "  Download · TCP round trip p99: 190 ms (199 samples)"
+          "label": "Download · TCP RTT p99",
+          "value": "190 ms (n = 199)",
+          "text": "  Download · TCP RTT p99: 190 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p50, above idle",
-          "value": "138 ms (199 samples)",
-          "text": "  Download · TCP round trip p50, above idle: 138 ms (199 samples)"
+          "label": "Download · TCP RTT p50, increase over idle",
+          "value": "138 ms (n = 199)",
+          "text": "  Download · TCP RTT p50, increase over idle: 138 ms (n = 199)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · TCP round trip p95, above idle",
-          "value": "154 ms (199 samples)",
-          "text": "  Download · TCP round trip p95, above idle: 154 ms (199 samples)"
+          "label": "Download · TCP RTT p95, increase over idle",
+          "value": "154 ms (n = 199)",
+          "text": "  Download · TCP RTT p95, increase over idle: 154 ms (n = 199)"
         },
         {
           "kind": "field",
@@ -2676,9 +2676,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Sender loss (share declared lost or resent)",
-          "value": "5% (2100000 samples)",
-          "text": "  Upload · Sender loss (share declared lost or resent): 5% (2100000 samples)"
+          "label": "Upload · Sender loss (share declared lost or retransmitted)",
+          "value": "5% (n = 2100000)",
+          "text": "  Upload · Sender loss (share declared lost or retransmitted): 5% (n = 2100000)"
         },
         {
           "kind": "field",
@@ -2697,9 +2697,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Other traffic on this host, of this check's own in the direction loaded",
+          "label": "Upload · Other traffic on this host, relative to this check's traffic in the loaded direction",
           "value": "15%",
-          "text": "  Upload · Other traffic on this host, of this check's own in the direction loaded: 15%"
+          "text": "  Upload · Other traffic on this host, relative to this check's traffic in the loaded direction: 15%"
         },
         {
           "kind": "field",
@@ -2740,8 +2740,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Upload · Responsiveness",
-          "value": "432 RPM (200 samples)",
-          "text": "  Upload · Responsiveness: 432 RPM (200 samples)"
+          "value": "432 RPM (n = 200)",
+          "text": "  Upload · Responsiveness: 432 RPM (n = 200)"
         },
         {
           "kind": "field",
@@ -2753,30 +2753,30 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a load connection p50",
-          "value": "275 ms (100 samples)",
-          "text": "  Upload · Request on a load connection p50: 275 ms (100 samples)"
+          "label": "Upload · Request time on a load connection p50",
+          "value": "275 ms (n = 100)",
+          "text": "  Upload · Request time on a load connection p50: 275 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a load connection p95",
-          "value": "320 ms (100 samples)",
-          "text": "  Upload · Request on a load connection p95: 320 ms (100 samples)"
+          "label": "Upload · Request time on a load connection p95",
+          "value": "320 ms (n = 100)",
+          "text": "  Upload · Request time on a load connection p95: 320 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a new connection p50 (connect, TLS and request)",
-          "value": "122 ms (100 samples)",
-          "text": "  Upload · Request on a new connection p50 (connect, TLS and request): 122 ms (100 samples)"
+          "label": "Upload · Request time on a new connection p50 (connect, TLS and request)",
+          "value": "122 ms (n = 100)",
+          "text": "  Upload · Request time on a new connection p50 (connect, TLS and request): 122 ms (n = 100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Request on a new connection p95",
-          "value": "149 ms (100 samples)",
-          "text": "  Upload · Request on a new connection p95: 149 ms (100 samples)"
+          "label": "Upload · Request time on a new connection p95",
+          "value": "149 ms (n = 100)",
+          "text": "  Upload · Request time on a new connection p95: 149 ms (n = 100)"
         },
         {
           "kind": "field",
@@ -2788,79 +2788,79 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p50",
-          "value": "170 ms (248 samples)",
-          "text": "  Upload · UDP round trip p50: 170 ms (248 samples)"
+          "label": "Upload · UDP RTT p50",
+          "value": "170 ms (n = 248)",
+          "text": "  Upload · UDP RTT p50: 170 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p95",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · UDP round trip p95: 190 ms (248 samples)"
+          "label": "Upload · UDP RTT p95",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · UDP RTT p95: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p99",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · UDP round trip p99: 190 ms (248 samples)"
+          "label": "Upload · UDP RTT p99",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · UDP RTT p99: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Upload · UDP loss",
-          "value": "1.2% (95% interval 0.41–3.45%, samples: 251)",
-          "text": "  Upload · UDP loss: 1.2% (95% interval 0.41–3.45%, samples: 251)"
+          "value": "1.2% (95% confidence interval 0.41–3.45%, n = 251)",
+          "text": "  Upload · UDP loss: 1.2% (95% confidence interval 0.41–3.45%, n = 251)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p50, above idle",
-          "value": "139 ms (248 samples)",
-          "text": "  Upload · UDP round trip p50, above idle: 139 ms (248 samples)"
+          "label": "Upload · UDP RTT p50, increase over idle",
+          "value": "139 ms (n = 248)",
+          "text": "  Upload · UDP RTT p50, increase over idle: 139 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · UDP round trip p95, above idle",
-          "value": "155 ms (248 samples)",
-          "text": "  Upload · UDP round trip p95, above idle: 155 ms (248 samples)"
+          "label": "Upload · UDP RTT p95, increase over idle",
+          "value": "155 ms (n = 248)",
+          "text": "  Upload · UDP RTT p95, increase over idle: 155 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p50",
-          "value": "170 ms (248 samples)",
-          "text": "  Upload · TCP round trip p50: 170 ms (248 samples)"
+          "label": "Upload · TCP RTT p50",
+          "value": "170 ms (n = 248)",
+          "text": "  Upload · TCP RTT p50: 170 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p95",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · TCP round trip p95: 190 ms (248 samples)"
+          "label": "Upload · TCP RTT p95",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · TCP RTT p95: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p99",
-          "value": "190 ms (248 samples)",
-          "text": "  Upload · TCP round trip p99: 190 ms (248 samples)"
+          "label": "Upload · TCP RTT p99",
+          "value": "190 ms (n = 248)",
+          "text": "  Upload · TCP RTT p99: 190 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p50, above idle",
-          "value": "138 ms (248 samples)",
-          "text": "  Upload · TCP round trip p50, above idle: 138 ms (248 samples)"
+          "label": "Upload · TCP RTT p50, increase over idle",
+          "value": "138 ms (n = 248)",
+          "text": "  Upload · TCP RTT p50, increase over idle: 138 ms (n = 248)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · TCP round trip p95, above idle",
-          "value": "154 ms (248 samples)",
-          "text": "  Upload · TCP round trip p95, above idle: 154 ms (248 samples)"
+          "label": "Upload · TCP RTT p95, increase over idle",
+          "value": "154 ms (n = 248)",
+          "text": "  Upload · TCP RTT p95, increase over idle: 154 ms (n = 248)"
         },
         {
           "kind": "field",
@@ -2873,8 +2873,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · Sender loss, download",
-          "value": "0.3% (7400000 samples)",
-          "text": "  Both directions · Sender loss, download: 0.3% (7400000 samples)"
+          "value": "0.3% (n = 7400000)",
+          "text": "  Both directions · Sender loss, download: 0.3% (n = 7400000)"
         },
         {
           "kind": "field",
@@ -2887,8 +2887,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · Sender loss, upload",
-          "value": "0.3% (2900000 samples)",
-          "text": "  Both directions · Sender loss, upload: 0.3% (2900000 samples)"
+          "value": "0.3% (n = 2900000)",
+          "text": "  Both directions · Sender loss, upload: 0.3% (n = 2900000)"
         },
         {
           "kind": "field",
@@ -2907,16 +2907,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Other traffic on this host, of this check's own, download",
+          "label": "Both directions · Other traffic on this host, relative to this check's traffic, download",
           "value": "1%",
-          "text": "  Both directions · Other traffic on this host, of this check's own, download: 1%"
+          "text": "  Both directions · Other traffic on this host, relative to this check's traffic, download: 1%"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Other traffic on this host, of this check's own, upload",
+          "label": "Both directions · Other traffic on this host, relative to this check's traffic, upload",
           "value": "2%",
-          "text": "  Both directions · Other traffic on this host, of this check's own, upload: 2%"
+          "text": "  Both directions · Other traffic on this host, relative to this check's traffic, upload: 2%"
         },
         {
           "kind": "field",
@@ -2957,8 +2957,8 @@
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · Responsiveness",
-          "value": "248 RPM (220 samples)",
-          "text": "  Both directions · Responsiveness: 248 RPM (220 samples)"
+          "value": "248 RPM (n = 220)",
+          "text": "  Both directions · Responsiveness: 248 RPM (n = 220)"
         },
         {
           "kind": "field",
@@ -2970,30 +2970,30 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a load connection p50",
-          "value": "402 ms (110 samples)",
-          "text": "  Both directions · Request on a load connection p50: 402 ms (110 samples)"
+          "label": "Both directions · Request time on a load connection p50",
+          "value": "402 ms (n = 110)",
+          "text": "  Both directions · Request time on a load connection p50: 402 ms (n = 110)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a load connection p95",
-          "value": "474 ms (110 samples)",
-          "text": "  Both directions · Request on a load connection p95: 474 ms (110 samples)"
+          "label": "Both directions · Request time on a load connection p95",
+          "value": "474 ms (n = 110)",
+          "text": "  Both directions · Request time on a load connection p95: 474 ms (n = 110)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a new connection p50 (connect, TLS and request)",
-          "value": "196 ms (110 samples)",
-          "text": "  Both directions · Request on a new connection p50 (connect, TLS and request): 196 ms (110 samples)"
+          "label": "Both directions · Request time on a new connection p50 (connect, TLS and request)",
+          "value": "196 ms (n = 110)",
+          "text": "  Both directions · Request time on a new connection p50 (connect, TLS and request): 196 ms (n = 110)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · Request on a new connection p95",
-          "value": "232 ms (110 samples)",
-          "text": "  Both directions · Request on a new connection p95: 232 ms (110 samples)"
+          "label": "Both directions · Request time on a new connection p95",
+          "value": "232 ms (n = 110)",
+          "text": "  Both directions · Request time on a new connection p95: 232 ms (n = 110)"
         },
         {
           "kind": "field",
@@ -3005,79 +3005,79 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p50",
-          "value": "170 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p50: 170 ms (545 samples)"
+          "label": "Both directions · UDP RTT p50",
+          "value": "170 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p50: 170 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p95",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p95: 190 ms (545 samples)"
+          "label": "Both directions · UDP RTT p95",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p95: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p99",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p99: 190 ms (545 samples)"
+          "label": "Both directions · UDP RTT p99",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p99: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Both directions · UDP loss",
-          "value": "1.09% (95% interval 0.5–2.36%, samples: 551)",
-          "text": "  Both directions · UDP loss: 1.09% (95% interval 0.5–2.36%, samples: 551)"
+          "value": "1.09% (95% confidence interval 0.5–2.36%, n = 551)",
+          "text": "  Both directions · UDP loss: 1.09% (95% confidence interval 0.5–2.36%, n = 551)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p50, above idle",
-          "value": "139 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p50, above idle: 139 ms (545 samples)"
+          "label": "Both directions · UDP RTT p50, increase over idle",
+          "value": "139 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p50, increase over idle: 139 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · UDP round trip p95, above idle",
-          "value": "155 ms (545 samples)",
-          "text": "  Both directions · UDP round trip p95, above idle: 155 ms (545 samples)"
+          "label": "Both directions · UDP RTT p95, increase over idle",
+          "value": "155 ms (n = 545)",
+          "text": "  Both directions · UDP RTT p95, increase over idle: 155 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p50",
-          "value": "170 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p50: 170 ms (545 samples)"
+          "label": "Both directions · TCP RTT p50",
+          "value": "170 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p50: 170 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p95",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p95: 190 ms (545 samples)"
+          "label": "Both directions · TCP RTT p95",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p95: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p99",
-          "value": "190 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p99: 190 ms (545 samples)"
+          "label": "Both directions · TCP RTT p99",
+          "value": "190 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p99: 190 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p50, above idle",
-          "value": "138 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p50, above idle: 138 ms (545 samples)"
+          "label": "Both directions · TCP RTT p50, increase over idle",
+          "value": "138 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p50, increase over idle: 138 ms (n = 545)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Both directions · TCP round trip p95, above idle",
-          "value": "154 ms (545 samples)",
-          "text": "  Both directions · TCP round trip p95, above idle: 154 ms (545 samples)"
+          "label": "Both directions · TCP RTT p95, increase over idle",
+          "value": "154 ms (n = 545)",
+          "text": "  Both directions · TCP RTT p95, increase over idle: 154 ms (n = 545)"
         },
         {
           "kind": "field",
@@ -3103,9 +3103,9 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "CPU this process used, of what it may use, in the busiest phase",
+          "label": "CPU used by this process, as a share of its allowance, in the busiest phase",
           "value": "51%",
-          "text": "  CPU this process used, of what it may use, in the busiest phase: 51%"
+          "text": "  CPU used by this process, as a share of its allowance, in the busiest phase: 51%"
         },
         {
           "kind": "section",
@@ -3114,22 +3114,22 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Download: over the same path TCP reached 200 Mbit/s with sender loss 0%, QUIC 93.5 Mbit/s with sender loss 0.2%: under 0.7 of TCP's goodput, with a loss out of line with TCP's (below it, or above 5 times it; a TCP that resent nothing counts as one resent segment). Something held QUIC that did not hold TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path treating UDP apart (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, here and with both directions at once."
+          "text": "  - Download: over the same path, TCP reached 200 Mbit/s with sender loss 0% and QUIC 93.5 Mbit/s with sender loss 0.2%: below 0.7 of TCP's goodput, with loss inconsistent with TCP's (lower, or more than 5 times higher; a TCP flow with no retransmissions counts as one retransmitted segment). QUIC was limited by a factor that did not affect TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path handling UDP differently (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, in this phase and in the bidirectional phase."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's own in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it went to the local network and did not cross the path."
+          "text": "  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Upload: over the same path TCP reached 40 Mbit/s with sender loss 0.25%, QUIC 19.9 Mbit/s with sender loss 5%: under 0.7 of TCP's goodput, with a loss out of line with TCP's (below it, or above 5 times it; a TCP that resent nothing counts as one resent segment). Something held QUIC that did not hold TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path treating UDP apart (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, here and with both directions at once."
+          "text": "  - Upload: over the same path, TCP reached 40 Mbit/s with sender loss 0.25% and QUIC 19.9 Mbit/s with sender loss 5%: below 0.7 of TCP's goodput, with loss inconsistent with TCP's (lower, or more than 5 times higher; a TCP flow with no retransmissions counts as one retransmitted segment). QUIC was limited by a factor that did not affect TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path handling UDP differently (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, in this phase and in the bidirectional phase."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: 2 load connections did not open within 15 s; the phase went on with the rest. With the path loaded, even opening a connection was this slow."
+          "text": "  - Both directions: 2 load connections did not open within 15 s; the phase continued with the remaining connections. Under load, opening a connection on this path took this long."
         },
         {
           "kind": "item",
@@ -3139,7 +3139,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: responsiveness 248 RPM, below 300 — round trips above 200 ms while the path is loaded, which the draft calls poor."
+          "text": "  - Both directions: responsiveness 248 RPM, below 300, i.e. round-trip times above 200 ms while the path is loaded, which the draft classifies as poor."
         },
         {
           "kind": "section",
@@ -3148,27 +3148,27 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Download: QUIC moved less than TCP over the same path (93.5 against 200 Mbit/s), yet the round trip under its load rose more (139 ms against 20 ms). A lighter load meeting a deeper queue is not the path's shared bottleneck: the queue QUIC met is at one end — this host or the node — or where the path holds UDP apart, and this phase's round trips under load say more about that queue than about the path. Which one is not determined."
+          "text": "  - Download: QUIC achieved a lower rate than TCP over the same path (93.5 versus 200 Mbit/s), yet the round-trip time under its load rose more (139 ms versus 20 ms). A lighter load encountering a deeper queue means the queue is not at the path's shared bottleneck: the queue QUIC encountered is at one end (this host or the node) or where the path handles UDP separately, and this phase's round-trip times under load reflect that queue more than the path. Which one is not determined."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Upload: QUIC moved less than TCP over the same path (19.9 against 40 Mbit/s), yet the round trip under its load rose more (139 ms against 20 ms). A lighter load meeting a deeper queue is not the path's shared bottleneck: the queue QUIC met is at one end — this host or the node — or where the path holds UDP apart, and this phase's round trips under load say more about that queue than about the path. Which one is not determined."
+          "text": "  - Upload: QUIC achieved a lower rate than TCP over the same path (19.9 versus 40 Mbit/s), yet the round-trip time under its load rose more (139 ms versus 20 ms). A lighter load encountering a deeper queue means the queue is not at the path's shared bottleneck: the queue QUIC encountered is at one end (this host or the node) or where the path handles UDP separately, and this phase's round-trip times under load reflect that queue more than the path. Which one is not determined."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started on a fuller path."
+          "text": "  - Both directions: the previous phase's queue had not drained after 10 s, so this phase started with a fuller queue on the path."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Both directions: 3 requests on a new connection did not complete and are left out of the responsiveness, which is therefore better than what the path delivered."
+          "text": "  - Both directions: 3 requests on a new connection did not complete and are excluded from the responsiveness, which therefore overstates what the path delivered."
         },
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Where the bottleneck is — this connection, the networks between, or the node's own uplink — is not determined."
+          "text": "  - The location of the bottleneck (this connection, the intermediate networks, or the node's own uplink) is not determined."
         },
         {
           "kind": "item",
@@ -3178,7 +3178,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - This host's UDP buffers (see the two observations) are below the 7 MiB quic-go asks for; on a fast or long path QUIC may drop packets on this host and goodput read low. On Linux, raise net.core.rmem_max and net.core.wmem_max with sysctl."
+          "text": "  - This host's UDP buffers (see the two observed values) are below the 7 MiB that quic-go requests; on a fast or long path QUIC may drop packets on this host, and goodput may read low. On Linux, raise net.core.rmem_max and net.core.wmem_max with sysctl."
         }
       ]
     },
@@ -3187,7 +3187,7 @@
       "lines": [
         {
           "kind": "header",
-          "text": "UDP under load: IP-layer capacity: attention (WARN)"
+          "text": "UDP under load: IP-layer capacity: warning (WARN)"
         },
         {
           "kind": "field",
@@ -3214,23 +3214,23 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Feedbacks over a threshold in a row that confirm congestion",
+          "label": "Consecutive feedback messages over a threshold that confirm congestion",
           "value": "3",
-          "text": "  Feedbacks over a threshold in a row that confirm congestion: 3"
+          "text": "  Consecutive feedback messages over a threshold that confirm congestion: 3"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Most traffic per direction of a phase (MB)",
+          "label": "Maximum traffic per direction per phase (MB)",
           "value": "25000",
-          "text": "  Most traffic per direction of a phase (MB): 25000"
+          "text": "  Maximum traffic per direction per phase (MB): 25000"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Rows of the rate table a fast step moves",
+          "label": "Rate table rows per fast step",
           "value": "10",
-          "text": "  Rows of the rate table a fast step moves: 10"
+          "text": "  Rate table rows per fast step: 10"
         },
         {
           "kind": "field",
@@ -3249,16 +3249,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Delay variation below which the rate goes up",
+          "label": "Delay variation below which the rate is increased",
           "value": "30 ms",
-          "text": "  Delay variation below which the rate goes up: 30 ms"
+          "text": "  Delay variation below which the rate is increased: 30 ms"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Longest IP packet (bytes)",
+          "label": "Maximum IP packet size (bytes)",
           "value": "1250",
-          "text": "  Longest IP packet (bytes): 1250"
+          "text": "  Maximum IP packet size (bytes): 1250"
         },
         {
           "kind": "field",
@@ -3277,37 +3277,37 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Receive buffer asked for (KiB)",
+          "label": "Requested receive buffer (KiB)",
           "value": "7168",
-          "text": "  Receive buffer asked for (KiB): 7168"
+          "text": "  Requested receive buffer (KiB): 7168"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Lost datagrams a feedback interval may have",
+          "label": "Lost datagrams tolerated per feedback interval",
           "value": "10",
-          "text": "  Lost datagrams a feedback interval may have: 10"
+          "text": "  Lost datagrams tolerated per feedback interval: 10"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Sub-interval the capacity is taken over",
+          "label": "Sub-interval over which capacity is measured",
           "value": "1 s",
-          "text": "  Sub-interval the capacity is taken over: 1 s"
+          "text": "  Sub-interval over which capacity is measured: 1 s"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Length of each direction's test",
+          "label": "Test duration per direction",
           "value": "10 s",
-          "text": "  Length of each direction's test: 10 s"
+          "text": "  Test duration per direction: 10 s"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Delay variation above which the rate comes down",
+          "label": "Delay variation above which the rate is decreased",
           "value": "90 ms",
-          "text": "  Delay variation above which the rate comes down: 90 ms"
+          "text": "  Delay variation above which the rate is decreased: 90 ms"
         },
         {
           "kind": "section",
@@ -3356,29 +3356,29 @@
           "kind": "field",
           "indent": "  ",
           "label": "Download · Loss in the best sub-interval",
-          "value": "0.99% (10029 samples)",
-          "text": "  Download · Loss in the best sub-interval: 0.99% (10029 samples)"
+          "value": "0.99% (n = 10029)",
+          "text": "  Download · Loss in the best sub-interval: 0.99% (n = 10029)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Download · One-way delay variation in the best sub-interval, max",
-          "value": "34 ms (9930 samples)",
-          "text": "  Download · One-way delay variation in the best sub-interval, max: 34 ms (9930 samples)"
+          "value": "34 ms (n = 9930)",
+          "text": "  Download · One-way delay variation in the best sub-interval, max: 34 ms (n = 9930)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Round trip minimum",
+          "label": "Download · RTT minimum",
           "value": "12 ms",
-          "text": "  Download · Round trip minimum: 12 ms"
+          "text": "  Download · RTT minimum: 12 ms"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Round-trip variation in the best sub-interval, max",
+          "label": "Download · RTT variation in the best sub-interval, max",
           "value": "21 ms",
-          "text": "  Download · Round-trip variation in the best sub-interval, max: 21 ms"
+          "text": "  Download · RTT variation in the best sub-interval, max: 21 ms"
         },
         {
           "kind": "field",
@@ -3390,16 +3390,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Datagrams that arrived late",
+          "label": "Download · Datagrams received late",
           "value": "0",
-          "text": "  Download · Datagrams that arrived late: 0"
+          "text": "  Download · Datagrams received late: 0"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Datagrams that arrived twice",
+          "label": "Download · Duplicated datagrams",
           "value": "0",
-          "text": "  Download · Datagrams that arrived twice: 0"
+          "text": "  Download · Duplicated datagrams: 0"
         },
         {
           "kind": "field",
@@ -3411,23 +3411,23 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · What the rates asked the sender for (IP bytes)",
+          "label": "Download · Offered load set by the rates (IP bytes)",
           "value": "131 MB",
-          "text": "  Download · What the rates asked the sender for (IP bytes): 131 MB"
+          "text": "  Download · Offered load set by the rates (IP bytes): 131 MB"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · What the sender sent of it (IP bytes)",
+          "label": "Download · Of which actually sent (IP bytes)",
           "value": "131 MB",
-          "text": "  Download · What the sender sent of it (IP bytes): 131 MB"
+          "text": "  Download · Of which actually sent (IP bytes): 131 MB"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Download · Datagrams the receiving host dropped for full buffers, on any socket",
+          "label": "Download · Datagrams dropped by the receiving host due to full buffers, on any socket",
           "value": "0",
-          "text": "  Download · Datagrams the receiving host dropped for full buffers, on any socket: 0"
+          "text": "  Download · Datagrams dropped by the receiving host due to full buffers, on any socket: 0"
         },
         {
           "kind": "field",
@@ -3454,29 +3454,29 @@
           "kind": "field",
           "indent": "  ",
           "label": "Upload · Loss in the best sub-interval",
-          "value": "0.99% (30401 samples)",
-          "text": "  Upload · Loss in the best sub-interval: 0.99% (30401 samples)"
+          "value": "0.99% (n = 30401)",
+          "text": "  Upload · Loss in the best sub-interval: 0.99% (n = 30401)"
         },
         {
           "kind": "field",
           "indent": "  ",
           "label": "Upload · One-way delay variation in the best sub-interval, max",
-          "value": "34 ms (30100 samples)",
-          "text": "  Upload · One-way delay variation in the best sub-interval, max: 34 ms (30100 samples)"
+          "value": "34 ms (n = 30100)",
+          "text": "  Upload · One-way delay variation in the best sub-interval, max: 34 ms (n = 30100)"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Round trip minimum",
+          "label": "Upload · RTT minimum",
           "value": "12 ms",
-          "text": "  Upload · Round trip minimum: 12 ms"
+          "text": "  Upload · RTT minimum: 12 ms"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Round-trip variation in the best sub-interval, max",
+          "label": "Upload · RTT variation in the best sub-interval, max",
           "value": "21 ms",
-          "text": "  Upload · Round-trip variation in the best sub-interval, max: 21 ms"
+          "text": "  Upload · RTT variation in the best sub-interval, max: 21 ms"
         },
         {
           "kind": "field",
@@ -3488,16 +3488,16 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Datagrams that arrived late",
+          "label": "Upload · Datagrams received late",
           "value": "0",
-          "text": "  Upload · Datagrams that arrived late: 0"
+          "text": "  Upload · Datagrams received late: 0"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Datagrams that arrived twice",
+          "label": "Upload · Duplicated datagrams",
           "value": "0",
-          "text": "  Upload · Datagrams that arrived twice: 0"
+          "text": "  Upload · Duplicated datagrams: 0"
         },
         {
           "kind": "field",
@@ -3509,23 +3509,23 @@
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · What the rates asked the sender for (IP bytes)",
+          "label": "Upload · Offered load set by the rates (IP bytes)",
           "value": "131 MB",
-          "text": "  Upload · What the rates asked the sender for (IP bytes): 131 MB"
+          "text": "  Upload · Offered load set by the rates (IP bytes): 131 MB"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · What the sender sent of it (IP bytes)",
+          "label": "Upload · Of which actually sent (IP bytes)",
           "value": "131 MB",
-          "text": "  Upload · What the sender sent of it (IP bytes): 131 MB"
+          "text": "  Upload · Of which actually sent (IP bytes): 131 MB"
         },
         {
           "kind": "field",
           "indent": "  ",
-          "label": "Upload · Datagrams the receiving host dropped for full buffers, on any socket",
+          "label": "Upload · Datagrams dropped by the receiving host due to full buffers, on any socket",
           "value": "0",
-          "text": "  Upload · Datagrams the receiving host dropped for full buffers, on any socket: 0"
+          "text": "  Upload · Datagrams dropped by the receiving host due to full buffers, on any socket: 0"
         },
         {
           "kind": "field",
@@ -3541,7 +3541,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Upload: the best sub-interval reached 301 Mbit/s, starting 1 s into the test, but after congestion was confirmed the sub-intervals stayed near 100 Mbit/s. A burst allowance or a boost at the start of a flow reads like this; the lower value is what the path sustains."
+          "text": "  - Upload: the best sub-interval reached 301 Mbit/s, starting 1 s into the test, but after congestion was confirmed the sub-intervals stayed near 100 Mbit/s. A burst allowance or a rate boost at the start of a flow produces this pattern; the lower value is the rate the path sustains."
         }
       ]
     },

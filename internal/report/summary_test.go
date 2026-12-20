@@ -230,9 +230,9 @@ func TestUseLine(t *testing.T) {
 		want   string
 	}{
 		{"loaded fails in the upload phase", loaded(result.Fail, 300),
-			"  视频会议：行（丢包 0%，往返 p95 20 ms）\n    有人同时上传时：不行（往返 p95 300 ms）"},
+			"  视频会议：满足（丢包率 0%，往返时延 p95 20 ms）\n    线路上同时有上传时：不满足（往返时延 p95 300 ms）"},
 		{"loaded good in every phase", loaded(result.Pass, 25),
-			"  视频会议：行（丢包 0%，往返 p95 20 ms）\n    有人同时上传或下载时：行（丢包 0%，往返 p95 25 ms）"},
+			"  视频会议：满足（丢包率 0%，往返时延 p95 20 ms）\n    线路上同时有上传或下载时：满足（丢包率 0%，往返时延 p95 25 ms）"},
 	} {
 		u := result.Use{ID: "video_call", Conditions: []result.Condition{idle, tc.loaded}}
 		conditions := useView(cat, u).Conditions
@@ -265,8 +265,8 @@ func TestLongLivedSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ lang, want string }{
-		{"en", "  Long-lived connections: works (TCP idle ≥ 30 min, UDP idle 2.1–2.3 min)"},
-		{"zh-CN", "  挂长连接：行（TCP 空闲 ≥ 30 min，UDP 空闲 2.1–2.3 min）"},
+		{"en", "  Long-lived connections: suitable (TCP idle timeout ≥ 30 min, UDP idle timeout 2.1–2.3 min)"},
+		{"zh-CN", "  长连接：满足（TCP 空闲超时 ≥ 30 min，UDP 空闲超时 2.1–2.3 min）"},
 	} {
 		cat, err := i18n.Load(tc.lang)
 		if err != nil {

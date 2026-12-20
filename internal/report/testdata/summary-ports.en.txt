@@ -1,5 +1,5 @@
-ConnVerifier · 2026-01-02 03:04 · took 4 min 12 s · node tokyo-test
+ConnVerifier · 2026-01-02 03:04 · duration 4 min 12 s · node tokyo-test
 
 Checks
-  TCP ports (IPv4): attention, ports probed: 65531, open: 65522
-  UDP ports (IPv4): attention, ports probed: 65531, open: 65527
+  TCP ports (IPv4): warning, ports probed: 65531, open: 65522
+  UDP ports (IPv4): warning, ports probed: 65531, open: 65527

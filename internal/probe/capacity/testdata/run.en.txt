@@ -1,4 +1,4 @@
-TCP long-lived connections (fixed count): attention (WARN)
+TCP long-lived connections (fixed count): warning (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
 Method version: 6
 Elapsed: 10 min
@@ -9,43 +9,43 @@ Parameters
   Heartbeat reply timeout: 1 s
   Maximum reconnect wait: 1 s
   Minimum reconnect wait: 100 ms
-  New connections per second, max: 100
+  Maximum new connections per second: 100
   Target connections: 50
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-test
-  This host's address as the node saw it: 198.51.100.7:51234
-  Granted: connections 50 · new per second 100 · length 10.3 min · idle 2 min
+  This host's address as seen by the node: 198.51.100.7:51234
+  Granted: connections 50 · new per second 100 · duration 10.3 min · idle 2 min
   Load at start: sessions 1 · connections 0/20000
   Load at end: sessions 0 · connections 0/20000
 Observed
-  Connections made: 73
-  Failed dials: 0
-  Failed dials (host out of resources): 0
-  Connected but did not finish the ticket handshake: 0
-  Rejected by the node (full): 0
+  Connections established: 73
+  Failed connection attempts: 0
+  Failed connection attempts (host out of resources): 0
+  Connected without completing the ticket handshake: 0
+  Rejected by the node (at capacity): 0
   Rejected by the node (over quota): 0
   Rejected by the node (invalid ticket): 0
   Rejected by the node (other reason): 0
   Drops: 31
-  Drops (no reply in time): 3
+  Drops (reply timeout): 3
   Drops (closed by peer): 1
   Drops (reset or error): 2
-  Drops (wrong reply): 0
+  Drops (incorrect reply): 0
   Drops (closed by the node, with a reason): 25
   Heartbeats sent: 233
   Heartbeats acknowledged: 200
   Heartbeats acknowledged after a full idle interval: 120
-  Echo round trip p50: 211 µs (40 samples)
-  Echo round trip p95: 309 µs (40 samples)
-  Echo round trip p99: too few samples (40)
-  Mean lifetime of dropped connections: 45 s (31 samples)
+  Echo RTT p50: 211 µs (n = 40)
+  Echo RTT p95: 309 µs (n = 40)
+  Echo RTT p99: insufficient samples (n = 40)
+  Mean lifetime of dropped connections: 45 s (n = 31)
   Host open-file limit: 10240
   Host ephemeral ports: 16384
 Inferred
   - Connections that stopped answering without a close or reset: 3. This is the usual sign of a NAT or other middlebox silently dropping connection state.
-  - Connections closed by the far side without a reason: 1. The node always states a reason before it closes a connection, so this points to a middlebox sending the close, or the node process exiting abnormally.
+  - Connections closed by the far side without a reason: 1. The node always states a reason before it closes a connection, so this indicates a middlebox sending the close or the node process exiting abnormally.
   - Connections ended by a reset or another error: 2.
-  - Connections the node closed and said why: 25 (idle_timeout=25). These are not evidence of network drops.
+  - Connections the node closed with a stated reason: 25 (idle_timeout=25). These are not evidence of network drops.
 Not proven
-  - A silently dropped connection is only noticed when a heartbeat reply times out, so its lifetime is an upper bound, long by up to one heartbeat interval (30 s); closed or reset connections are noticed at once.
+  - A silently dropped connection is detected only when a heartbeat reply times out, so its recorded lifetime is an upper bound that may exceed the actual lifetime by up to one heartbeat interval (30 s); closed or reset connections are detected immediately.

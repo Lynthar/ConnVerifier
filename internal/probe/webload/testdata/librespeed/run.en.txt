@@ -1,11 +1,11 @@
-LibreSpeed TCP goodput: attention (WARN)
+LibreSpeed TCP goodput: warning (WARN)
 Node: node.example · IPv4 · TCP
 Method version: 2
 Elapsed: 20.2 s
 Parameters
   Download connections requested: 6
   Upload connections requested: 3
-  Longest time per phase: 10 s
+  Maximum duration per phase: 10 s
   Server name: Example Server
   Test server source: public LibreSpeed server
   Server sponsor: Example Sponsor
@@ -16,7 +16,7 @@ Observed
   Download · Time spent transferring: 10 s
   Download · This host's 10 ms timer: wake-ups: 1000
   Download · This host's 10 ms timer: wake-ups more than 10 ms late: 50
-  Download · Other traffic on this host, of this check's own in the direction loaded: 10%
+  Download · Other traffic on this host, relative to this check's traffic in the loaded direction: 10%
   Download · Goodput: 150 Mbit/s
   Upload · Traffic: 20 MB
   Upload · Time used for goodput: 8 s
@@ -24,11 +24,11 @@ Observed
   Upload · Time spent transferring: 10 s
   Upload · This host's 10 ms timer: wake-ups: 1000
   Upload · This host's 10 ms timer: wake-ups more than 10 ms late: 50
-  Upload · Other traffic on this host, of this check's own in the direction loaded: 10%
+  Upload · Other traffic on this host, relative to this check's traffic in the loaded direction: 10%
   Upload · Goodput: ≥ 20 Mbit/s
   Shortest local TCP handshake: 15 ms
 Inferred
-  - Only 2 of 3 connections received a response during Upload. Any rate shown is a lower bound.
+  - Upload: only 2 of 3 connections received a response. Any rate shown is a lower bound.
 Not proven
-  - The check requests 6 download connections and 3 upload connections. Each direction starts requests for up to 10 s. Outstanding uploads have another 5 s to finish.
+  - The check requests 6 download connections and 3 upload connections. In each direction, requests are started for up to 10 s; outstanding uploads are given another 5 s to complete.
   - This measurement used Example Server.

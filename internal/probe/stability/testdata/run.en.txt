@@ -1,4 +1,4 @@
-Path stability timeline: attention (WARN)
+Path stability timeline: warning (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP+UDP
 Method version: 1
 Elapsed: 3.83 min
@@ -6,28 +6,28 @@ Parameters
   Test duration: 3.83 min
   Heartbeat interval: 30 s
   Probe packets per second: 5
-  Reply waiting time: 2 s
+  Reply timeout: 2 s
   Observation window: 10 s
 Reported by the node
   Name: tokyo-test
   Version: v0.0.0-test
-  This host's address as the node saw it: 198.51.100.4:51234
+  This host's address as seen by the node: 198.51.100.4:51234
 Observed
   Observation windows: 23
   Invalid windows: 0
   Time in invalid windows: 0 µs
   Times the node was unreachable: 1
   Time the node was unreachable in valid windows: 30 s
-  Loss: 13.9% (95% interval 12–16%, samples: 1150)
-  Round trip p50: 12 ms (990 samples)
-  Round trip p95: 80 ms (990 samples)
-  Round trip p99: 80 ms (990 samples)
-  Baseline round trip p50: 12 ms (600 samples)
+  Loss: 13.9% (95% confidence interval 12–16%, n = 1150)
+  RTT p50: 12 ms (n = 990)
+  RTT p95: 80 ms (n = 990)
+  RTT p99: 80 ms (n = 990)
+  Baseline RTT p50: 12 ms (n = 600)
   Drops: 1
-  Drops (no reply in time): 0
+  Drops (reply timeout): 0
   Drops (closed by peer): 0
   Drops (reset or error): 0
-  Drops (wrong reply): 0
+  Drops (incorrect reply): 0
   Drops (closed by the node, with a reason): 1
   Public address changes: 1
   Outbound route changes: 1
@@ -37,11 +37,11 @@ Event timeline
   - 03:06:05 · 20 s · Packet loss reached 10% in a window.
   - 03:06:10 · The public address changed from 198.51.100.4 to 198.51.100.9.
   - 03:06:44 · The outbound route changed from eth0 192.0.2.20 to eth1 192.0.2.21.
-  - 03:06:45 · 30 s · No echo came back from the node around the time the outbound route changed.
+  - 03:06:45 · 30 s · No echo reply was received from the node around the time the outbound route changed.
   - 03:06:52 · The node closed a long-lived connection (replaced by another connection).
-  - 03:07:35 · 20 s, through the end of the run · Round-trip p95 reached 80 ms against a baseline of 12 ms.
+  - 03:07:35 · 20 s, through the end of the run · RTT p95 reached 80 ms, compared with a baseline of 12 ms.
 Inferred
-  - Outage count 1, longest outage 30 s.
+  - Outages: 1. Longest: 30 s.
   - Long-lived connection drops: 1.
   - Periods of packet loss: 1. Longest: 20 s.
   - Periods of elevated delay: 1. Longest: 20 s.

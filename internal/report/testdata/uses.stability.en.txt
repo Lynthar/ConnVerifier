@@ -1,5 +1,5 @@
-Uses
-  Long-lived connections, 192.0.2.10:7443 · IPv4, with the line idle: does not work (FAIL, method version 5)
-    TCP idle timeout: 30–45 s (good line 30 min, bad line 5 min; read from tcp-idle idle.survived, tcp-idle idle.lost)
-    UDP idle timeout: ≥ 1 min (good line 2 min, bad line 30 s; read from udp-idle idle.survived)
-  - Answers based on node checks apply only to the path to that node. A peer at a different distance has a different round trip. This run cannot tell whether loss and excess delay arise at home, at the provider or on the way to the node.
+Use assessment
+  Long-lived connections, 192.0.2.10:7443 · IPv4, with the line idle: unsuitable (FAIL, method version 5)
+    TCP idle timeout: 30–45 s (good threshold 30 min, poor threshold 5 min; source: tcp-idle idle.survived, tcp-idle idle.lost)
+    UDP idle timeout: ≥ 1 min (good threshold 2 min, poor threshold 30 s; source: udp-idle idle.survived)
+  - Assessments based on node checks apply only to the path to that node. A peer at a different distance has a different round-trip time. This run cannot determine whether loss and excess delay arise in the home network, at the provider or on the path to the node.

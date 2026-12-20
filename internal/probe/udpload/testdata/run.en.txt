@@ -1,22 +1,22 @@
-UDP under load: IP-layer capacity: attention (WARN)
+UDP under load: IP-layer capacity: warning (WARN)
 Node: 192.0.2.10:7445 · IPv4 · UDP
 Method version: 1
 Elapsed: 24.3 s
 Parameters
-  Feedbacks over a threshold in a row that confirm congestion: 3
-  Most traffic per direction of a phase (MB): 25000
-  Rows of the rate table a fast step moves: 10
+  Consecutive feedback messages over a threshold that confirm congestion: 3
+  Maximum traffic per direction per phase (MB): 25000
+  Rate table rows per fast step: 10
   Feedback interval: 50 ms
   Flows: 1
-  Delay variation below which the rate goes up: 30 ms
-  Longest IP packet (bytes): 1250
+  Delay variation below which the rate is increased: 30 ms
+  Maximum IP packet size (bytes): 1250
   Method: RFC 9097 with RFC 9946, algorithm B
   UDP Speed Test Protocol version: 20
-  Receive buffer asked for (KiB): 7168
-  Lost datagrams a feedback interval may have: 10
-  Sub-interval the capacity is taken over: 1 s
-  Length of each direction's test: 10 s
-  Delay variation above which the rate comes down: 90 ms
+  Requested receive buffer (KiB): 7168
+  Lost datagrams tolerated per feedback interval: 10
+  Sub-interval over which capacity is measured: 1 s
+  Test duration per direction: 10 s
+  Delay variation above which the rate is decreased: 90 ms
 Reported by the node
   Name: example
   Version: v0.0.0-golden
@@ -24,31 +24,31 @@ Observed
   Download · IP-layer capacity: the best sub-interval: 99.3 Mbit/s
   Download · Start of the best sub-interval, from the first feedback: 3 s
   Download · Capacity after congestion was confirmed: median of the sub-intervals: 99 Mbit/s
-  Download · Loss in the best sub-interval: 0.99% (10029 samples)
-  Download · One-way delay variation in the best sub-interval, max: 34 ms (9930 samples)
-  Download · Round trip minimum: 12 ms
-  Download · Round-trip variation in the best sub-interval, max: 21 ms
+  Download · Loss in the best sub-interval: 0.99% (n = 10029)
+  Download · One-way delay variation in the best sub-interval, max: 34 ms (n = 9930)
+  Download · RTT minimum: 12 ms
+  Download · RTT variation in the best sub-interval, max: 21 ms
   Download · Congestion first confirmed, from the first feedback: 1.2 s
-  Download · Datagrams that arrived late: 0
-  Download · Datagrams that arrived twice: 0
+  Download · Datagrams received late: 0
+  Download · Duplicated datagrams: 0
   Download · Complete sub-intervals: 10
-  Download · What the rates asked the sender for (IP bytes): 131 MB
-  Download · What the sender sent of it (IP bytes): 131 MB
-  Download · Datagrams the receiving host dropped for full buffers, on any socket: 0
+  Download · Offered load set by the rates (IP bytes): 131 MB
+  Download · Of which actually sent (IP bytes): 131 MB
+  Download · Datagrams dropped by the receiving host due to full buffers, on any socket: 0
   Upload · IP-layer capacity: the best sub-interval: 301 Mbit/s
   Upload · Start of the best sub-interval, from the first feedback: 1 s
   Upload · Capacity after congestion was confirmed: median of the sub-intervals: 100 Mbit/s
-  Upload · Loss in the best sub-interval: 0.99% (30401 samples)
-  Upload · One-way delay variation in the best sub-interval, max: 34 ms (30100 samples)
-  Upload · Round trip minimum: 12 ms
-  Upload · Round-trip variation in the best sub-interval, max: 21 ms
+  Upload · Loss in the best sub-interval: 0.99% (n = 30401)
+  Upload · One-way delay variation in the best sub-interval, max: 34 ms (n = 30100)
+  Upload · RTT minimum: 12 ms
+  Upload · RTT variation in the best sub-interval, max: 21 ms
   Upload · Congestion first confirmed, from the first feedback: 3.2 s
-  Upload · Datagrams that arrived late: 0
-  Upload · Datagrams that arrived twice: 0
+  Upload · Datagrams received late: 0
+  Upload · Duplicated datagrams: 0
   Upload · Complete sub-intervals: 10
-  Upload · What the rates asked the sender for (IP bytes): 131 MB
-  Upload · What the sender sent of it (IP bytes): 131 MB
-  Upload · Datagrams the receiving host dropped for full buffers, on any socket: 0
+  Upload · Offered load set by the rates (IP bytes): 131 MB
+  Upload · Of which actually sent (IP bytes): 131 MB
+  Upload · Datagrams dropped by the receiving host due to full buffers, on any socket: 0
   This host's 10 ms timer: wake-ups more than 10 ms late: 0
 Inferred
-  - Upload: the best sub-interval reached 301 Mbit/s, starting 1 s into the test, but after congestion was confirmed the sub-intervals stayed near 100 Mbit/s. A burst allowance or a boost at the start of a flow reads like this; the lower value is what the path sustains.
+  - Upload: the best sub-interval reached 301 Mbit/s, starting 1 s into the test, but after congestion was confirmed the sub-intervals stayed near 100 Mbit/s. A burst allowance or a rate boost at the start of a flow produces this pattern; the lower value is the rate the path sustains.

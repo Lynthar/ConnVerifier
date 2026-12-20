@@ -105,7 +105,7 @@ func TestErrorText(t *testing.T) {
 	}
 	cause := Errorf("config.protocol.decoded_length", map[string]any{"want": 32, "got": 31})
 	pin := Errorf("config.protocol.invite_pin", map[string]any{"error": cause})
-	if got := Text(cat, pin); got != "邀请串中的公钥指纹有误（需要 32 字节，实际为 31 字节）" || !errors.Is(pin, cause) {
+	if got := Text(cat, pin); got != "邀请码中的公钥指纹有误（需要 32 字节，实际为 31 字节）" || !errors.Is(pin, cause) {
 		t.Errorf("invite diagnostic lost its localized cause: %q", got)
 	}
 }

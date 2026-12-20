@@ -85,7 +85,7 @@ func TestReportInterruptedRecording(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"zh-CN", []string{"report", name}, []string{"运行中断，只有已落盘的部分", "25%"}},
+		{"zh-CN", []string{"report", name}, []string{"仅已写入磁盘的部分", "25%"}},
 		{"en", []string{"report", "-detail", path}, []string{"INVALID", "Time in valid windows: 10 s", "25%", "Only the recorded portion", name}},
 	} {
 		out := runCLI(t, tt.lang, 0, tt.args...)
@@ -244,7 +244,7 @@ func TestCompareCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := runCLI(t, "en", 0, "compare")
-	for _, want := range []string{"compare by time of day", "Node example, IPv4", "Runs: 1 at peak hours, 1 at other times", "Too few runs to tell", "cannot be read, left out"} {
+	for _, want := range []string{"time-of-day comparison", "Node example, IPv4", "Runs: 1 at peak hours, 1 at other times", "Too few runs for a conclusion", "unreadable, excluded"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("compare missing %q:\n%s", want, out)
 		}
@@ -252,7 +252,7 @@ func TestCompareCommand(t *testing.T) {
 	if out := runCLI(t, "en", 2, "compare", "-family", "5"); !strings.Contains(out, "-family must be 4 or 6") {
 		t.Errorf("compare -family 5: %s", out)
 	}
-	if out := runCLI(t, "zh-CN", 0, "compare", "-node", "elsewhere"); !strings.Contains(out, "还没有可以比较") {
+	if out := runCLI(t, "zh-CN", 0, "compare", "-node", "elsewhere"); !strings.Contains(out, "尚无可供对比") {
 		t.Errorf("compare -node elsewhere: %s", out)
 	}
 	if err := os.Remove(bad); err != nil {
