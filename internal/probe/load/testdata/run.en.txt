@@ -1,6 +1,6 @@
 TCP under load: goodput and responsiveness: warning (WARN)
 Node: 192.0.2.10:7443 · IPv4 · TCP
-Method version: 6
+Method version: 7
 Elapsed: 52.4 s
 Parameters
   Maximum traffic per direction per phase (MB): 500
@@ -126,7 +126,7 @@ Not proven
 
 QUIC under load: goodput and responsiveness: warning (WARN)
 Node: 192.0.2.10:7444 · IPv4 · QUIC
-Method version: 6
+Method version: 7
 Elapsed: 52.4 s
 Parameters
   Maximum traffic per direction per phase (MB): 500

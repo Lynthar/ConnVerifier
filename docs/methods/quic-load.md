@@ -1,6 +1,6 @@
 # `quic-load` — goodput and round trips with the path loaded over QUIC
 
-Method version **6**.
+Method version **7**.
 
 This is the [`tcp-load`](tcp-load.md) method with the load and the responsiveness
 probes carried by HTTP/3 over QUIC instead of HTTP/2 over TCP. Only what differs
@@ -247,3 +247,4 @@ definition above changes. Each result records the quic-go version (`quic_go`).
 | 4 | As `tcp-load` version 4, and: downloads are judged by the rule of section 5 too, from the node's sender loss; a TCP that resent nothing counts as having resent one segment instead of leaving the direction unjudged; both at once is not judged on its own, a direction held by itself bounds its goodput there too. |
 | 5 | As `tcp-load` version 5. |
 | 6 | As `tcp-load` version 6. |
+| 7 | As `tcp-load` version 7: on macOS, the upload rule of section 5 compares QUIC's loss with TCP's counted in segments. |

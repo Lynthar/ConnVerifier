@@ -99,8 +99,8 @@ func SetReadBuffer(c interface {
 func SetNotSentLowat(c net.Conn, n int) bool { return setNotSentLowat(c, n) }
 
 // TCPSent reports how many segments c has sent and how many of those it sent
-// again, as the kernel counts them (Linux: data segments; macOS: packets); ok is
-// false where the platform or the connection does not tell.
+// again, as the kernel counts them (Linux: data segments; macOS: bytes ÷ MSS);
+// ok is false where the platform or the connection does not tell.
 func TCPSent(c net.Conn) (sent, resent uint64, ok bool) { return tcpSent(c) }
 
 // TCPCount is what the kernel has counted on one TCP connection.

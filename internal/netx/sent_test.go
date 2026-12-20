@@ -31,9 +31,15 @@ func TestTCPSent(t *testing.T) {
 	if _, err := c.Write(make([]byte, 1<<20)); err != nil {
 		t.Fatal(err)
 	}
+	counts, countsOK := TCPCounts(c)
 	sent, resent, ok := TCPSent(c)
 	if !ok || sent == 0 || resent > sent {
 		t.Fatalf("TCPSent = %d, %d, %v after a 1 MiB write; want some segments sent", sent, resent, ok)
+	}
+	// Segments, not sends: a send offloaded to the interface carries many.
+	if countsOK && counts.MSS > 0 && sent < counts.SentBytes/uint64(counts.MSS) {
+		t.Fatalf("TCPSent = %d segments after %d bytes at MSS %d; want at least bytes ÷ MSS",
+			sent, counts.SentBytes, counts.MSS)
 	}
 	a, b := net.Pipe()
 	defer a.Close()

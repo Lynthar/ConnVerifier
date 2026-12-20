@@ -1,6 +1,6 @@
 # `tcp-load` — goodput and round trips with the path loaded
 
-Method version **6**.
+Method version **7**.
 
 ## 1. Question
 
@@ -122,8 +122,9 @@ time, in a session of its own.
   its error can go either way.
 - **Sender loss (`sender_loss`):** segments sent again over segments sent, summed
   over a direction's load connections as the sender's kernel counts them — data
-  segments from `TCP_INFO` on Linux, packets from `TCP_CONNECTION_INFO` on macOS;
-  not reported elsewhere. For an upload this host counts at the end of the phase;
+  segments from `TCP_INFO` on Linux; on macOS bytes sent and sent again from
+  `TCP_CONNECTION_INFO`, each divided by the MSS, as its packet count takes a send
+  the interface splits into segments as one; not reported elsewhere. For an upload this host counts at the end of the phase;
   for a download the node counts each connection as its download ends and reports
   the sums at the end of the session. It has no interval: segments are resent in
   bursts, not as independent trials.
@@ -326,3 +327,4 @@ rules change.
 | 4 | Each direction of a phase moves at most `-load-mb`, 25 000 MB, instead of each phase 500 MB: a phase ends when its values settle, so the traffic follows the line's rate. Downloads report sender loss, as the node counts it. |
 | 5 | Other traffic on this host is measured (`other_traffic`); above 10% of the check's own in a direction a phase loads, that goodput is a lower bound with `WARN`. On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
 | 6 | Before four intervals have run, a goodput that never settled is all that was delivered over the phase divided by its length, instead of the mean of the intervals that completed, which left out the last one's tail and could read zero. |
+| 7 | On macOS, sender loss counts segments as bytes divided by the MSS instead of the kernel's packets, which take a send the interface splits into segments as one and overstated loss severalfold. |

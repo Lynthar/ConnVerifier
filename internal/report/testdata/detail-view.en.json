@@ -1466,8 +1466,8 @@
         {
           "kind": "field",
           "label": "Method version",
-          "value": "6",
-          "text": "Method version: 6"
+          "value": "7",
+          "text": "Method version: 7"
         },
         {
           "kind": "field",
@@ -2309,8 +2309,8 @@
         {
           "kind": "field",
           "label": "Method version",
-          "value": "6",
-          "text": "Method version: 6"
+          "value": "7",
+          "text": "Method version: 7"
         },
         {
           "kind": "field",

@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "tcp-load",
-      "method_version": 6,
+      "method_version": 7,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7443",
@@ -654,7 +654,7 @@
     },
     {
       "id": "quic-load",
-      "method_version": 6,
+      "method_version": 7,
       "status": "WARN",
       "path": {
         "node": "192.0.2.10:7444",

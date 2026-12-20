@@ -13,8 +13,8 @@ document below with that id is the one that version follows.
 | `dns` | 2 | [dns.md](dns.md) |
 | `udp-baseline` | 2 | [udp-baseline.md](udp-baseline.md) |
 | `tcp-baseline` | 2 | [tcp-baseline.md](tcp-baseline.md) |
-| `tcp-load` | 6 | [tcp-load.md](tcp-load.md) |
-| `quic-load` | 6 | [quic-load.md](quic-load.md) |
+| `tcp-load` | 7 | [tcp-load.md](tcp-load.md) |
+| `quic-load` | 7 | [quic-load.md](quic-load.md) |
 | `udp-load` | 1 | [udp-load.md](udp-load.md) |
 | `ndt7` | 2 | [ndt7.md](ndt7.md) |
 | `cloudflare` | 2 | [cloudflare.md](cloudflare.md) |
