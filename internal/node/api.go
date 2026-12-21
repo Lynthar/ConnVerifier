@@ -214,6 +214,10 @@ func (s *server) endSession(w http.ResponseWriter, r *http.Request) {
 			resp.ListenDrops = &delta
 		}
 	}
+	if ended.check == protocol.CheckTCPCapacity {
+		refused := ended.unproven // no longer in the store: nothing adds to it now
+		resp.RefusedUnproven = &refused
+	}
 	closeAll(conns, protocol.ReasonSessionEnded)
 	resp.Node = s.nodeInfo()
 	if ended.stamp != nil {

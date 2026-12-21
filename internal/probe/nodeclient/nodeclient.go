@@ -212,18 +212,45 @@ func readSession(resp *http.Response, addr string, ctl *controlClient, created t
 // nil. It uses its own deadline, so it still runs after the run's context ended.
 func (s *Session) End() *protocol.SessionEnd {
 	defer s.ctl.close()
+	e, _ := s.end()
+	return e
+}
+
+// EndWithin is End, asking again every endTimeout while the node cannot be
+// reached, until wait has passed or ctx ends: a NAT whose table a check filled
+// admits a new connection only as its mappings expire. err is the last failure.
+func (s *Session) EndWithin(ctx context.Context, wait time.Duration) (*protocol.SessionEnd, error) {
+	defer s.ctl.close()
+	deadline := time.Now().Add(wait)
+	for {
+		e, err := s.end()
+		if err == nil || ctx.Err() != nil || !time.Now().Add(endTimeout).Before(deadline) {
+			return e, err
+		}
+		t := time.NewTimer(endTimeout)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return nil, err
+		case <-t.C:
+		}
+	}
+}
+
+// end asks the node once; err is set only when no answer came.
+func (s *Session) end() (*protocol.SessionEnd, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), endTimeout)
 	defer cancel()
 	resp, err := s.ctl.do(ctx, http.MethodDelete, protocol.PathSessions+"/"+s.Resp.SessionID, nil)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer resp.Body.Close()
 	var e protocol.SessionEnd
 	if resp.StatusCode != http.StatusOK || protocol.DecodeJSON(resp.Body, &e) != nil {
-		return nil
+		return nil, nil
 	}
-	return &e
+	return &e, nil
 }
 
 // PortsSeen fetches the node's record of this session's UDP port probes,

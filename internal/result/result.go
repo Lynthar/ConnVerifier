@@ -189,6 +189,9 @@ type NodeReport struct {
 	// TCPCongestion is the node's TCP congestion control, when it told: what any
 	// comparison of its TCP and QUIC goodput must be read against.
 	TCPCongestion string `json:"tcp_congestion,omitempty" share:"keep"`
+	// RefusedUnproven counts connections of a TCP capacity run that the node
+	// closed before their HELLO at its per-address cap.
+	RefusedUnproven *uint64 `json:"refused_unproven,omitempty" share:"keep"`
 }
 
 // NDT7Report keeps the server's counters and test identifier for each connection.

@@ -265,13 +265,15 @@ func (p *pool) noteFamily(conn net.Conn) {
 // whether an interval heartbeat was acked (it survived a full interval: that resets
 // the backoff). Reading never pauses, so only a silent drop waits for a reply timeout.
 func maintain(ctx context.Context, conn net.Conn, cfg Config, stats *Stats) (survived bool, err error) {
-	return Maintain(ctx, conn, cfg.heartbeat, cfg.ioTimeout, stats)
+	return Maintain(ctx, conn, cfg.heartbeat, cfg.ioTimeout, 0, stats)
 }
 
 // Maintain heartbeats an admitted connection until it breaks or ctx ends.
-// It reports whether an interval heartbeat was acknowledged. Pass nil for stats
-// when only the drop reason is needed.
-func Maintain(ctx context.Context, conn net.Conn, heartbeat, timeout time.Duration, stats *Stats) (survived bool, err error) {
+// It reports whether an interval heartbeat was acknowledged. A heartbeat not
+// acknowledged within timeout breaks the connection, unless grace is positive:
+// then it waits that much longer and books an acknowledgement then as late.
+// Pass nil for stats when only the drop reason is needed.
+func Maintain(ctx context.Context, conn net.Conn, heartbeat, timeout, grace time.Duration, stats *Stats) (survived bool, err error) {
 	stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) })
 	defer stop()
 
@@ -279,6 +281,7 @@ func Maintain(ctx context.Context, conn net.Conn, heartbeat, timeout time.Durati
 		fr       protocol.FrameReader
 		seq      uint64
 		awaiting bool
+		late     bool // awaiting past timeout, within grace
 		initial  = true
 		sentAt   time.Time
 		nextBeat = time.Now()
@@ -303,6 +306,9 @@ func Maintain(ctx context.Context, conn net.Conn, heartbeat, timeout time.Durati
 		deadline := nextBeat
 		if awaiting {
 			deadline = sentAt.Add(timeout)
+			if late {
+				deadline = deadline.Add(grace)
+			}
 		}
 		conn.SetReadDeadline(deadline)
 		if ctx.Err() != nil { // a cancel before this deadline would be overwritten by it
@@ -316,6 +322,10 @@ func Maintain(ctx context.Context, conn net.Conn, heartbeat, timeout time.Durati
 			if isTimeout(err) && !awaiting {
 				continue // the next heartbeat is due
 			}
+			if isTimeout(err) && !late && grace > 0 {
+				late = true
+				continue
+			}
 			return survived, err
 		}
 		switch f.Type {
@@ -325,13 +335,16 @@ func Maintain(ctx context.Context, conn net.Conn, heartbeat, timeout time.Durati
 			}
 			if stats != nil {
 				atomic.AddUint64(&stats.heartbeatsAck, 1)
+				if late {
+					atomic.AddUint64(&stats.lateAcks, 1)
+				}
 				stats.rtt.Record(clock.Since(sentAt))
 				if !initial {
 					atomic.AddUint64(&stats.intervalAcks, 1)
 				}
 			}
 			survived = !initial
-			initial, awaiting = false, false
+			initial, awaiting, late = false, false, false
 			nextBeat = sentAt.Add(heartbeat)
 		case protocol.TypeClose:
 			return survived, &nodeClosedError{reason: f.Reason}

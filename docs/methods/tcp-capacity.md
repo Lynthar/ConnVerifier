@@ -1,6 +1,6 @@
 # `tcp-capacity` — how many TCP connections a path holds
 
-Method version **7**.
+Method version **8**.
 
 ## 1. Question
 
@@ -39,7 +39,8 @@ The wire format is in [../protocol.md](../protocol.md).
 - **Raising.** New connections open at the pace: TCP connect, then the session
   ticket and the node's ACCEPT. Each admitted connection sends a heartbeat at once
   and every 10 s after the last was answered; a heartbeat not answered within 5 s
-  breaks the connection.
+  gets 5 s more, and an answer then counts as late (`replies.late`), the
+  connection held. Unanswered after 10 s, the connection breaks.
 - **Stopping.** Raising stops when the first of these happens:
   - of the last 100 opens, 20 failed on the path, or 10 in a row did (a connect
     that timed out, was answered by ICMP unreachable, refused or reset, or a
@@ -58,7 +59,7 @@ The wire format is in [../protocol.md](../protocol.md).
   The session nearing its end (5 s before) or an interruption ends the run at once,
   without confirmation.
 - **Confirmation.** No new connection is started; the ones being opened finish.
-  Then the client waits one heartbeat and its reply (15 s). A connection still
+  Then the client waits one heartbeat and its reply with the grace (20 s). A connection still
   open at the end has answered a heartbeat sent during the round, or got its
   ACCEPT during it; the count is the connections open at the end.
 - **Probe.** After a stop on the path or for pushed-out connections, the client
@@ -91,6 +92,7 @@ The wire format is in [../protocol.md](../protocol.md).
   refused, by reason.
 - **`evicted`**: admitted connections that broke while raising; after a push-out
   stop, every connection admitted before the probe and no longer up.
+- **`replies.late`**: heartbeats answered after 5 s, within the grace.
 - **`rate.halvings`**, **`rate.final`**: how often the pace halved, and the pace
   at the end in new connections per second.
 - **`ports.used`**, **`ports.taken`**: source ports tried, and those skipped
@@ -108,13 +110,19 @@ The wire format is in [../protocol.md](../protocol.md).
   drops on its host during the session (Linux; every listener of its network
   namespace counts, so a few are other services'), or when its connections at the
   start plus the count come within 64 of its open-file limit. Fewer than ten
-  dropped connections cannot by themselves have stopped the run.
+  dropped connections cannot by themselves have stopped the run. It also does
+  when the node reports closing any of the run's connections at its cap on
+  connections awaiting their ticket (`refused_unproven`; three seconds of the
+  granted pace per address): a ticket seconds late on the path fills that
+  allowance, and the closed connections read as failures on the path.
 - A connection that breaks while raising counts as pushed out; when the probe then
   shows that new connections fail too and many old ones went, the run is a broken
   path, not a limit. A path at its limit keeps the connections it has, so the
   count after confirmation stays at the most ever open.
 - Losses are seen through heartbeats: a connection dropped in silence is noticed
-  up to 15 s later, which is why the count comes from the confirmation round.
+  up to 20 s later, which is why the count comes from the confirmation round. The
+  grace keeps a path whose round trips reach several seconds from reading as
+  pushing connections out.
 
 ## 6. Influences
 
@@ -138,7 +146,8 @@ The client sends the node its token over TLS, its requested limits, session
 tickets and heartbeat frames. The result holds the node address and label, the
 settings (the number of source addresses, not the addresses), the counts and, in
 the `node` object, what the node reported: its version, the address it saw, the
-grant, its load at the start and end, its open-file limit and the listen drops.
+grant, its load at the start and end, its open-file limit, the listen drops and
+the connections it closed awaiting their ticket.
 Nothing is sent anywhere else.
 
 ## 9. Verification
@@ -182,5 +191,6 @@ without changing the status.
 
 | Version | Change |
 |---|---|
+| 8 | A heartbeat unanswered after 5 s gets 5 s more and an answer then is late, not a broken connection; a path stop becomes the node's when the node closed connections awaiting their ticket at its per-address cap. |
 | 7 | On macOS, the run stops 128 below the system's limit on network flows per program and reports a lower bound from this host; it used to reach the limit, where new connections hang, and report it as the path's. |
 | 6 | The check now raises the number of connections until the path stops admitting new ones and reports that number; the former fixed-count check is `tcp-hold`. |

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
@@ -86,6 +87,7 @@ func RunTCP(ctx context.Context, cfg RampConfig, inv protocol.Invite, version st
 		min(cfg.Rate, g.DialRate), stats.host, stopAt, c.Path.Family)
 	s := r.run(ctx)
 	s.host = stats.host
+	s.late = atomic.LoadUint64(&stats.lateAcks)
 	end := sess.End() // after every connection is closed: the other order turns its CLOSE into drops
 	finishRampCheck(&c, tcpKind, cfg, s, stats.rtt, sess.Resp, end)
 	return c, nil
@@ -173,12 +175,12 @@ func dialOutcome(err error) outcome {
 }
 
 func (p *tcpRamp) keep(ctx context.Context, u unit) {
-	Maintain(ctx, u.(tcpUnit).conn, p.heartbeat, p.reply, p.stats)
+	Maintain(ctx, u.(tcpUnit).conn, p.heartbeat, p.reply, p.reply, p.stats)
 }
 
-// confirmWait is one heartbeat and its reply: a connection still open then has
-// answered a heartbeat sent after the round began, or it would have broken.
-func (p *tcpRamp) confirmWait() time.Duration { return p.heartbeat + p.reply }
+// confirmWait is one heartbeat and its reply with the grace: a connection still
+// open then has answered a heartbeat sent after the round began, or it would have broken.
+func (p *tcpRamp) confirmWait() time.Duration { return p.heartbeat + 2*p.reply }
 
 // answeredSince holds for every connection still open: one admitted after t
 // was answered by its ACCEPT, one held since before by a heartbeat (confirmWait).

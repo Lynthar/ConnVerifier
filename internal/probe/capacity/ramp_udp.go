@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -19,11 +20,14 @@ import (
 )
 
 const UDPID = "udp-capacity"
-const UDPMethodVersion = 2
+const UDPMethodVersion = 3
 
 const (
 	udpReply = 2 * time.Second // each try's wait for an echo
 	udpTries = 3               // tries per exchange: three losses in a row break a mapping
+	// udpEndWait outlasts a NAT's UDP timer of 2 minutes (RFC 4787's least), run
+	// from a mapping's last echo: a table the check filled admits the DELETE only then.
+	udpEndWait = 150 * time.Second
 )
 
 // RunUDP finds how many UDP mappings the path to inv's node holds at once, as
@@ -92,7 +96,14 @@ func RunUDP(ctx context.Context, cfg RampConfig, inv protocol.Invite, version st
 	r := newRamp(p, newPortPool(addrs, first, last, known), ceiling, rate, host, stopAt, c.Path.Family)
 	s := r.run(ctx)
 	s.host = host
-	finishRampCheck(&c, udpKind, cfg, s, p.rtt, sess.Resp, sess.End())
+	s.late = p.late.Load()
+	end, endErr := sess.EndWithin(ctx, udpEndWait)
+	finishRampCheck(&c, udpKind, cfg, s, p.rtt, sess.Resp, end)
+	if endErr != nil {
+		left := max(0, time.Until(sess.Created.Add(granted)))
+		c.Warnings = append(c.Warnings, msg("udp_capacity.warning.session_not_ended", map[string]any{
+			"wait_s": int(udpEndWait / time.Second), "minutes": int(left.Round(time.Minute) / time.Minute)}))
+	}
 	return c, nil
 }
 
@@ -107,6 +118,7 @@ type udpRamp struct {
 	dial      func(ctx context.Context, local netip.AddrPort, remote string) (net.Conn, error)
 	rtt       *rttHistogram
 	seq       atomic.Uint32
+	late      atomic.Uint64 // answers that came after their own request's wait
 }
 
 type udpUnit struct {
@@ -136,7 +148,7 @@ func (p *udpRamp) open(ctx context.Context, local netip.AddrPort) (unit, outcome
 		return nil, netOther, err
 	}
 	u := &udpUnit{conn: conn}
-	if o, err := p.exchange(ctx, u); o != opened {
+	if o, err := p.exchange(ctx, u, 0); o != opened {
 		conn.Close()
 		return nil, o, err
 	}
@@ -144,10 +156,16 @@ func (p *udpRamp) open(ctx context.Context, local netip.AddrPort) (unit, outcome
 }
 
 // exchange sends up to udpTries echo requests, each waiting p.reply, and says
-// how it ended: opened when one was answered.
-func (p *udpRamp) exchange(ctx context.Context, u *udpUnit) (outcome, error) {
-	for range udpTries {
-		answered, err := p.echo(ctx, u)
+// how it ended: opened when one was answered. An answer to an earlier request of
+// the exchange counts, and grace extends the last wait: a late answer is no break.
+func (p *udpRamp) exchange(ctx context.Context, u *udpUnit, grace time.Duration) (outcome, error) {
+	var tries [udpTries]echoTry
+	for i := range udpTries {
+		wait := p.reply
+		if i == udpTries-1 {
+			wait += grace
+		}
+		answered, err := p.echo(ctx, u, tries[:i+1], wait)
 		switch {
 		case answered:
 			return opened, nil
@@ -163,37 +181,62 @@ func (p *udpRamp) exchange(ctx context.Context, u *udpUnit) (outcome, error) {
 	return netTimeout, nil
 }
 
-// echo sends one request and waits p.reply for its answer; no answer in time
-// is false with no error.
-func (p *udpRamp) echo(ctx context.Context, u *udpUnit) (bool, error) {
-	seq := p.seq.Add(1)
-	req := protocol.Hold{Kind: protocol.HoldEchoRequest, SSID: p.ssid, Seq: seq}.Marshal(p.key)
-	sent := time.Now()
-	u.conn.SetDeadline(sent.Add(p.reply))
+// echoTry is one request of an exchange: its sequence number and when it left.
+type echoTry struct {
+	seq   uint32
+	sent  time.Time // deadlines
+	start time.Time // round trips, clock
+}
+
+// echo sends the last of tries and waits up to wait for an answer to any of
+// them; no answer in time is false with no error. An answer is late when it
+// came after its own request's p.reply.
+func (p *udpRamp) echo(ctx context.Context, u *udpUnit, tries []echoTry, wait time.Duration) (bool, error) {
+	cur := &tries[len(tries)-1]
+	cur.seq = p.seq.Add(1)
+	req := protocol.Hold{Kind: protocol.HoldEchoRequest, SSID: p.ssid, Seq: cur.seq}.Marshal(p.key)
+	cur.sent = time.Now()
+	ownWait := cur.sent.Add(p.reply)
+	u.conn.SetDeadline(ownWait)
 	stop := context.AfterFunc(ctx, func() { u.conn.SetDeadline(time.Now()) }) // after, or it is overwritten
 	defer stop()
 	if ctx.Err() != nil {
 		return false, ctx.Err()
 	}
-	start := clock.Now()
+	cur.start = clock.Now()
 	if _, err := u.conn.Write(req[:]); err != nil {
 		return false, err
 	}
+	extended := wait <= p.reply
 	var b [protocol.HoldLen + 1]byte
 	for {
 		n, err := u.conn.Read(b[:])
 		if err != nil {
+			if isTimeout(err) && ctx.Err() == nil && !extended {
+				extended = true // the grace after the last request's own wait
+				u.conn.SetReadDeadline(cur.sent.Add(wait))
+				if ctx.Err() == nil {
+					continue
+				}
+			}
 			if isTimeout(err) && ctx.Err() == nil {
 				return false, nil
 			}
 			return false, err
 		}
 		r, err := protocol.ParseHold(b[:n], p.key)
-		if err != nil || r.Kind != protocol.HoldEchoReply || r.SSID != p.ssid || r.Seq != seq {
-			continue // a late answer to an earlier try, or a stranger's datagram
+		if err != nil || r.Kind != protocol.HoldEchoReply || r.SSID != p.ssid {
+			continue // a stranger's datagram
 		}
-		p.rtt.Record(clock.Since(start))
-		u.answered.Store(sent.UnixNano())
+		i := slices.IndexFunc(tries, func(t echoTry) bool { return t.seq == r.Seq })
+		if i < 0 {
+			continue // an answer to an earlier exchange
+		}
+		if i < len(tries)-1 || extended && wait > p.reply {
+			p.late.Add(1)
+		}
+		p.rtt.Record(clock.Since(tries[i].start))
+		u.answered.Store(tries[i].sent.UnixNano())
 		return true, nil
 	}
 }
@@ -209,7 +252,7 @@ func (p *udpRamp) keep(ctx context.Context, un unit) {
 			return
 		case <-next.C:
 		}
-		if o, _ := p.exchange(ctx, u); o != opened {
+		if o, _ := p.exchange(ctx, u, p.reply); o != opened {
 			return
 		}
 		next.Reset(p.heartbeat)
@@ -217,8 +260,9 @@ func (p *udpRamp) keep(ctx context.Context, un unit) {
 }
 
 // confirmWait covers an exchange under way at the round's start, a heartbeat
-// and a whole exchange after it: a mapping still held then was answered since.
-func (p *udpRamp) confirmWait() time.Duration { return p.heartbeat + 2*udpTries*p.reply }
+// and a whole exchange after it, each with its grace: a mapping still held then
+// was answered since.
+func (p *udpRamp) confirmWait() time.Duration { return p.heartbeat + 2*(udpTries+1)*p.reply }
 
 func (p *udpRamp) answeredSince(un unit, t time.Time) bool {
 	return un.(*udpUnit).answered.Load() >= t.UnixNano()

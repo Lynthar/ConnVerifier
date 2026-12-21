@@ -7,8 +7,8 @@ document below with that id is the one that version follows.
 | Check id | Method version | Document |
 |---|---|---|
 | `tcp-hold` | 6 | [tcp-hold.md](tcp-hold.md) |
-| `tcp-capacity` | 7 | [tcp-capacity.md](tcp-capacity.md) |
-| `udp-capacity` | 2 | [udp-capacity.md](udp-capacity.md) |
+| `tcp-capacity` | 8 | [tcp-capacity.md](tcp-capacity.md) |
+| `udp-capacity` | 3 | [udp-capacity.md](udp-capacity.md) |
 | `gateway` | 3 | [gateway.md](gateway.md) |
 | `dns` | 2 | [dns.md](dns.md) |
 | `udp-baseline` | 2 | [udp-baseline.md](udp-baseline.md) |

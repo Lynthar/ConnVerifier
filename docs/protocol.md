@@ -199,7 +199,10 @@ for NAT datagrams. For
 counter between session creation and DELETE. It counts drop events across all
 listeners in the node's network namespace.
 A value of zero means the counter held steady. The node omits the field if
-either reading is unavailable.
+either reading is unavailable. A `tcp-capacity` session also gets
+`refused_unproven`: the connections from the session's IP that the node closed
+on arrival because that IP already held its allowance of connections awaiting a
+HELLO (three seconds of the session's dial rate on top of the per-address limit).
 
 A session that had a load grant also gets
 `"load": {"sent": N, "received": N, "lag_ticks": N, "lag_over": N}`: the

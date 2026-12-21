@@ -1,6 +1,6 @@
 TCP connection limit: pass (PASS)
 Node: 192.0.2.10:7443 · IPv4 · TCP
-Method version: 7
+Method version: 8
 Elapsed: 33 s
 Parameters
   Dial timeout: 5 s
@@ -32,6 +32,7 @@ Observed
   Rejected by the node (invalid ticket): 0
   Rejected by the node (other reason): 0
   Evicted: 0
+  Heartbeats answered late: 0
   Rate reductions: 0
   Final rate (per second): 200
   Source ports used: 665

@@ -1,6 +1,6 @@
 # `udp-capacity` — how many UDP mappings a path holds
 
-Method version **2**.
+Method version **3**.
 
 ## 1. Question
 
@@ -32,18 +32,24 @@ The wire format is in [../protocol.md](../protocol.md) (HOLD, kinds 4 and 5).
   only: the node answers no other.
 - **Raising.** Each new mapping is a UDP socket connected to the node's STAMP port.
   It sends an authenticated echo request and waits 2 s for the answer, up to three
-  times; an answer opens the mapping. Every 10 s after the last exchange ended, a
-  mapping makes another exchange the same way; three requests in a row without an
-  answer break it.
+  times; an answer to any of them opens the mapping. Every 10 s after the last
+  exchange ended, a mapping makes another exchange the same way, its last request
+  waiting 2 s more; an exchange with no answer breaks it. An answer that came after
+  its own request's 2 s counts as late (`replies.late`), the mapping held.
 - **Stopping, confirmation, probe.** As for
   [`tcp-capacity`](tcp-capacity.md#3-procedure), with a new mapping that got no
   answer to any of its three requests, or ICMP unreachable, as a failure on the
-  path. The confirmation round lasts one interval and two whole exchanges (22 s);
+  path. The confirmation round lasts one interval and two whole exchanges with
+  their grace (26 s);
   a mapping still held then has been answered since the round began, and the count
   is those mappings.
 - **Ending.** The sockets are closed. UDP has no close: a router or carrier NAT
   keeps each mapping until its own timer ends it, two to five minutes for a
-  carrier NAT.
+  carrier NAT. Ending the session needs a new connection to the node, which a NAT
+  whose table the run filled admits only as mappings expire: the client asks again
+  every 5 s for up to 150 s, past the 2 minutes RFC 4787 allows a UDP timer at
+  least. If the node is still not reached, the result says so; the node ends the
+  session when its grant runs out.
 
 ## 4. Definitions
 
@@ -55,7 +61,9 @@ The wire format is in [../protocol.md](../protocol.md) (HOLD, kinds 4 and 5).
   host.
 - **`evicted`**, **`rate.halvings`**, **`rate.final`**, **`ports.used`**,
   **`ports.taken`**, **`ramp_ms`**, **`host.*`**: as in `tcp-capacity`.
-- **`echo_rtt`**: from writing an answered echo request to reading its answer.
+- **`replies.late`**: answers that came after their own request's 2 s.
+- **`echo_rtt`**: from writing an answered echo request to reading its answer,
+  late ones included.
 
 ## 5. Validity
 
@@ -66,6 +74,8 @@ The wire format is in [../protocol.md](../protocol.md) (HOLD, kinds 4 and 5).
   which the node does not answer.
 - One lost datagram does not break a mapping: three requests in a row must go
   unanswered, which random loss of 1% does about once in a million exchanges.
+  Taking an answer to an earlier request of the exchange, and the grace after the
+  last, keeps round trips over 2 s from reading as pushed-out mappings.
 
 ## 6. Influences
 
@@ -119,5 +129,6 @@ cause, and an invite without a UDP port or a node that grants no echo is
 
 | Version | Change |
 |---|---|
+| 3 | An answer to any request of an exchange holds the mapping, and the last request waits 2 s more; one after its own request's 2 s is late, not a break. The session's end is asked again for up to 150 s when the node cannot be reached, and a session left open is reported. |
 | 2 | On macOS, the run stops 128 below the system's limit on network flows per program and reports a lower bound from this host; it used to reach the limit, where new mappings go unanswered, and report it as the path's. |
 | 1 | First version. |

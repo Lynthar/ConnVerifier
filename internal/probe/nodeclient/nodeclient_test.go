@@ -87,3 +87,46 @@ func TestFamilies(t *testing.T) {
 		}
 	}
 }
+
+// EndWithin asks again while the node cannot be reached, within its wait; End
+// and an ended context ask once.
+func TestEndWithin(t *testing.T) {
+	t.Parallel()
+	ln := memnet.NewListener()
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"node":{"version":"vtest"}}`)
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	session := func(failures int) (*Session, *int) {
+		dials := 0
+		tr := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if dials++; dials <= failures {
+				return nil, errors.New("no mapping left")
+			}
+			return ln.Dial(ctx, network, addr)
+		}}
+		s := &Session{ctl: &controlClient{http: &http.Client{Transport: tr}, tr: tr, base: "http://node.example"}}
+		s.Resp.SessionID = "s"
+		return s, &dials
+	}
+
+	s, dials := session(1)
+	if e, err := s.EndWithin(t.Context(), 3*endTimeout); err != nil || e == nil || e.Node.Version != "vtest" || *dials != 2 {
+		t.Fatalf("after one failure: %+v, %v, %d dials", e, err, *dials)
+	}
+	s, dials = session(1)
+	if e, err := s.EndWithin(t.Context(), endTimeout); err == nil || e != nil || *dials != 1 {
+		t.Fatalf("no room to ask again: %+v, %v, %d dials", e, err, *dials)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s, dials = session(1)
+	if _, err := s.EndWithin(ctx, 3*endTimeout); err == nil || *dials != 1 {
+		t.Fatalf("ended context: %v, %d dials", err, *dials)
+	}
+	s, dials = session(1)
+	if e := s.End(); e != nil || *dials != 1 {
+		t.Fatalf("End: %+v, %d dials", e, *dials)
+	}
+}

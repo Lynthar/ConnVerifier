@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -443,6 +444,47 @@ func TestMaintainSilentDropTimesOut(t *testing.T) {
 	client.Close()
 	if !isTimeout(err) {
 		t.Fatalf("err = %v, want a timeout", err)
+	}
+}
+
+// A heartbeat answered after the timeout but within the grace is late, not a
+// break; one answered after both breaks the connection.
+func TestMaintainGrace(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		delay time.Duration
+		late  uint64
+		broke bool
+	}{
+		{"within the grace", 80 * time.Millisecond, 1, false},
+		{"past the grace", 250 * time.Millisecond, 0, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client, node := net.Pipe()
+			defer node.Close()
+			frameNode(t, node, func(n int, ping protocol.Frame) bool {
+				if n > 2 {
+					return false
+				}
+				if n == 2 {
+					time.Sleep(tt.delay)
+				}
+				pong(node, ping.Seq)
+				return true
+			})
+			stats := &Stats{rtt: newRttHistogram()}
+			_, err := Maintain(context.Background(), client, 20*time.Millisecond, 50*time.Millisecond, 100*time.Millisecond, stats)
+			client.Close()
+			if isTimeout(err) != tt.broke {
+				t.Fatalf("err = %v, want a timeout: %v", err, tt.broke)
+			}
+			if got := stats.snapshot().heartbeatsAck; !tt.broke && got != 2 {
+				t.Fatalf("acknowledged %d heartbeats, want 2", got)
+			}
+			if got := atomic.LoadUint64(&stats.lateAcks); got != tt.late {
+				t.Fatalf("late = %d, want %d", got, tt.late)
+			}
+		})
 	}
 }
 

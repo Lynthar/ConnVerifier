@@ -504,6 +504,7 @@ func (s *server) serve(ctx context.Context, sk Sockets) {
 		addr := remoteIP(conn)
 		if !s.pending.acquire(addr, s.store.loadAllowance(addr)+s.store.capacityAllowance(addr)) {
 			s.stats.refusedPending.Add(1)
+			s.store.refusedUnproven(addr)
 			conn.Close()
 			continue
 		}

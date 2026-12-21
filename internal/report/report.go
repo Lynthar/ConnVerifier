@@ -331,6 +331,9 @@ func (b *Block) addNode(n *result.NodeReport, cat *i18n.Catalog) {
 	if n.ListenDrops != nil {
 		b.field(cat, "  ", cat.Text("node.listen_drops", nil), strconv.FormatUint(*n.ListenDrops, 10))
 	}
+	if n.RefusedUnproven != nil {
+		b.field(cat, "  ", cat.Text("node.refused_unproven", nil), strconv.FormatUint(*n.RefusedUnproven, 10))
+	}
 	if g := n.Granted; g != nil {
 		stamp := ""
 		if g.StampRate > 0 {

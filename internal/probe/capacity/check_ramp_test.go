@@ -83,37 +83,39 @@ func TestRampNoAdmission(t *testing.T) {
 func TestRampStatusRules(t *testing.T) {
 	cfg := DefaultRamp()
 	cfg.Max = 100
-	zero, few, drops := uint64(0), uint64(9), uint64(10)
+	zero, few, drops, refused := uint64(0), uint64(9), uint64(10), uint64(1)
 	for _, tt := range []struct {
 		name               string
 		stop               rampLimit
 		live, before, lost int
 		grant, nodeFD      int
-		drops              *uint64
+		drops, refused     *uint64
 		reason             rampLimit
 		status             result.Status
 		max                int // -1: no estimate
 		lower              bool
 	}{
-		{"2 path broke", limitBroken, 89, 100, 11, 100, 165, &drops, limitBroken, result.Invalid, -1, false},
-		{"3 host fd", limitHostFD, 68, 68, 0, 100, 0, nil, limitHostFD, result.Warn, 68, true},
-		{"3 host flows", limitHostFlows, 69, 69, 0, 100, 0, nil, limitHostFlows, result.Warn, 69, true},
-		{"3 host resource", limitHostResource, 72, 72, 0, 100, 0, nil, limitHostResource, result.Warn, 72, true},
-		{"3 host ports", limitHostPorts, 30, 30, 0, 100, 0, nil, limitHostPorts, result.Warn, 30, true},
-		{"3 node busy", limitNodeBusy, 50, 50, 0, 100, 0, nil, limitNodeBusy, result.Warn, 50, true},
-		{"3 node quota", limitNodeQuota, 65, 65, 0, 100, 0, nil, limitNodeQuota, result.Warn, 65, true},
-		{"3 node grant", limitCeiling, 40, 40, 0, 40, 0, nil, limitNodeGranted, result.Warn, 40, true},
-		{"3 node descriptor boundary", limitNetwork, 50, 50, 0, 100, 126, &zero, limitNodeFD, result.Warn, 50, true},
-		{"3 node drops", limitNetwork, 70, 70, 0, 100, 0, &drops, limitNodeDrops, result.Warn, 70, true},
-		{"3 node drops and fd", limitNetwork, 70, 70, 0, 100, 146, &drops, limitNodeDrops, result.Warn, 70, true},
-		{"6 a few node drops", limitNetwork, 70, 70, 0, 100, 0, &few, limitNetwork, result.Pass, 70, false},
-		{"3 session during confirmation", limitSession, 45, 70, 25, 100, 0, nil, limitSession, result.Warn, 45, true},
-		{"3 interrupted during confirmation", limitInterrupted, 17, 30, 13, 100, 0, nil, limitInterrupted, result.Warn, 17, true},
-		{"4 eviction", limitEviction, 45, 48, 3, 100, 90, &drops, limitEviction, result.Warn, 45, false},
-		{"5 rate-limited", limitRate, 60, 60, 0, 100, 0, nil, limitRate, result.Warn, 60, true},
-		{"6 node has room", limitNetwork, 50, 50, 0, 100, 127, &zero, limitNetwork, result.Pass, 50, false},
-		{"6 below a reduced grant", limitNetwork, 50, 50, 0, 60, 0, nil, limitNetwork, result.Pass, 50, false},
-		{"6 ceiling", limitCeiling, 100, 100, 0, 100, 0, nil, limitCeiling, result.Pass, 100, true},
+		{"2 path broke", limitBroken, 89, 100, 11, 100, 165, &drops, nil, limitBroken, result.Invalid, -1, false},
+		{"3 host fd", limitHostFD, 68, 68, 0, 100, 0, nil, nil, limitHostFD, result.Warn, 68, true},
+		{"3 host flows", limitHostFlows, 69, 69, 0, 100, 0, nil, nil, limitHostFlows, result.Warn, 69, true},
+		{"3 host resource", limitHostResource, 72, 72, 0, 100, 0, nil, nil, limitHostResource, result.Warn, 72, true},
+		{"3 host ports", limitHostPorts, 30, 30, 0, 100, 0, nil, nil, limitHostPorts, result.Warn, 30, true},
+		{"3 node busy", limitNodeBusy, 50, 50, 0, 100, 0, nil, nil, limitNodeBusy, result.Warn, 50, true},
+		{"3 node quota", limitNodeQuota, 65, 65, 0, 100, 0, nil, nil, limitNodeQuota, result.Warn, 65, true},
+		{"3 node grant", limitCeiling, 40, 40, 0, 40, 0, nil, nil, limitNodeGranted, result.Warn, 40, true},
+		{"3 node descriptor boundary", limitNetwork, 50, 50, 0, 100, 126, &zero, nil, limitNodeFD, result.Warn, 50, true},
+		{"3 node drops", limitNetwork, 70, 70, 0, 100, 0, &drops, nil, limitNodeDrops, result.Warn, 70, true},
+		{"3 node drops and fd", limitNetwork, 70, 70, 0, 100, 146, &drops, nil, limitNodeDrops, result.Warn, 70, true},
+		{"3 node closed connections awaiting HELLO", limitNetwork, 70, 70, 0, 100, 0, &zero, &refused, limitNodeUnproven, result.Warn, 70, true},
+		{"6 node closed none awaiting HELLO", limitNetwork, 70, 70, 0, 100, 0, &zero, &zero, limitNetwork, result.Pass, 70, false},
+		{"6 a few node drops", limitNetwork, 70, 70, 0, 100, 0, &few, nil, limitNetwork, result.Pass, 70, false},
+		{"3 session during confirmation", limitSession, 45, 70, 25, 100, 0, nil, nil, limitSession, result.Warn, 45, true},
+		{"3 interrupted during confirmation", limitInterrupted, 17, 30, 13, 100, 0, nil, nil, limitInterrupted, result.Warn, 17, true},
+		{"4 eviction", limitEviction, 45, 48, 3, 100, 90, &drops, nil, limitEviction, result.Warn, 45, false},
+		{"5 rate-limited", limitRate, 60, 60, 0, 100, 0, nil, nil, limitRate, result.Warn, 60, true},
+		{"6 node has room", limitNetwork, 50, 50, 0, 100, 127, &zero, nil, limitNetwork, result.Pass, 50, false},
+		{"6 below a reduced grant", limitNetwork, 50, 50, 0, 60, 0, nil, nil, limitNetwork, result.Pass, 50, false},
+		{"6 ceiling", limitCeiling, 100, 100, 0, 100, 0, nil, nil, limitCeiling, result.Pass, 100, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := rampSnapshot{
@@ -123,7 +125,7 @@ func TestRampStatusRules(t *testing.T) {
 			}
 			resp := rampSession(cfg)
 			resp.Granted.Connections, resp.Node.FDLimit = tt.grant, tt.nodeFD
-			c := rampResult(cfg, s, nil, resp, &protocol.SessionEnd{ListenDrops: tt.drops})
+			c := rampResult(cfg, s, nil, resp, &protocol.SessionEnd{ListenDrops: tt.drops, RefusedUnproven: tt.refused})
 			if c.Status != tt.status || len(c.Inferences) != 1 || c.Inferences[0].Key != "tcp_capacity.limit."+string(tt.reason) {
 				t.Fatalf("status %s inferences %v", c.Status, c.Inferences)
 			}

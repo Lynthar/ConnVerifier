@@ -14,7 +14,7 @@
   "checks": [
     {
       "id": "tcp-capacity",
-      "method_version": 7,
+      "method_version": 8,
       "status": "PASS",
       "path": {
         "node": "192.0.2.10:7443",
@@ -101,6 +101,11 @@
         },
         {
           "id": "evicted",
+          "unit": "count",
+          "value": 0
+        },
+        {
+          "id": "replies.late",
           "unit": "count",
           "value": 0
         },

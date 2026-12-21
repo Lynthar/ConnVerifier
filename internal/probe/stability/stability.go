@@ -260,7 +260,7 @@ func (cfg Config) watchConnection(ctx context.Context, sess *nodeclient.Session,
 			floor = time.Duration(fail.Reject.RetryAfterS) * time.Second
 		} else {
 			var err error
-			survived, err = capacity.Maintain(ctx, conn, cfg.heartbeat, 5*time.Second, nil)
+			survived, err = capacity.Maintain(ctx, conn, cfg.heartbeat, 5*time.Second, 0, nil)
 			if ctx.Err() != nil {
 				conn.Close()
 				return

@@ -12,7 +12,7 @@ import (
 )
 
 const TCPID = "tcp-capacity"
-const TCPMethodVersion = 7
+const TCPMethodVersion = 8
 
 // RampConfig holds the requested settings of a connection-limit measurement.
 // Use DefaultRamp to supply the required limits and timeout.
@@ -77,6 +77,7 @@ const (
 	limitNodeGranted  rampLimit = "node_granted"
 	limitNodeFD       rampLimit = "node_fd"
 	limitNodeDrops    rampLimit = "node_listen_drops"
+	limitNodeUnproven rampLimit = "node_unproven" // TCP: the node closed connections awaiting HELLO at its cap
 	limitRate         rampLimit = "rate_limited"
 	limitEviction     rampLimit = "eviction"
 	limitSession      rampLimit = "session"
@@ -92,7 +93,7 @@ type rampSnapshot struct {
 	snapshot
 	stop                                       rampLimit
 	timeouts, unreachable, resets, otherErrors uint64
-	peak, evicted                              uint64
+	peak, evicted, late                        uint64
 	confirmation                               rampConfirmation
 	halvings, finalRate, portsUsed, portsTaken uint64
 	rampTime                                   time.Duration
@@ -118,6 +119,8 @@ func (s rampSnapshot) limit(k rampKind, asked int, n *result.NodeReport) rampLim
 		return limitOtherAddr
 	case s.stop == limitNetwork && n.ListenDrops != nil && *n.ListenDrops >= rampConsecutive:
 		return limitNodeDrops
+	case s.stop == limitNetwork && n.RefusedUnproven != nil && *n.RefusedUnproven > 0:
+		return limitNodeUnproven
 	case s.stop == limitNetwork && k == tcpKind && n.FDLimit > 0 && uint64(n.LoadStart.Connections)+live+64 >= uint64(n.FDLimit):
 		return limitNodeFD
 	default:
@@ -131,6 +134,7 @@ func finishRampCheck(c *result.Check, k rampKind, cfg RampConfig, s rampSnapshot
 	c.Node.LoadEnd = nodeclient.EndLoad(end)
 	if end != nil {
 		c.Node.ListenDrops = end.ListenDrops
+		c.Node.RefusedUnproven = end.RefusedUnproven
 		if e := end.Stamp; e != nil {
 			s.echoOverRate, s.echoOtherAddr = e.OverRate, e.OtherAddr
 		}
@@ -168,6 +172,7 @@ func finishRampCheck(c *result.Check, k rampKind, cfg RampConfig, s rampSnapshot
 	}
 	c.Metrics = append(c.Metrics,
 		result.Count("evicted", s.evicted),
+		result.Count("replies.late", s.late),
 		result.Count("rate.halvings", s.halvings),
 		result.Count("rate.final", s.finalRate),
 		result.Count("ports.used", s.portsUsed),
@@ -238,6 +243,8 @@ func evaluateRamp(c *result.Check, k rampKind, cfg RampConfig, s rampSnapshot, l
 			m.Params["limit"] = c.Node.FDLimit
 		case limitNodeDrops:
 			m.Params["drops"] = *c.Node.ListenDrops
+		case limitNodeUnproven:
+			m.Params["refused"] = *c.Node.RefusedUnproven
 		case limitNodeRate:
 			m.Params["dropped"] = s.echoOverRate
 		case limitOtherAddr:
@@ -253,6 +260,10 @@ func evaluateRamp(c *result.Check, k rampKind, cfg RampConfig, s rampSnapshot, l
 	if s.halvings > 0 && limit != limitRate {
 		c.Inferences = append(c.Inferences, msg(k.prefix+"note.rate_halved",
 			map[string]any{"halvings": s.halvings}, "rate.halvings", "rate.final"))
+	}
+	if s.late > 0 {
+		c.Inferences = append(c.Inferences, msg(k.prefix+"note.late_replies",
+			map[string]any{"count": s.late}, "replies.late"))
 	}
 	if s.handshakeErrors > 0 && limit != limitNetwork {
 		c.NotProven = append(c.NotProven, msg(k.prefix+"not_proven.handshake_errors",

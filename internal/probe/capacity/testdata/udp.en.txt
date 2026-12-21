@@ -1,6 +1,6 @@
 UDP mapping limit: pass (PASS)
 Node: 192.0.2.10:7443 · IPv4 · UDP
-Method version: 2
+Method version: 3
 Elapsed: 48 s
 Parameters
   Dial timeout: 5 s
@@ -23,6 +23,7 @@ Observed
   Other failures: 0
   Host resource failures: 0
   Evicted: 0
+  Echoes answered late: 0
   Rate reductions: 0
   Final rate (per second): 200
   Source ports used: 2004

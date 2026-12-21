@@ -88,6 +88,7 @@ type Stats struct {
 	heartbeatsSent    uint64
 	heartbeatsAck     uint64
 	intervalAcks      uint64
+	lateAcks          uint64 // acknowledged after the reply timeout, within the grace
 	sessionNanos      uint64
 	activeConnections int64
 	lastError         atomic.Pointer[string]

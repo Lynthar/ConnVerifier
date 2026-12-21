@@ -407,6 +407,42 @@ func TestServeCapsUnprovenConnectionsPerAddress(t *testing.T) {
 	}
 }
 
+// A connection refused at the cap on unproven connections is booked against the
+// TCP capacity sessions of its address, which report it when they end.
+func TestServeBooksUnprovenRefusals(t *testing.T) {
+	s, _ := testServer(t, 10)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	now := time.Now()
+	tcp, reason := s.store.create("a", DefaultInviteLimits, want(1), memClient, protocol.CheckTCPCapacity, "", now)
+	udp, _ := s.store.create("b", DefaultInviteLimits, want(1), memClient, protocol.CheckUDPCapacity, "", now)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	ln := memnet.NewListener()
+	go s.serve(ctx, Sockets{TCP: ln})
+
+	var held []net.Conn
+	for range maxPendingPerIP + s.store.capacityAllowance(memClient) {
+		c, _ := ln.Dial(ctx, "", "")
+		held = append(held, c)
+	}
+	over, _ := ln.Dial(ctx, "", "")
+	over.SetDeadline(time.Now().Add(5 * time.Second))
+	if n, err := over.Read(make([]byte, 1)); err != io.EOF || n != 0 {
+		t.Fatalf("connection over the allowance read %d, %v; want closed", n, err)
+	}
+	s.store.mu.Lock()
+	booked, other := tcp.unproven, udp.unproven
+	s.store.mu.Unlock()
+	if booked != 1 || other != 0 {
+		t.Fatalf("booked %d to the TCP capacity session and %d to the UDP one; want 1 and 0", booked, other)
+	}
+	for _, c := range held {
+		c.Close()
+	}
+}
+
 // HTTPS connections from an address are capped before the TLS handshake, so one
 // over the cap fails to open rather than losing a request it started; one closing
 // makes room for the next.
@@ -496,10 +532,16 @@ func TestCreateAndEndSession(t *testing.T) {
 	if w := apiRequest(t, s, "DELETE", protocol.PathSessions+"/"+resp.SessionID, protocol.EncodeID(other.Token[:]), ""); w.Code != http.StatusNotFound {
 		t.Fatalf("ending another invite's session = %d, want 404", w.Code)
 	}
+	s.store.refusedUnproven(netip.MustParseAddr("192.0.2.1"))
+	s.store.refusedUnproven(netip.MustParseAddr("192.0.2.1"))
+	s.store.refusedUnproven(netip.MustParseAddr("192.0.2.2"))
 	w = apiRequest(t, s, "DELETE", protocol.PathSessions+"/"+resp.SessionID, token, "")
 	var end protocol.SessionEnd
 	if w.Code != http.StatusOK || protocol.DecodeJSON(w.Body, &end) != nil {
 		t.Fatalf("end = %d %s", w.Code, w.Body)
+	}
+	if end.RefusedUnproven == nil || *end.RefusedUnproven != 2 {
+		t.Errorf("refused_unproven = %v, want the 2 from the session's address", end.RefusedUnproven)
 	}
 	if end.Node.Load.Sessions != 0 {
 		t.Fatalf("load after end %+v", end.Node.Load)

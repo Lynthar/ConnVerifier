@@ -62,5 +62,5 @@ Observed
   UDP datagrams received: 0
   UDP datagrams the node sent: 3
 Inferred
-  - Inbound TCP did not reach port 40001: the router does not forward it to this host, as is the case with most home routers.
-  - Inbound UDP did not reach port 40001: the router does not forward it to this host, as is the case with most home routers.
+  - Inbound TCP did not reach port 40001: a NAT on the path does not forward it to this host, as home routers and carrier-grade NATs do by default.
+  - Inbound UDP did not reach port 40001: a NAT on the path does not forward it to this host, as home routers and carrier-grade NATs do by default.

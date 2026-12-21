@@ -273,3 +273,54 @@ func TestUDPRampResultGolden(t *testing.T) {
 		}
 	}
 }
+
+// An answer to an earlier request of the exchange holds the mapping, and so does
+// one in the grace after the last; each counts as late.
+func TestUDPExchangeLateAnswers(t *testing.T) {
+	const reply = 40 * time.Millisecond
+	for _, tt := range []struct {
+		name     string
+		answer   int // which request gets an answer, from 1
+		delay    time.Duration
+		grace    time.Duration
+		want     outcome
+		wantLate uint64
+	}{
+		{"prompt", 1, 0, 0, opened, 0},
+		{"first answered during the second", 1, 3 * reply / 2, 0, opened, 1},
+		{"last answered in the grace", 3, 3 * reply / 2, reply, opened, 1},
+		{"last answered after its wait, no grace", 3, 3 * reply / 2, 0, netTimeout, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			key := protocol.EchoKey(make([]byte, 32))
+			client, far := net.Pipe()
+			defer client.Close()
+			defer far.Close()
+			go func() {
+				var b [protocol.HoldLen]byte
+				for n := 1; ; n++ {
+					if _, err := far.Read(b[:]); err != nil {
+						return
+					}
+					req, err := protocol.ParseHold(b[:], key)
+					if err != nil || n != tt.answer {
+						continue
+					}
+					go func() {
+						time.Sleep(tt.delay)
+						r := protocol.Hold{Kind: protocol.HoldEchoReply, SSID: req.SSID, Seq: req.Seq}.Marshal(key)
+						far.Write(r[:])
+					}()
+				}
+			}()
+			p := &udpRamp{key: key, ssid: 7, reply: reply, rtt: newRttHistogram()}
+			got, err := p.exchange(context.Background(), &udpUnit{conn: client}, tt.grace)
+			if got != tt.want || err != nil {
+				t.Fatalf("exchange = %v, %v; want %v", got, err, tt.want)
+			}
+			if late := p.late.Load(); late != tt.wantLate {
+				t.Fatalf("late = %d, want %d", late, tt.wantLate)
+			}
+		})
+	}
+}

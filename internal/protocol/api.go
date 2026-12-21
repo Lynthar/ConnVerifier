@@ -579,6 +579,9 @@ type SessionEnd struct {
 	Load        *LoadCounts  `json:"load,omitempty"`
 	Ports       *PortCounts  `json:"ports,omitempty"`
 	ListenDrops *uint64      `json:"listen_drops,omitempty"` // host-wide TCP listen drops during tcp-capacity, when known
+	// RefusedUnproven counts, for tcp-capacity, connections from the session's
+	// address that the node closed at its cap on connections awaiting HELLO.
+	RefusedUnproven *uint64 `json:"refused_unproven,omitempty"`
 }
 
 // PortCounts are what the node did with a ports session's probes: TCP and UDP

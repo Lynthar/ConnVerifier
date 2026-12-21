@@ -77,6 +77,7 @@ type session struct {
 	speed       *speedState            // nil unless its load is UDP speed tests
 	nat         *natState              // nil unless a nat session granted NAT datagrams
 	listenDrops *uint64                // host counter at the start of tcp-capacity, when known
+	unproven    uint64                 // tcp-capacity: connections refused awaiting HELLO; guarded by store.mu
 }
 
 // store holds sessions and enforces every count: sessions per invite and in
@@ -289,6 +290,18 @@ func (s *store) loadAllowance(ip netip.Addr) int {
 		}
 	}
 	return n
+}
+
+// refusedUnproven books a connection from ip closed at the cap on connections
+// awaiting HELLO against ip's TCP capacity sessions, which report it at their end.
+func (s *store) refusedUnproven(ip netip.Addr) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, sess := range s.sessions {
+		if sess.ip == ip && sess.check == protocol.CheckTCPCapacity {
+			sess.unproven++
+		}
+	}
 }
 
 // capacityAllowance gives a TCP capacity session's source three seconds of dials awaiting HELLO.
