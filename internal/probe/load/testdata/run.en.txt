@@ -114,7 +114,7 @@ Observed
   Probes sent more than 10 ms late: 0
   CPU used by this process, as a share of its allowance, in the busiest phase: 51%
 Inferred
-  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path.
+  - Upload: other traffic on this host, upstream: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path.
   - Both directions: 2 load connections did not open within 15 s; the phase continued with the remaining connections. Under load, opening a connection on this path took this long.
   - Both directions: responsiveness did not settle and may not reflect the full queue.
   - Both directions: responsiveness 248 RPM, below 300, i.e. round-trip times above 200 ms while the path is loaded, which the draft classifies as poor.
@@ -244,7 +244,7 @@ Observed
   CPU used by this process, as a share of its allowance, in the busiest phase: 51%
 Inferred
   - Download: over the same path, TCP reached 200 Mbit/s with sender loss 0% and QUIC 93.5 Mbit/s with sender loss 0.2%: below 0.7 of TCP's goodput, with loss inconsistent with TCP's (lower, or more than 5 times higher; a TCP flow with no retransmissions counts as one retransmitted segment). QUIC was limited by a factor that did not affect TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path handling UDP differently (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, in this phase and in the bidirectional phase.
-  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path.
+  - Upload: other traffic on this host, upstream: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path.
   - Upload: over the same path, TCP reached 40 Mbit/s with sender loss 0.25% and QUIC 19.9 Mbit/s with sender loss 5%: below 0.7 of TCP's goodput, with loss inconsistent with TCP's (lower, or more than 5 times higher; a TCP flow with no retransmissions counts as one retransmitted segment). QUIC was limited by a factor that did not affect TCP: QUIC at one end (implementation, congestion control, network adapter, the receiving host's UDP path) or the path handling UDP differently (a rate or burst limit); which one was not determined. QUIC's goodput in this direction is a lower bound, in this phase and in the bidirectional phase.
   - Both directions: 2 load connections did not open within 15 s; the phase continued with the remaining connections. Under load, opening a connection on this path took this long.
   - Both directions: responsiveness did not settle and may not reflect the full queue.

@@ -289,6 +289,10 @@ func messageParams(cat *i18n.Catalog, params map[string]any) map[string]any {
 			out[name] = strconv.FormatFloat(f, 'f', -1, 64)
 			continue
 		}
+		if s, ok := v.(string); ok && name == "direction" && cat.Has("summary.dir."+s) {
+			out[name] = cat.Text("summary.dir."+s, nil)
+			continue
+		}
 		if s, ok := v.(string); ok && (name == "phase" || name == "direction" || name == "why") {
 			out[name] = cat.Text(map[string]string{"phase": "scope.", "direction": "scope.", "why": "stop."}[name]+s, nil)
 			continue

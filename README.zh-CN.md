@@ -352,7 +352,7 @@ sleep $(( $(od -An -N2 -tu2 /dev/urandom) % ${1:-3300} ))
 exec connverifier check -node @"$HOME/alice.invite" -only udp-baseline -yes >/dev/null
 ```
 
-使用 cron 时，以下配置在工作日晚间运行两次、白天运行两次，每次均在所写时刻之后的一小时内开始：
+使用 cron 时，以下配置在周一至周五的晚间运行两次，在每天（含周末）的白天运行两次，每次均在所写时刻之后的一小时内开始：
 
 ```cron
 0 19,21 * * 1-5  $HOME/bin/recheck 3300

@@ -2250,7 +2250,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path."
+          "text": "  - Upload: other traffic on this host, upstream: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path."
         },
         {
           "kind": "item",
@@ -3119,7 +3119,7 @@
         {
           "kind": "item",
           "indent": "  ",
-          "text": "  - Upload: other traffic on this host, Upload: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path."
+          "text": "  - Upload: other traffic on this host, upstream: 3.1 Mbit/s, 15% of this check's traffic in that direction (above 10%). It may have shared the bottleneck with the load, so this direction's goodput is only a lower bound; or it was local-network traffic that did not cross the path."
         },
         {
           "kind": "item",

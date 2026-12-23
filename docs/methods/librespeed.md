@@ -112,7 +112,7 @@ Measurements against live servers are pending.
 | Interrupted before download goodput is available, including during discovery | `INVALID` | Report interruption |
 | Interrupted after download goodput is available | `WARN` | Keep measured rates |
 | The list request fails, exceeds 64 KiB or supplies invalid JSON | `ERROR` | Identify the discovery error |
-| No listed candidate answers on this family, or the custom backend probe fails | `ERROR` | Report the failed selection or probe |
+| No listed candidate has an address on this family, none that has one answers, or the custom backend probe fails | `ERROR` | Say which of the three |
 | Neither direction yields a rate | `ERROR` | Give the first transfer failure when available |
 | A request fails, or only one direction yields a rate | `WARN` | Keep available rates. An upload HTTP 413 identifies the server's body-size limit |
 | No upload completes | `WARN` if download yielded a rate | Omit upload goodput |

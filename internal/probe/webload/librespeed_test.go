@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -158,6 +159,7 @@ func TestDiscoveryErrors(t *testing.T) {
 		{"bad JSON", "[", "librespeed.error.list_json", 200}, {"object", "{}", "librespeed.error.list_json", 200},
 		{"null", "null", "librespeed.error.list_json", 200}, {"too large", strings.Repeat(" ", listLimit) + "[]", "librespeed.error.list_size", 200},
 		{"refused", "", "librespeed.error.list", 403}, {"no answer", publicList, "librespeed.error.no_server", 200},
+		{"no address", publicList, "librespeed.error.no_address", 200}, {"one address, no answer", publicList, "librespeed.error.no_server", 200},
 		{"empty", "[]", "librespeed.error.no_server", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,6 +172,13 @@ func TestDiscoveryErrors(t *testing.T) {
 					w.WriteHeader(tc.code)
 					io.WriteString(w, tc.body)
 				})
+				lookup := o.lookup
+				o.lookup = func(ctx context.Context, n, h string) ([]netip.Addr, error) {
+					if tc.name == "no address" || tc.name == "one address, no answer" && h != "fast.example" {
+						return nil, &net.DNSError{Err: "no such host", Name: h, IsNotFound: true}
+					}
+					return lookup(ctx, n, h)
+				}
 				start := time.Now()
 				c, err := RunLibreSpeed(t.Context(), LibreSpeedConfig{options: o}, "ipv4", "")
 				if err != nil || c.Status != result.Error || c.Error == nil || c.Error.Key != tc.key {

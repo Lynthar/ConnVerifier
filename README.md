@@ -496,8 +496,8 @@ sleep $(( $(od -An -N2 -tu2 /dev/urandom) % ${1:-3300} ))
 exec connverifier check -node @"$HOME/alice.invite" -only udp-baseline -yes >/dev/null
 ```
 
-From cron, twice each weekday evening and twice during the day, each run starting
-at a random point within the hour after the scheduled time:
+From cron, twice each evening from Monday to Friday and twice during the day all
+week, each run starting at a random point within the hour after the scheduled time:
 
 ```cron
 0 19,21 * * 1-5  $HOME/bin/recheck 3300

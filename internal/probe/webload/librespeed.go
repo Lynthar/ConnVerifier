@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Lynthar/ConnVerifier/internal/clock"
@@ -164,6 +165,7 @@ func (p *probe) publicServer(ctx context.Context) (server, *result.Message) {
 		return server{}, failure
 	}
 	times := make([]time.Duration, len(servers))
+	var resolved atomic.Bool
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 8)
 	for i := range servers {
@@ -173,6 +175,10 @@ func (p *probe) publicServer(ctx context.Context) (server, *result.Message) {
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
+			if p.address(ctx, servers[i].host) != nil {
+				return
+			}
+			resolved.Store(true)
 			times[i] = p.ping(ctx, servers[i])
 		})
 	}
@@ -183,16 +189,17 @@ func (p *probe) publicServer(ctx context.Context) (server, *result.Message) {
 			best = i
 		}
 	}
-	if best < 0 {
+	switch {
+	case best >= 0:
+		return servers[best], nil
+	case len(servers) > 0 && !resolved.Load():
+		return server{}, &result.Message{Key: "librespeed.error.no_address"}
+	default:
 		return server{}, &result.Message{Key: "librespeed.error.no_server"}
 	}
-	return servers[best], nil
 }
 
 func (p *probe) ping(ctx context.Context, s server) time.Duration {
-	if p.address(ctx, s.host) != nil {
-		return 0
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	client := p.client(ctx, p.network, nil)

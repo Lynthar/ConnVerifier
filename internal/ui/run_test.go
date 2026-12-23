@@ -357,6 +357,16 @@ func TestPlanReplacementAndExpiry(t *testing.T) {
 	})
 }
 
+func TestInvalidInvite(t *testing.T) {
+	a := newAPI(t)
+	for lang, cat := range a.catalogs {
+		w := a.call("PUT", "/api/invite?lang="+lang, `{"invite":"cvi1_x"}`, 400)
+		if got, want := decoded[map[string]string](t, w)["error"], cat.Text("ui.error.invite", nil); !cat.Has("ui.error.invite") || got != want {
+			t.Errorf("%s: got %q, want %q", lang, got, want)
+		}
+	}
+}
+
 func TestPlanOptions(t *testing.T) {
 	a := newAPI(t)
 	a.call("POST", "/api/plan", `{"command":"capacity"}`, 400)

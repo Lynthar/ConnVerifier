@@ -147,7 +147,7 @@ func TestStatusRules(t *testing.T) {
 					}
 				}, result.Pass, "", ""})
 		} else {
-			for _, key := range []string{"librespeed.error.list", "librespeed.error.list_size", "librespeed.error.list_json", "librespeed.error.no_server", "librespeed.error.backend"} {
+			for _, key := range []string{"librespeed.error.list", "librespeed.error.list_size", "librespeed.error.list_json", "librespeed.error.no_address", "librespeed.error.no_server", "librespeed.error.backend"} {
 				rows = append(rows, row{key, func(o *observations) { o.discovery = &result.Message{Key: key} }, result.Error, key, ""})
 			}
 			rows = append(rows, row{"upload too large", func(o *observations) { o.up.flows[0].err = httpStatus(413) }, result.Warn, "librespeed.inference.upload_size", ""})

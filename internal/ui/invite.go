@@ -77,7 +77,7 @@ func (s *server) invite(q request) {
 	raw := strings.TrimSpace(in.Invite)
 	inv, err := protocol.ParseInvite(raw)
 	if err != nil {
-		q.fail(http.StatusBadRequest, "invite.invalid")
+		q.fail(http.StatusBadRequest, "ui.error.invite")
 		return
 	}
 	source := "session"

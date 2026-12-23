@@ -120,7 +120,7 @@ func (s *server) makePlan(q request) {
 	}
 	invite, _, err := s.activeInvite()
 	if err != nil {
-		q.fail(http.StatusBadRequest, "invite.invalid")
+		q.fail(http.StatusBadRequest, "ui.error.invite")
 		return
 	}
 	p := &plan{command: in.Command}
