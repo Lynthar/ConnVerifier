@@ -2,7 +2,7 @@
 
 [![license](https://img.shields.io/github/license/Lynthar/ConnVerifier)](LICENSE)
 
-一个 Go 程序：维持上万条空闲 TCP 长连接，测定 NAT 在空闲多久后丢弃映射，并给出 RTT 百分位与连接中断归因
+单文件的宽带质量检测工具：测量时延、丢包、满载表现、NAT 连接容量与端口可达性，并指出问题在本机、路径还是节点
 
 [English](README.md) | 简体中文
 

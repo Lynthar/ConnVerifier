@@ -2,7 +2,7 @@
 
 [![license](https://img.shields.io/github/license/Lynthar/ConnVerifier)](LICENSE)
 
-A Go tool that holds thousands of idle TCP connections to find where NAT drops them, with RTT percentiles
+A single-binary broadband quality checker: latency, loss, behaviour under load, NAT connection capacity and port reachability, and whether the limit is this host, the path or the node
 
 English | [简体中文](README.zh-CN.md)
 
