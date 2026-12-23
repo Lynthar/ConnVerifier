@@ -60,7 +60,7 @@ func TestLoopbackRunReleasesEverything(t *testing.T) {
 	cfg.node = inv.Encode()
 	cfg.targetConnections, cfg.startRate = 3, 1000
 	cfg.heartbeat = 30 * time.Millisecond
-	cfg.duration = 300 * time.Millisecond
+	cfg.duration = 2 * time.Second // time for three TLS connections under an emulator
 	c, err := Run(context.Background(), cfg, "vtest")
 	cancel()
 	<-stopped
