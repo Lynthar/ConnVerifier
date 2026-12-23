@@ -124,11 +124,3 @@ cause, and an invite without a UDP port or a node that grants no echo is
 | 4 | Mappings were pushed out | `WARN` | the count |
 | 5 | The pace stayed refused | `WARN` | at least |
 | 6 | The path's limit, or the aim reached | `PASS` | the count; at least at the aim |
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 3 | An answer to any request of an exchange holds the mapping, and the last request waits 2 s more; one after its own request's 2 s is late, not a break. The session's end is asked again for up to 150 s when the node cannot be reached, and a session left open is reported. |
-| 2 | On macOS, the run stops 128 below the system's limit on network flows per program and reports a lower bound from this host; it used to reach the limit, where new mappings go unanswered, and report it as the path's. |
-| 1 | First version. |

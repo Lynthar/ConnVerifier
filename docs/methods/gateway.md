@@ -104,15 +104,3 @@ After probing, the first rule that holds decides:
 
 A run interrupted before any answer is `INVALID`. A TCP result notes that its
 round trips are handshakes. Delay has no threshold.
-
-## Method version changes
-
-The method version increases when the probes, their number, rate or waiting time,
-the choice of method or port, any definition above, the estimators or the status
-rules change.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 3 | Where no unprivileged ICMP socket is granted but a raw one may be opened (root on OpenWrt), the echoes go over the raw socket instead of falling back to TCP. |
-| 2 | Windows sends ICMP echoes too, through the system's ICMP functions, instead of going straight to TCP. On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

@@ -312,19 +312,3 @@ traffic of other devices on the network was not checked — or any other traffic
 where this host's could not be judged in every direction of every phase. A missing independent probe, failed foreign probes, a queue that had
 not drained before a phase, or a phase's CPU use at the limit of section 5 add a
 note without changing the status.
-
-## Method version changes
-
-The method version increases when the draft version, a parameter of section 3, the
-phases, a definition above, the estimators, the validity conditions or the status
-rules change.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | This host or the node falling behind, and late probes, report goodput as a lower bound and qualify round trips instead of making the result `INVALID`; CPU use only adds a note. A settled goodput's value starts at the moving average that settled it. Sender loss (`sender_loss`) is reported. |
-| 3 | Sender loss is reported without an interval. |
-| 4 | Each direction of a phase moves at most `-load-mb`, 25 000 MB, instead of each phase 500 MB: a phase ends when its values settle, so the traffic follows the line's rate. Downloads report sender loss, as the node counts it. |
-| 5 | Other traffic on this host is measured (`other_traffic`); above 10% of the check's own in a direction a phase loads, that goodput is a lower bound with `WARN`. On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
-| 6 | Before four intervals have run, a goodput that never settled is all that was delivered over the phase divided by its length, instead of the mean of the intervals that completed, which left out the last one's tail and could read zero. |
-| 7 | On macOS, sender loss counts segments as bytes divided by the MSS instead of the kernel's packets, which take a send the interface splits into segments as one and overstated loss severalfold. |

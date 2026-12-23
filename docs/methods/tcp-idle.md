@@ -114,9 +114,3 @@ Last run: 2026-12-10, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1
 | 2 | Every valid rung lost | `INVALID`: the path or the node failed, not an idle timeout |
 | 3 | A rung survived that is longer than one that was lost | `WARN`: the results disagree |
 | 4 | Otherwise | `PASS` |
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 1 | First version. |

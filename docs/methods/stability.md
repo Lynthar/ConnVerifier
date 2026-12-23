@@ -124,9 +124,3 @@ Last run: 2026-12-10, Linux 6.8 (Ubuntu 24.04, arm64 virtual machine), Go 1.27.1
 
 A run read back from disk after it was cut short is `INVALID`, with what was
 recorded.
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 1 | First version. |

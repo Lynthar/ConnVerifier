@@ -100,7 +100,11 @@ Linux network namespaces, a stand-in backend behind a 100 Mbit/s downlink and a
 20 Mbit/s uplink gave both directions above 90% of the shaped rate and an upload
 no higher than it, `PASS`; a public list that is not JSON gave its error, and a
 backend whose `garbage.php` answers 404 was measured through `garbage`.
-Measurements against live servers are pending.
+
+From a home line (2026-12-20), a server from the public list was selected and
+measured in both directions over IPv4. Over IPv6 the list was read, but the host's
+resolver gave no address for any server on it, so no live server has been measured
+over IPv6.
 
 ## Status rules
 
@@ -122,10 +126,3 @@ Measurements against live servers are pending.
 | Other host traffic exceeds 10% of the check's own in the loaded direction | `WARN` | Lower bound for that direction |
 | The run measured the gateway on this family, and the shortest local handshake took at most 2 ms and at most twice the gateway's shortest round trip | `WARN` | Note that a device on this network answered the handshake. Keep the rates |
 | Both rates are available and no warning condition applies | `PASS` | Report both rates |
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 2 | A handshake about as fast as the gateway, measured in the same run, notes that a device on this network answered it, such as a proxy on the router whose exit is near the server, which the server's RTT does not show. The public list is read over either family, as its host has no IPv6 address. |
-| 1 | First version. |

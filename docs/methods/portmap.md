@@ -94,9 +94,3 @@ Last run 2026-12-12 (Linux 6.8, arm64), twice, all passed.
 | 2 | The outside address is not public | `WARN`: another NAT beyond |
 | 3 | It is public but not the address the node saw | `WARN`: another NAT beyond, or more than one outside address |
 | 4 | otherwise | `PASS` |
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 1 | First version. |

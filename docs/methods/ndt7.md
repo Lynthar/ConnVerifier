@@ -139,8 +139,12 @@ receive-window inference. A TCP-terminating relay with 40 ms behind it gave the
 split-TCP inference (local handshake 0.13 ms, server minimum 40 ms); on the
 clean path the two were 22.3 and 22.2 ms. Another transfer from this host gave
 the other-traffic inference, and killing the server 3 s into the upload gave a
-cut-short lower bound for the upload with the download intact. Measurements on
-real paths are pending.
+cut-short lower bound for the upload with the download intact.
+
+From a home line (2026-12-20), Locate, both directions and both families ran
+against M-Lab's servers. The downloads were lower bounds, as the host had other
+traffic and its receive window limited the transfer; the reference client was not
+run beside them.
 
 ## Status rules
 
@@ -171,13 +175,3 @@ direction. An unavailable rate is omitted.
 | Of the shortest local handshake and the lowest server minimum RTT, one is at least twice the other and the gap exceeds 10 ms | `WARN` | Note possible TCP termination along the path |
 | The run measured the gateway on this family, and the shortest local handshake took at most 2 ms and at most twice the gateway's shortest round trip | `WARN` | Note that a device on this network answered the handshake. Keep the rates |
 | Both directions yield a rate and no warning condition applies | `PASS` | CPU saturation alone adds a note |
-
-## Method version changes
-
-Changes to the estimator, transfer limits, validity thresholds or status rules
-increase the method version.
-
-| Version | Change |
-|---|---|
-| 2 | A handshake about as fast as the gateway, measured in the same run, notes that a device on this network answered it, such as a proxy on the router whose exit is near the server, which the server's RTT does not show. |
-| 1 | First version. |

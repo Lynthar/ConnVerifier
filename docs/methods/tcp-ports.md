@@ -138,9 +138,7 @@ reached the node from another address than the session's, as the reply says.
   five round trips. Its connect wait is that plus 0.5 s when that is longer than
   3 s, the round trip taken as half the p95 of the warm-up's attempts. One of those
   SYNs or resets lost, and Windows waits 1, 2 or 4 s more before the next: on a path
-  that loses packets a refused port may still read as no answer. Under method
-  version 2 the wait was 3 s, and a refused port read as no answer once the round
-  trip passed 200 ms.
+  that loses packets a refused port may still read as no answer.
 
 ## 7. Statistics
 
@@ -184,8 +182,7 @@ guard paused two to four times, halving the pace each time, and every port ended
 open; P6's UDP scan took 13 minutes at the halved rates. P7's TCP scan never paused:
 Linux's limit on flows does not count those closed by a reset. A carrier-grade NAT's
 limit on external ports per customer is not reproduced, as Linux NAT shares one
-external port among different destinations. Under method version 1, P9 read 5643 to
-5999 ports as open from another address.
+external port among different destinations.
 
 ## Status rules
 
@@ -210,14 +207,3 @@ Local and untested ports do not count for rule 2. Most networks block a few port
 Netalyzr found 135, 139 and 445 blocked for about half of its users and TCP 25 for
 about a quarter (Kreibich et al., IMC 2010) — so `WARN` is the usual result, and the
 lists of ports are the finding.
-
-## Method version changes
-
-The method version increases when the probe, an attempt's waits, the passes, the
-pacing, the guard, any definition above or the status rules change.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | Probes leave from the local address the session was opened from, not one the system picks for each connection. |
-| 3 | On Windows the connect wait covers the SYNs it sends again after a reset: over a long path a refused port read as no answer. The system picks one local port for each of the 64, not one more for every attempt that starts before the first has connected. |

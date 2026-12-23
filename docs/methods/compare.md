@@ -18,8 +18,9 @@ sends nothing.
   against a second node: when both paths are worse at peak hours, the shared part,
   this host's access network, is the likely place.
 - **Trends over weeks or months.**
-- **Scheduling.** The command compares what was saved; the README shows how to rerun
-  checks at random times with cron, launchd, systemd timers or Windows Task Scheduler.
+- **Scheduling.** The command compares what was saved; the [usage
+  guide](../usage.md#peak-hours-versus-other-times) shows how to rerun checks at
+  random times with cron, launchd, systemd timers or Windows Task Scheduler.
 - **Open speed-test servers and external tools.** Each run may reach another server,
   so their results are not one path.
 
@@ -86,7 +87,7 @@ see section 7.
   qualifications (lower bounds are left out); a laptop that moved to another
   network keeps the same node and interface kind, so the path looks the same.
 - **Changed schedules.** Runs bunched at one hour stand for that hour, not for the
-  whole period; spread them at random times (README).
+  whole period; spread them at random times (section 2).
 
 ## 7. Statistics
 
@@ -150,7 +151,3 @@ For each quantity of a path, with m the number of its quantities tested:
 
 A `worse` or `better` quantity lists the uses whose lines its two medians fall on
 different sides of.
-
-A new method version follows any change to the peak hours, the minimum runs, the
-test, the significance level, the correction, the quantities compared or the
-measurements left out.

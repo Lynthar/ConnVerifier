@@ -271,8 +271,9 @@ parameters used, and what the node reported about its own sending and receiving.
   note on a factor of two between them reported; captures at both ends showed
   setup and activation packets lost on the way.
 - **Not shown yet:** the two implementations exchanging tests with each other
-  (their packets were compared instead), a real path faster than about
-  500 Mbit/s, and Windows on a real path.
+  (their packets were compared instead), and a real path faster than about
+  500 Mbit/s. Two Windows hosts measured both directions on a real path
+  (2026-12-20), with no other tool beside them to compare with.
 
 ## Status rules
 
@@ -294,12 +295,3 @@ status:
 
 A run interrupted with a direction measured is `WARN`, with nothing measured
 `INVALID`. A low capacity changes no status: what is enough is for the uses to say.
-
-## Method version changes
-
-The method version increases when a definition, the search or its parameters, a
-validity condition or a status rule changes.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |

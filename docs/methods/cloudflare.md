@@ -112,10 +112,3 @@ Measurements against Cloudflare's service are pending.
 | One positive RTT is at least twice the other and the difference exceeds 10 ms | `WARN` | Note possible TCP termination at a proxy. Keep the rate |
 | The run measured the gateway on this family, and the shortest local handshake took at most 2 ms and at most twice the gateway's shortest round trip | `WARN` | Note that a device on this network answered the handshake. Keep the rates |
 | Both rates are available and no warning condition applies | `PASS` | Report both rates |
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 2 | A handshake about as fast as the gateway, measured in the same run, notes that a device on this network answered it, such as a proxy on the router whose exit is near the server, which the server's RTT does not show. |
-| 1 | First version. |

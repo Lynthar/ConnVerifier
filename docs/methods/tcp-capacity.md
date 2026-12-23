@@ -186,11 +186,3 @@ that holds decides.
 The stop's reason is the first inference. A pace halved earlier, a lower pace
 granted by the node and connections that never got their ACCEPT add messages
 without changing the status.
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 8 | A heartbeat unanswered after 5 s gets 5 s more and an answer then is late, not a broken connection; a path stop becomes the node's when the node closed connections awaiting their ticket at its per-address cap. |
-| 7 | On macOS, the run stops 128 below the system's limit on network flows per program and reports a lower bound from this host; it used to reach the limit, where new connections hang, and report it as the path's. |
-| 6 | The check now raises the number of connections until the path stops admitting new ones and reports that number; the former fixed-count check is `tcp-hold`. |

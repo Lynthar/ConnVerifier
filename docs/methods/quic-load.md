@@ -150,7 +150,8 @@ it can (section 6) met it in most phases.
 ## 6. Influences
 
 - **Congestion control:** NewReno in quic-go, at the node for downloads and at this
-  host for uploads (section 2).
+  host for uploads (section 2). A result records the quic-go version (`quic_go`), as
+  its congestion control may change from one version to another.
 - **ECN:** quic-go reads ECN marks; where a queue marks instead of dropping, QUIC
   and TCP see congestion differently.
 - **UDP buffers:** an unprivileged process on Linux gets 416 KiB by default
@@ -232,19 +233,3 @@ is not open. Rule 3 also holds when something held QUIC that did not hold TCP in
 download or the upload phase (section 5).
 Buffers below what quic-go asks for, a phase the rule could not judge, and a
 queue apart from the path's (section 5), add a note without changing the status.
-
-## Method version changes
-
-The method version increases when anything that changes `tcp-load`'s version
-changes here, when the quic-go version changes its congestion control, or when a
-definition above changes. Each result records the quic-go version (`quic_go`).
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | As `tcp-load` version 2, and: an upload that something held apart from TCP (section 5) is a lower bound with `WARN`; sender loss is reported. |
-| 3 | As `tcp-load` version 3. |
-| 4 | As `tcp-load` version 4, and: downloads are judged by the rule of section 5 too, from the node's sender loss; a TCP that resent nothing counts as having resent one segment instead of leaving the direction unjudged; both at once is not judged on its own, a direction held by itself bounds its goodput there too. |
-| 5 | As `tcp-load` version 5. |
-| 6 | As `tcp-load` version 6. |
-| 7 | As `tcp-load` version 7: on macOS, the upload rule of section 5 compares QUIC's loss with TCP's counted in segments. |

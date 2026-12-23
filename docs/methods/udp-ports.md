@@ -112,14 +112,3 @@ After scanning, the first rule that holds decides:
 | 3 | otherwise | `PASS` |
 
 Local and untested ports do not count for rule 2.
-
-## Method version changes
-
-The method version increases when the probe, an attempt's wait, the passes, the
-pacing, the guard, any definition above or the status rules change.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | Probes leave from the local address the session was opened from, not one the system picks for each socket. |
-| 3 | No change here; the number is shared with [tcp-ports](tcp-ports.md#method-version-changes). |

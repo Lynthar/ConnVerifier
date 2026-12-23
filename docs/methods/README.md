@@ -2,7 +2,7 @@
 
 Every check ConnVerifier reports has a method document here, and so have the uses
 it judges from them. A result names each check `id` and `method_version`; the
-document below with that id is the one that version follows.
+document below for that id is the one that version follows.
 
 | Check id | Method version | Document |
 |---|---|---|
@@ -19,8 +19,7 @@ document below with that id is the one that version follows.
 | `ndt7` | 2 | [ndt7.md](ndt7.md) |
 | `cloudflare` | 2 | [cloudflare.md](cloudflare.md) |
 | `librespeed` | 2 | [librespeed.md](librespeed.md) |
-| `ookla` | 1 | [ookla.md](ookla.md) |
-| `iperf3` | 1 | [iperf3.md](iperf3.md) |
+| `ookla`, `iperf3` | 1 | [external-tools.md](external-tools.md) |
 | `tcp-ports` | 3 | [tcp-ports.md](tcp-ports.md) |
 | `udp-ports` | 3 | [udp-ports.md](udp-ports.md) |
 | `tcp-idle` | 1 | [tcp-idle.md](tcp-idle.md) |
@@ -48,8 +47,14 @@ document below with that id is the one that version follows.
    network conditions, and its current state.
 
 Each document also carries the check's **status rules** — the exact conditions for
-`PASS`, `WARN`, `FAIL`, `SKIP`, `UNSUPPORTED`, `ERROR` and `INVALID` — and the
-changes that require a new **method version**.
+`PASS`, `WARN`, `FAIL`, `SKIP`, `UNSUPPORTED`, `ERROR` and `INVALID`.
+
+`ookla` and `iperf3` relay what an installed tool reports, so one shorter document
+covers both.
+
+The **method version** increases when a change alters what a value or a status means:
+to a parameter of the procedure, a definition, an estimator, a validity condition or
+a status rule. `quic-load` shares `tcp-load`'s version.
 
 ## Statuses
 

@@ -83,9 +83,3 @@ Last run 2026-12-12 (Linux 6.8, arm64), twice, all passed.
 | 2 | otherwise | `PASS`, with whether each protocol got in as inferences |
 
 Not getting in is not a fault: most home networks are meant to be closed.
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 1 | First version. |

@@ -89,12 +89,3 @@ rule 3 makes it `WARN`, and if it does not hold the status is `PASS`.
 
 Other traffic on this host above 10% of a later load's goodput adds a note without
 changing the status (`udp-baseline` section 5).
-
-## Method version changes
-
-As for `udp-baseline`.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

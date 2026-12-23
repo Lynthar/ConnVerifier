@@ -97,14 +97,3 @@ For each resolver, after its queries:
 A resolver that answers nothing at all is `WARN`, not `ERROR`: no answer is a valid
 measurement. A run interrupted before any query is `INVALID`. Delay has no
 threshold.
-
-## Method version changes
-
-The method version increases when the query, the number of queries, their rate or
-waiting time, how resolvers are found, any definition above, the estimators or the
-status rules change.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

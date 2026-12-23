@@ -118,9 +118,3 @@ Before testing, as for the other node checks.
 What the node has no second port or address for, or what got no answer, is said
 as not proven; the check's status does not judge how good the NAT is — the
 "many devices and P2P" use does ([uses](uses.md)).
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 1 | First version. |

@@ -181,14 +181,3 @@ A run interrupted before the check sent anything is `INVALID`, not `ERROR`.
 Every result notes that host load was not checked. A missing node report, loss in
 both directions, send errors, or other traffic on this host above 10% of a later
 load's goodput (section 5) add a note without changing the status.
-
-## Method version changes
-
-The method version increases when the packet format or size, the sampling, the
-waiting time, any definition above, the estimators or their sufficiency rule, the
-validity conditions or the status rules change.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | On Windows, round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |

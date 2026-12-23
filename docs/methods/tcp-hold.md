@@ -2,8 +2,6 @@
 
 Method version **6**.
 
-Up to method version 5 this check was named `tcp-capacity`; that name now belongs to the check that finds how many connections a path holds.
-
 ## 1. Question
 
 Can this client hold a given number of idle TCP connections to one node, and how
@@ -169,18 +167,3 @@ none holds the status is `PASS`.
 
 Handshake errors on some connections add a not-proven note without changing the
 status.
-
-## Method version changes
-
-The method version increases when the heartbeat payload or timing, the drop
-definitions or buckets, the quantile estimator or its sufficiency rule, or the
-status rules change.
-
-| Version | Change |
-|---|---|
-| 6 | On macOS, a limit on network flows per program below the target + 128 makes the result `INVALID`: past it new connections hang without an error. |
-| 5 | A CLOSE from the node before ACCEPT is a rejection (`rejected.other`), no longer a handshake error: a run that ended that way before any connection was admitted is `INVALID`, not `ERROR`. A node at the session's connections admits a new one in place of the one it heard from longest ago, so a connection dropped in silence no longer holds its place until the node's idle timeout: the reconnects were refused for `quota`, which made the result `INVALID`. |
-| 4 | On Windows, heartbeat round trips are timed with the performance counter instead of Go's clock, which steps by about a millisecond there. |
-| 3 | Runs against a node session (protocol v2): rejections and node closes are counted apart from drops; closes are detected on arrival; node limits make the result `INVALID`. |
-| 2 | Host resource limits make the result `INVALID`. |
-| 1 | First version. |

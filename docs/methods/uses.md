@@ -232,16 +232,3 @@ For one use under one condition, in order:
 | 6 | Loaded: rules 1 to 5 on each load phase that ran; the worst phase is the answer, `FAIL` before `INVALID` before `WARN` | |
 | 7 | Loaded, with no phase to read: no load check ran | `SKIP` |
 | | a load check ran without a measurement | `INVALID` |
-
-## Method version changes
-
-The method version increases when a line, a quantity, the metric a quantity reads
-or a status rule changes.
-
-| Version | Change |
-|---|---|
-| 1 | First version. |
-| 2 | A family without a node TCP download rate can use an open server's download goodput. The verdict names the selected source. |
-| 3 | Long-lived connections use the measured idle-timeout intervals for TCP and UDP, with the worse of the two deciding the verdict. |
-| 4 | Many devices and P2P: the TCP connections and UDP mappings a path holds at once, the worse deciding. |
-| 5 | Many devices and P2P also reads the `nat` check: whether direct peer-to-peer connections can work from this end, on three steps. A path where only `nat` ran, as after a default `check`, is judged on that step alone. |

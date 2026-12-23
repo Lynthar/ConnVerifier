@@ -110,7 +110,12 @@ routers narrower than the others, so a router can say a packet is too big
 | N9c | Both routers drop their too-big messages, no clamping | No session: TLS's first message (over 1400 bytes with its post-quantum key share) never arrives, and the check is `ERROR`, not a size | `ERROR`, the node unreachable, both families |
 
 Last run 2026-12-12 (Linux 6.8, arm64), twice, all passed. Linux sees ICMP on both
-ends; what macOS (IPv6) and Windows see is still to be checked on real hosts.
+ends.
+
+On a home line that carries 1492 bytes (2026-12-19 to 20), hosts running Linux,
+macOS and Windows each read 1492 both ways on both families. macOS sends IPv4
+without DF, so there the size toward the node rests on the node reporting which
+probes arrived in fragments. This host's side sees too-big messages on Linux only.
 
 ## Status rules
 
@@ -128,10 +133,3 @@ for the other node checks (`ERROR`, `UNSUPPORTED`).
 
 A size under 1500 is not judged by itself. A direction that got no answer, a
 search cut short, or a lost size where ICMP cannot be seen is said as not proven.
-
-## Method version changes
-
-| Version | Change |
-|---|---|
-| 2 | A probe the node says arrived in fragments counts as too large. macOS sends IPv4 without DF, so its size toward the node read as 1500 through a smaller link; that size is now found from the probes that arrived whole, or not reported when the node cannot tell. |
-| 1 | First version. |
