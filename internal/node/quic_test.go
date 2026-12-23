@@ -83,7 +83,9 @@ func TestQUICConnectionsCapped(t *testing.T) {
 		t.Fatal("a handshake beyond the cap")
 	}
 	live[0].CloseWithError(0, "")
-	deadline := time.Now().Add(10 * time.Second)
+	// A ClientHello spans two packets. When the first is refused and the second
+	// comes just after a place is freed, it holds that place until it times out.
+	deadline := time.Now().Add(2*quicHandshakeTimeout + 5*time.Second)
 	for {
 		c, err := dial()
 		if err == nil {
