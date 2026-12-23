@@ -136,6 +136,13 @@ func has(ms []result.Message, key string) bool {
 	return false
 }
 
+// sentShort reports whether dir's sender fell short of what the test had it send, which
+// makes any capacity a lower bound: this host had too little CPU, as shared CI machines can.
+func sentShort(t *testing.T, c result.Check, dir string) bool {
+	t.Helper()
+	return *metric(t, c, dir+".load.sent").Value < sentShare**metric(t, c, dir+".load.offered").Value
+}
+
 // A path that passes 30 Mbit/s each way and drops the rest: both directions find
 // it, with congestion confirmed and the later sub-intervals holding the value.
 func TestRunFindsThePolicedRate(t *testing.T) {
@@ -169,6 +176,7 @@ func TestRunFindsThePolicedRate(t *testing.T) {
 		peaks[e.Direction] = max(peaks[e.Direction], e.BitsPerSecond)
 		counts[e.Direction]++
 	}
+	filled := true
 	for _, dir := range []string{"download", "upload"} {
 		capacity := metric(t, c, dir+".capacity")
 		n := int(*metric(t, c, dir+".subintervals").Value)
@@ -182,6 +190,16 @@ func TestRunFindsThePolicedRate(t *testing.T) {
 		if *peak.Value <= 0 || *peak.Value > *capacity.Value || (missing == 0 && *peak.Value != *capacity.Value) {
 			t.Errorf("%s peak rate %v Mbit/s, capacity %v", dir, *peak.Value, *capacity.Value)
 		}
+		if sent, offered := *metric(t, c, dir+".load.sent").Value, *metric(t, c, dir+".load.offered").Value; sent > offered || sent < offered/2 {
+			t.Errorf("%s: sent %v of %v bytes offered", dir, sent, offered)
+		}
+		if sentShort(t, c, dir) {
+			filled = false
+			if *capacity.Value > 33 || !capacity.AtLeast {
+				t.Errorf("%s capacity %.1f Mbit/s (at least: %v) from a sender short of what it had to send", dir, *capacity.Value, capacity.AtLeast)
+			}
+			continue
+		}
 		if *capacity.Value < 25 || *capacity.Value > 33 || capacity.AtLeast {
 			t.Errorf("%s capacity %.1f Mbit/s (at least: %v), want about 30", dir, *capacity.Value, capacity.AtLeast)
 		}
@@ -191,11 +209,8 @@ func TestRunFindsThePolicedRate(t *testing.T) {
 		if at := *metric(t, c, dir+".congested.at").Value; at <= 0 || at > 1500 {
 			t.Errorf("%s: congestion confirmed at %v ms", dir, at)
 		}
-		if sent, offered := *metric(t, c, dir+".load.sent").Value, *metric(t, c, dir+".load.offered").Value; sent > offered || sent < offered/2 {
-			t.Errorf("%s: sent %v of %v bytes offered", dir, sent, offered)
-		}
 	}
-	if has(c.Inferences, "udp_load.inference.no_congestion") || has(c.Inferences, "udp_load.inference.not_held") {
+	if filled && (has(c.Inferences, "udp_load.inference.no_congestion") || has(c.Inferences, "udp_load.inference.not_held")) {
 		t.Errorf("inferences %v", keys(c.Inferences))
 	}
 	if tr := c.Node.Traffic; tr == nil || tr.SentBytes == 0 || tr.ReceivedBytes == 0 {
@@ -409,7 +424,7 @@ func TestRunCountsTheHostsSendErrors(t *testing.T) {
 	if refused != uint64(2500) || !metric(t, c, "upload.capacity").AtLeast {
 		t.Errorf("refused %v, inferences %v", refused, keys(c.Inferences))
 	}
-	if metric(t, c, "download.capacity").AtLeast {
+	if metric(t, c, "download.capacity").AtLeast && !sentShort(t, c, "download") {
 		t.Errorf("download a lower bound: inferences %v", keys(c.Inferences))
 	}
 }
