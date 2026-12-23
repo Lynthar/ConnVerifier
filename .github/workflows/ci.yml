@@ -44,11 +44,11 @@ jobs:
         include:
           - goarch: mips
             goenv: GOMIPS=softfloat
-            qemu: qemu-mips-static -cpu 24Kc
+            qemu: qemu-mips -cpu 24Kc
             skip: '^(TestTCPSent|TestTCPCounts|TestSYNMSSOnLoopback|TestRouteToLoopback|TestHost|TestGoodputSettlesAtTheBottleneck|TestQUICGoodputSettlesAtTheBottleneck)$'
           - goarch: arm
             goenv: GOARM=5
-            qemu: qemu-arm-static -cpu arm926
+            qemu: qemu-arm -cpu arm926
             skip: '^(TestTCPSent|TestTCPCounts|TestSYNMSSOnLoopback)$'
     runs-on: ubuntu-latest
     steps:
@@ -58,5 +58,5 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: '1.27.x'
-      - run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+      - run: sudo apt-get update && sudo apt-get install -y qemu-user-binfmt
       - run: env GOARCH=${{ matrix.goarch }} ${{ matrix.goenv }} go test -count=1 -exec "${{ matrix.qemu }}" -skip '${{ matrix.skip }}' ./...

@@ -54,7 +54,9 @@ func TestDialUDPFromPortInUse(t *testing.T) {
 	}
 	defer pc.Close()
 	remote := pc.LocalAddr().String()
-	c, err := DialUDPFrom(ctx, netip.AddrPort{}, remote)
+	// Bound to the address: Windows lets another socket have a specific address of a port
+	// that a socket left to the system holds on every address.
+	c, err := DialUDPFrom(ctx, netip.MustParseAddrPort("127.0.0.1:0"), remote)
 	if err != nil {
 		t.Fatal(err)
 	}

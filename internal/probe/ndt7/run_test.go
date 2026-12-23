@@ -27,10 +27,20 @@ import (
 
 const reportedUpload = `{"TCPInfo":{"BytesReceived":8192,"ElapsedTime":10000}}`
 
+// writePayload sends n > minMessage bytes in two messages, with a pause before each: Go's
+// clock on Windows steps by about a millisecond, and goodput needs the first and the last
+// byte at different times.
+func writePayload(ctx context.Context, ws *websocket.Conn, n int) {
+	for _, size := range []int{minMessage, n - minMessage} {
+		time.Sleep(5 * time.Millisecond)
+		ws.Write(ctx, websocket.MessageBinary, make([]byte, size))
+	}
+}
+
 func transferHandler(t *testing.T, mode string) http.HandlerFunc {
 	return wsHandler(t, func(ctx context.Context, ws *websocket.Conn, path string) {
 		if path == downloadPath {
-			ws.Write(ctx, websocket.MessageBinary, make([]byte, 8192))
+			writePayload(ctx, ws, 8192)
 			if mode == "byte limit" {
 				drain(ctx, ws)
 				return
@@ -296,7 +306,7 @@ func TestRunInterrupted(t *testing.T) {
 				cfg.options.Dial = serveMem(t, nil, wsHandler(t, func(serverCtx context.Context, ws *websocket.Conn, path string) {
 					if path == downloadPath {
 						if stage == "upload" {
-							ws.Write(serverCtx, websocket.MessageBinary, make([]byte, 1024))
+							writePayload(serverCtx, ws, 2*minMessage)
 							ws.Close(websocket.StatusNormalClosure, "")
 							return
 						}
@@ -387,7 +397,7 @@ func TestSamplingEndsWithPayload(t *testing.T) {
 	mem := serveMem(t, nil, wsHandler(t, func(ctx context.Context, ws *websocket.Conn, path string) {
 		end := ends[0]
 		if path == downloadPath {
-			ws.Write(ctx, websocket.MessageBinary, make([]byte, limit))
+			writePayload(ctx, ws, limit)
 		} else {
 			end = ends[1]
 			ws.Read(ctx)

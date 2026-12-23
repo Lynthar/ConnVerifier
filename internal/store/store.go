@@ -132,10 +132,10 @@ func (f RunFiles) Path() string { return cmp.Or(f.Result, f.Recording) }
 
 // ListRuns returns saved results and interrupted recordings together, newest first.
 func ListRuns(dir string) ([]RunFiles, error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
+	entries, err := os.ReadDir(dir) // on Windows ErrNotExist for a file too, which is no empty list
 	if err != nil {
 		return nil, err
 	}

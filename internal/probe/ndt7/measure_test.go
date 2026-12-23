@@ -108,7 +108,7 @@ func TestMeasureLocatedServer(t *testing.T) {
 				return
 			}
 			ws.Write(ctx, websocket.MessageText, []byte(specSample))
-			ws.Write(ctx, websocket.MessageBinary, make([]byte, 8192))
+			writePayload(ctx, ws, 8192)
 			ws.Write(ctx, websocket.MessageText, []byte(`{"TCPInfo":{"BytesReceived":8192}}`))
 			ws.Write(ctx, websocket.MessageText, bytes.Repeat([]byte(" "), maxJSON+1))
 			ws.Write(ctx, websocket.MessageText, []byte("{"))
@@ -210,7 +210,7 @@ func TestByteLimitsAndUploadSizes(t *testing.T) {
 	closeCode := make(chan websocket.StatusCode, 1)
 	dial := serveMem(t, nil, wsHandler(t, func(ctx context.Context, ws *websocket.Conn, path string) {
 		if path == downloadPath {
-			ws.Write(ctx, websocket.MessageBinary, make([]byte, budget+500))
+			writePayload(ctx, ws, budget+500)
 			closeCode <- websocket.CloseStatus(drain(ctx, ws))
 			return
 		}
