@@ -118,7 +118,7 @@ func TestRunOverLoopback(t *testing.T) {
 	}
 
 	if in.Status != result.Pass || in.Params["node_tcp"] != protocol.CallbackConnected {
-		t.Fatalf("inbound = %s %+v %+v", in.Status, in.Params, in.Warnings)
+		t.Fatalf("inbound = %s %+v %+v, error %+v", in.Status, in.Params, in.Warnings, in.Error)
 	}
 	if v, _ := metric(in, "tcp.reached"); v != 1 {
 		t.Errorf("tcp.reached = %v", v)

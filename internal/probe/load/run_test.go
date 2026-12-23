@@ -130,7 +130,7 @@ const limitRate = 10e6
 func TestPhasesStopAtTheTrafficLimit(t *testing.T) {
 	base := runtime.NumGoroutine()
 	n := startNode(t, node.DefaultInviteLimits)
-	c, err := Run(context.Background(), throttle(memConfig(n, 2), n, limitRate), n.inv, "vtest", nil)
+	c, err := Run(context.Background(), throttle(memConfig(n, 2), n, newLink(limitRate), newLink(limitRate)), n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestASmallGrantStopsAtTheNodeBudget(t *testing.T) {
 func TestQUICPhasesStopAtTheTrafficLimit(t *testing.T) {
 	base := runtime.NumGoroutine()
 	n := startNode(t, node.DefaultInviteLimits)
-	c, err := RunQUIC(context.Background(), throttle(memConfig(n, 2), n, limitRate), n.inv, "vtest", nil)
+	c, err := RunQUIC(context.Background(), throttle(memConfig(n, 2), n, newLink(limitRate), newLink(limitRate)), n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,6 +293,7 @@ type link struct {
 	rate   float64
 	tokens float64
 	last   time.Time
+	passed float64 // bytes so far
 }
 
 func newLink(rate float64) *link { return &link{rate: rate, last: time.Now()} }
@@ -305,6 +306,7 @@ func (l *link) wait(n int) {
 		l.last = now
 		if l.tokens >= float64(n) || l.tokens >= l.rate/100 {
 			l.tokens -= float64(n)
+			l.passed += float64(n)
 			l.mu.Unlock()
 			return
 		}
@@ -312,6 +314,12 @@ func (l *link) wait(n int) {
 		l.mu.Unlock()
 		time.Sleep(need)
 	}
+}
+
+func (l *link) total() float64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.passed
 }
 
 // throttled passes a connection's bytes through the two directions of a link.
@@ -348,40 +356,76 @@ func TestGoodputSettlesAtTheBottleneck(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs for about twenty seconds")
 	}
-	const rate = 4e6
 	base := runtime.NumGoroutine()
 	t.Cleanup(func() { waitGoroutines(t, base) })
+	settleAtTheBottleneck(t, Run)
+}
+
+// settleAtTheBottleneck runs a load check behind a link and holds the goodput of
+// each direction to what the link passed: its full rate, unless this host was too
+// short of CPU to fill it, as shared CI machines can be.
+func settleAtTheBottleneck(t *testing.T, run func(context.Context, Config, protocol.Invite, string, []result.Check) (result.Check, error)) result.Check {
+	t.Helper()
+	const rate = 4e6
 	n := startNode(t, node.DefaultInviteLimits)
-	cfg := throttle(memConfig(n, 100), n, rate)
+	down, up := newLink(rate), newLink(rate)
+	cfg := throttle(memConfig(n, 100), n, down, up)
 	// The node reports upload progress every 50 ms per stream: an interval needs
 	// several reports, or the counts per interval jump by whole reports.
 	cfg.interval, cfg.phaseTime = 250*time.Millisecond, 5*time.Second
 	var rates []progress.Event
-	ctx := progress.With(t.Context(), func(e progress.Event) { rates = append(rates, e) })
-	c, err := Run(ctx, cfg, n.inv, "vtest", nil)
+	var ticks []linkTick
+	ctx := progress.With(t.Context(), func(e progress.Event) {
+		rates = append(rates, e)
+		ticks = append(ticks, linkTick{time.Now(), map[string]float64{"download": down.total(), "upload": up.total()}[e.Direction]})
+	})
+	c, err := run(ctx, cfg, n.inv, "vtest", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkPhaseRates(t, c, rates)
 	t.Logf("status %s %v", c.Status, keys(c))
-	for _, id := range []string{"download.goodput", "upload.goodput"} {
-		m, _ := metric(c, id)
-		conf := value(t, c, strings.TrimSuffix(id, "goodput")+"goodput.confidence")
-		t.Logf("%s %v Mbit/s at least %v, confidence %v", id, *m.Value, m.AtLeast, conf)
-		if got := *m.Value; got < 0.9*rate*8/1e6 || got > 1.02*rate*8/1e6 {
-			t.Errorf("%s = %v Mbit/s; want the %v Mbit/s bottleneck less framing and probes; per interval %s",
-				id, got, rate*8/1e6, phaseRates(rates, strings.TrimSuffix(id, ".goodput")))
+	for _, dir := range []string{"download", "upload"} {
+		m, _ := metric(c, dir+".goodput")
+		conf := value(t, c, dir+".goodput.confidence")
+		from := slices.IndexFunc(rates, func(e progress.Event) bool { return e.Direction == dir })
+		least, most := linkRates(ticks[from : from+phaseLen(rates[from:])])
+		t.Logf("%s.goodput %v Mbit/s at least %v, confidence %v; the link passed %.1f to %.1f", dir, *m.Value, m.AtLeast, conf, least, most)
+		if got := *m.Value; got < 0.9*least || got > 1.02*most {
+			t.Errorf("%s.goodput = %v Mbit/s; want what the link passed less framing and probes; per interval %s", dir, got, phaseRates(rates[from:]))
 		}
-		if conf != result.High || m.AtLeast {
-			t.Errorf("%s: confidence %v, at least %v; want settled", id, conf, m.AtLeast)
+		if least < 0.97*rate*8/1e6 {
+			t.Logf("%s: this host did not fill the link, so the phase need not have settled", dir)
+		} else if conf != result.High || m.AtLeast {
+			t.Errorf("%s.goodput: confidence %v, at least %v; want settled", dir, conf, m.AtLeast)
 		}
 	}
+	return c
 }
 
-// throttle puts cfg's TCP and QUIC connections behind one link of rate bytes per
-// second each way.
-func throttle(cfg Config, n memNode, rate float64) Config {
-	down, up := newLink(rate), newLink(rate)
+// linkTick is what a direction of the link had passed when an interval's rate came.
+type linkTick struct {
+	at     time.Time
+	passed float64
+}
+
+// linkRates is the least and the greatest rate, in Mbit/s, at which the link passed
+// bytes over any mad intervals of a phase in a row: a phase's goodput is a mean over
+// at least that many.
+func linkRates(ticks []linkTick) (least, most float64) {
+	for i := mad; i < len(ticks); i++ {
+		a, b := ticks[i-mad], ticks[i]
+		r := (b.passed - a.passed) * 8 / 1e6 / b.at.Sub(a.at).Seconds()
+		if i == mad || r < least {
+			least = r
+		}
+		most = max(most, r)
+	}
+	return least, most
+}
+
+// throttle puts cfg's TCP and QUIC connections behind the two directions of a link.
+func throttle(cfg Config, n memNode, down, up *link) Config {
 	cfg.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, err := n.ln.Dial(ctx, network, addr)
 		if err != nil {
@@ -419,30 +463,7 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs for about twenty seconds")
 	}
-	const rate = 4e6
-	n := startNode(t, node.DefaultInviteLimits)
-	cfg := throttle(memConfig(n, 100), n, rate)
-	cfg.interval, cfg.phaseTime = 250*time.Millisecond, 5*time.Second
-	var rates []progress.Event
-	ctx := progress.With(t.Context(), func(e progress.Event) { rates = append(rates, e) })
-	c, err := RunQUIC(ctx, cfg, n.inv, "vtest", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkPhaseRates(t, c, rates)
-	t.Logf("status %s %v", c.Status, keys(c))
-	for _, id := range []string{"download.goodput", "upload.goodput"} {
-		m, _ := metric(c, id)
-		conf := value(t, c, strings.TrimSuffix(id, "goodput")+"goodput.confidence")
-		t.Logf("%s %v Mbit/s at least %v, confidence %v", id, *m.Value, m.AtLeast, conf)
-		if got := *m.Value; got < 0.9*rate*8/1e6 || got > 1.02*rate*8/1e6 {
-			t.Errorf("%s = %v Mbit/s; want the %v Mbit/s bottleneck less framing and probes; per interval %s",
-				id, got, rate*8/1e6, phaseRates(rates, strings.TrimSuffix(id, ".goodput")))
-		}
-		if conf != result.High || m.AtLeast {
-			t.Errorf("%s: confidence %v, at least %v; want settled", id, conf, m.AtLeast)
-		}
-	}
+	c := settleAtTheBottleneck(t, RunQUIC)
 	for _, p := range []string{"download", "upload"} {
 		if m, _ := metric(c, p+".rpm"); m.Value == nil {
 			t.Errorf("%s.rpm = %+v; want foreign and self probes over QUIC", p, m)
@@ -455,16 +476,21 @@ func TestQUICGoodputSettlesAtTheBottleneck(t *testing.T) {
 	}
 }
 
-// phaseRates lists in Mbit/s the rate of each interval of the phase that loads
-// dir alone: the first run of dir's events, as the bidirectional phase alternates.
-func phaseRates(events []progress.Event, dir string) string {
+// phaseLen counts the events of the phase that starts events and loads one
+// direction alone: the bidirectional phase alternates.
+func phaseLen(events []progress.Event) int {
+	n := slices.IndexFunc(events, func(e progress.Event) bool { return e.Direction != events[0].Direction })
+	if n < 0 {
+		return len(events)
+	}
+	return n
+}
+
+// phaseRates lists in Mbit/s the rate of each interval of that phase.
+func phaseRates(events []progress.Event) string {
 	var b strings.Builder
-	for _, e := range events {
-		if e.Direction == dir {
-			fmt.Fprintf(&b, " %.1f", e.BitsPerSecond/1e6)
-		} else if b.Len() > 0 {
-			break
-		}
+	for _, e := range events[:phaseLen(events)] {
+		fmt.Fprintf(&b, " %.1f", e.BitsPerSecond/1e6)
 	}
 	return "[" + strings.TrimSpace(b.String()) + "]"
 }

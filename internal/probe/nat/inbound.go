@@ -67,25 +67,30 @@ func deadlineOf(ctx context.Context) time.Time {
 }
 
 // listenBoth opens TCP and UDP on the same port of local: port, or one the system
-// picks for TCP that UDP can have too.
-func listenBoth(ctx context.Context, local netip.Addr, port int) (net.Listener, net.PacketConn, error) {
-	var last error
-	for range 3 {
-		ln, err := netx.Listen(ctx, netip.AddrPortFrom(local, uint16(port)).String(), 0)
-		if err != nil {
-			return nil, nil, err
+// picks. TCP and UDP take turns at the pick: Windows reserves blocks of a hundred ports
+// for one of the two, and its picks run on within the block the other cannot have.
+func listenBoth(ctx context.Context, local netip.Addr, port int) (ln net.Listener, pc net.PacketConn, err error) {
+	at := func(port uint16) string { return netip.AddrPortFrom(local, port).String() }
+	picked := func(a net.Addr) string { return at(netip.MustParseAddrPort(a.String()).Port()) }
+	for try := range 10 {
+		if try%2 == 0 {
+			if ln, err = netx.Listen(ctx, at(uint16(port)), 0); err == nil {
+				if pc, err = netx.ListenPacket(ctx, picked(ln.Addr())); err == nil {
+					return ln, pc, nil
+				}
+				ln.Close()
+			}
+		} else if pc, err = netx.ListenPacket(ctx, at(0)); err == nil {
+			if ln, err = netx.Listen(ctx, picked(pc.LocalAddr()), 0); err == nil {
+				return ln, pc, nil
+			}
+			pc.Close()
 		}
-		at := netip.MustParseAddrPort(ln.Addr().String())
-		pc, err := netx.ListenPacket(ctx, netip.AddrPortFrom(local, at.Port()).String())
-		if err == nil {
-			return ln, pc, nil
-		}
-		ln.Close()
-		if last = err; port != 0 {
+		if port != 0 {
 			break
 		}
 	}
-	return nil, nil, last
+	return nil, nil, err
 }
 
 func acceptToken(ln net.Listener, node netip.Addr, token [32]byte, got *arrivals) {
