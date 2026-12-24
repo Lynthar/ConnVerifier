@@ -67,6 +67,7 @@ func (cfg *Config) defaults() {
 func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv protocol.Invite, family string) result.Check {
 	cfg.defaults()
 	start := time.Now()
+	clock := &runClock{base: start}
 	duration := max(0, cfg.Until.Sub(start))
 	run, stop := context.WithDeadline(ctx, cfg.Until)
 	defer stop()
@@ -80,7 +81,7 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 		// Publish the timestamp under the same lock the observer takes at each
 		// window, so a drop before its boundary is counted even if disk I/O stalls.
 		pointMu.Lock()
-		e.At = time.Now()
+		e.At = clock.now()
 		points = append(points, e)
 		pointMu.Unlock()
 		select {
@@ -113,7 +114,7 @@ func Monitor(ctx context.Context, cfg Config, sess *nodeclient.Session, inv prot
 	bounds := make(chan window, 1+wait/cfg.window)
 	workers.Go(func() {
 		defer close(bounds)
-		sampleWindows(run, start, cfg.Until, cfg.window, bounds)
+		sampleWindows(run, clock, start, cfg.Until, cfg.window, bounds)
 	})
 	workers.Go(func() {
 		for w := range bounds {
@@ -211,9 +212,29 @@ func (cfg Config) startEcho(ctx, run context.Context, sess *nodeclient.Session, 
 	return stream, done
 }
 
+// runClock reads the time for what one run records. After the wall clock is set
+// back, its readings go on from the earlier ones, so no window ends before it
+// starts and events stay inside theirs; after a sleep they follow the wall clock.
+type runClock struct {
+	mu   sync.Mutex
+	base time.Time
+}
+
+func (c *runClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := time.Now()
+	steady := c.base.Add(t.Sub(c.base))
+	if t.Round(0).After(steady.Round(0)) {
+		c.base = t
+		return t
+	}
+	return steady
+}
+
 // Sample host validity at the send-window boundaries, independently of the
 // reply wait. A cancellation also closes the last partial window.
-func sampleWindows(ctx context.Context, start, until time.Time, period time.Duration, out chan<- window) {
+func sampleWindows(ctx context.Context, clock *runClock, start, until time.Time, period time.Duration, out chan<- window) {
 	lag := netenv.StartLag(10*time.Millisecond, echo.DefaultSlipLimit)
 	defer lag.Stop()
 	var ticks, late uint64
@@ -230,15 +251,15 @@ func sampleWindows(ctx context.Context, start, until time.Time, period time.Dura
 		case <-timer.C:
 		}
 		timer.Stop()
-		now := time.Now()
-		sleep.Sample(now)
+		sleep.Sample(time.Now())
+		now := clock.now()
 		if ctx.Err() != nil && now.Before(until) {
 			until = now
 			if right.After(until) {
 				right = until
 			}
 		}
-		right = now.Add(right.Sub(now)) // retain the aligned boundary on the current wall clock
+		right = now.Add(right.Sub(now)) // the aligned boundary, at the wall time the run has reached
 		if !left.Before(right) {
 			return
 		}

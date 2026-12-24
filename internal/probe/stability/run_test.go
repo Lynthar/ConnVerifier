@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/Lynthar/ConnVerifier/internal/memnet"
 	"github.com/Lynthar/ConnVerifier/internal/netenv"
@@ -195,6 +196,52 @@ func (c brokenHeartbeat) Write(b []byte) (int, error) {
 		return 0, errors.New("broken data connection")
 	}
 	return c.Conn.Write(b)
+}
+
+// stepped is t with its wall clock moved by d and its monotonic reading kept,
+// as a reading taken before the wall clock was set by -d looks afterwards.
+func stepped(t *testing.T, at time.Time, d time.Duration) time.Time {
+	t.Helper()
+	type layout struct {
+		wall uint64
+		ext  int64 // the monotonic reading
+		loc  *time.Location
+	}
+	moved := at.Add(d)
+	(*layout)(unsafe.Pointer(&moved)).ext = (*layout)(unsafe.Pointer(&at)).ext
+	if moved.Sub(at) != 0 || moved.Round(0).Sub(at.Round(0)) != d {
+		t.Fatal("time.Time is not laid out as this test assumes")
+	}
+	return moved
+}
+
+func TestWindowsWhenTheClockIsSetBack(t *testing.T) {
+	start := stepped(t, time.Now(), time.Hour) // the clock was an hour ahead and has been set right
+	clock := &runClock{base: start}
+	out := make(chan window)
+	go func() {
+		defer close(out)
+		sampleWindows(t.Context(), clock, start, start.Add(100*time.Millisecond), 20*time.Millisecond, out)
+	}()
+	left := start.UTC()
+	for w := range out {
+		if r := w.record(0); r.Start != left || r.End.Sub(r.Start) != 20*time.Millisecond {
+			t.Errorf("window %v to %v, want 20 ms from %v", r.Start, r.End, left)
+		}
+		left = w.end.UTC()
+	}
+	if d := left.Sub(start.UTC()); d != 100*time.Millisecond {
+		t.Errorf("the windows span %v", d)
+	}
+}
+
+func TestRunClockFollowsTheClockForward(t *testing.T) {
+	c := runClock{base: stepped(t, time.Now(), -time.Hour)} // as after an hour of sleep
+	before := time.Now()
+	at := c.now()
+	if after := time.Now(); at.UTC().Before(before.UTC()) || at.UTC().After(after.UTC()) || at.Before(before) || at.After(after) {
+		t.Errorf("reads %v between %v and %v", at, before, after)
+	}
 }
 
 func TestMonitorWithoutEcho(t *testing.T) {

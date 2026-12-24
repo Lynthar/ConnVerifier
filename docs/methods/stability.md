@@ -34,7 +34,8 @@ The wire format is in [../protocol.md](../protocol.md); the check runs in a
 - **Route.** Every 10 s the client reads which interface and source address the
   route to the node uses; a change is an event.
 - **Windows.** The run is cut into 10 s windows from its start. A window is judged
-  once every probe sent in it has had its 2 s.
+  once every probe sent in it has had its 2 s. If this host's clock is set back
+  during the run, the times recorded go on from the earlier ones instead.
 - **Invalid windows.** A window in which more than 5% of a 10 ms timer's wake-ups
   were late, or which spans a sleep of this host (its wall clock moving more than
   5 s further than its monotonic clock), counts for nothing: it neither starts nor
