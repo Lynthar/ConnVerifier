@@ -24,14 +24,16 @@ jobs:
       - run: go run ./scripts/release
       - name: the version is the tag
         run: test -f "dist/connverifier_${GITHUB_REF_NAME}_linux_amd64.tar.gz"
-      - name: SBOM # with a serial number: attest takes a CycloneDX file only with one
+      # With a serial number: attest takes a CycloneDX file only with one. Without -licenses,
+      # which guesses from the text and takes ISC for 0BSD; the archives carry the license texts.
+      - name: SBOM
         env:
           GOOS: linux
           GOARCH: amd64
           CGO_ENABLED: '0'
         run: >-
           go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0 app
-          -json -licenses -notimestamp -main cmd/connverifier
+          -json -notimestamp -main cmd/connverifier
           -output "dist/connverifier_${GITHUB_REF_NAME}_sbom.cdx.json" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
