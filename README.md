@@ -6,9 +6,6 @@ A single-binary broadband quality checker: latency, loss, behaviour under load, 
 
 English | [简体中文](README.zh-CN.md)
 
-> **Under development.** The functionality described below is implemented and the
-> tests pass, but no release has been published yet; build it from source.
-
 ConnVerifier measures the path from this host to a **node**: the same program
 running on a server, yours or that of someone who gives you an **invite** to it. It
 determines:
@@ -57,7 +54,9 @@ Notes
 
 ## Install
 
-No release has been published yet; until one is, [build from source](#from-source).
+Download the archive for your platform from the
+[latest release](https://github.com/Lynthar/ConnVerifier/releases/latest), or
+[build from source](#from-source).
 
 A release contains one archive per platform, named
 `connverifier_<version>_<platform>`: a `.zip` for Windows and a `.tar.gz` for the

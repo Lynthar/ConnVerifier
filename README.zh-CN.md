@@ -6,8 +6,6 @@
 
 [English](README.md) | 简体中文
 
-> **开发中。** 下文所述功能均已实现并通过测试，但**尚未发布 release**，目前只能从源码构建。
-
 ConnVerifier 测量从本机到一个**节点**的路径。节点是运行在服务器上的同一个程序；可以自行搭建，也可以凭他人发放的**邀请码**使用他人的节点。
 它测量：
 
@@ -46,7 +44,7 @@ IPv4，到节点 example
 
 ## 安装
 
-目前尚未发布 release；在此之前请[从源码构建](#从源码构建)。
+从[最新的 release](https://github.com/Lynthar/ConnVerifier/releases/latest) 下载对应平台的压缩包，或[从源码构建](#从源码构建)。
 
 每个 release 为每个平台提供一个压缩包，名为 `connverifier_<版本>_<平台>`：Windows 为
 `.zip`，其余平台为 `.tar.gz`。压缩包内含程序本身、程序的许可证，以及编译进程序的代码的许可证。
